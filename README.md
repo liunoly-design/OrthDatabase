@@ -158,7 +158,7 @@ npm run typecheck
 
 ## 人工关节完整供应清单
 
-目录 Worker 回放[湖北 20241115 版原件](https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx)及仓库留档的[天津国采结果表](https://hc.tjmpc.cn:10128/public/show14438.html)。Worker 校验两份原件的 SHA-256，沿用 `ORTH_WORKER_DATABASE_URL` 和 `ORTH_DATA_DIR`，与治理 API 共用留档目录。重复回放相同原件会返回已有批次。
+目录 Worker 回放[湖北 20241115 版原件](https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx)及仓库留档的[天津国采结果表](https://hc.tjmpc.cn:10128/public/show14438.html)。Worker 校验两份原件的 SHA-256，沿用 `ORTH_WORKER_DATABASE_URL` 和 `ORTH_DATA_DIR`，与治理 API 共用留档目录。同一原件和解析版本的重复回放会返回已有批次。运营可查看读取、入库、完成、中断及失败信息。
 
 在本票独立分支中，先运行基础迁移，再用同一迁移账号执行 `db/008-catalog-governance.sql` 一次。#26 将登记该迁移。
 
@@ -170,7 +170,7 @@ node src/start-catalog-worker.ts /absolute/path/to/supply-complete.xlsx
 
 | 方法及相对路径 | 用途 |
 | --- | --- |
-| `GET /` | 获取原件摘要、范围和对账计数。批次列表在 `GET /api/governance/v1/catalog-replays`。 |
+| `GET /` | 获取原件摘要、范围和对账计数。批次列表在 `GET /api/governance/v1/catalog-replays`，回放进度和失败原因在其 `/attempts` 子路径。 |
 | `GET /sources/supply` 或 `GET /sources/awards` | 下载原始工作簿或留档结果表。 |
 | `GET /rows?sheet=系统表` | 按原表行浏览。使用 `value` 精确筛选原编码，使用 `disposition` 筛选结果，并用响应里的 `next_after` 续页。 |
 | `POST /reviews` | 从原表核对后选取拟发布的 `systems`、`components`、`specifications` 或 `prices` 编码。请求体对应字段均为数组，可省略空组。 |
@@ -178,7 +178,7 @@ node src/start-catalog-worker.ts /absolute/path/to/supply-complete.xlsx
 | `POST /reviews/{review_id}/review` | 记录复核人和时间，请求体传 `{}`。 |
 | `POST /reviews/{review_id}/publish` | 事务发布，请求体传 `{}`。已发布的相同批次可重试。 |
 
-行级结果保留原件位置、原值、处理状态和原因。系统表的 `component_price_id` 可用于单独复核和发布部件报价。国采结果的 `publication` 记录原报价的发布进度，`system_matches` 列出各候选系统关联的进度。G24、G63、G167 对应的原价可独立发布，行级结果继续保留关联待核原因。原表标为重复的系统和作废的部件留在治理区，供运营查证。
+行级结果保留原件位置、原值、处理状态和原因。系统表的 `component_price_id` 可用于单独复核和发布部件报价。国采结果的 `publication` 记录原报价的发布进度，`system_matches` 列出各候选系统关联的进度。G24、G63、G167 对应的原价可独立发布，行级结果继续保留关联待核原因。原表标为重复的系统和作废的部件留在治理区，供运营查证。系统表 D 列留空时，只用同一行 C 列明确列出的「初次半髋」「初次单髁」注明类别及证据。旧库的同口径价格冲突留在对应报价行，其他行继续入库。
 
 应用角色使用 `orth_catalog.catalog_system_v1`、`catalog_component_v1`、`catalog_specification_v1` 和 `catalog_price_v1` 的 `snapshot` 组成 [CatalogPublishedData](contracts/catalog-v1.d.ts)。前三者提供 `namespace` 与 `value`，报价视图提供 `price_id`。还可从 `orth_catalog.catalog_system_price_v1` 按报价编码查已发布的系统关联及清单行证据。类别报价和部件价沿用既有正式价格表及编码。
 

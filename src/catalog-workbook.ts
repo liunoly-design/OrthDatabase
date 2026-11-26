@@ -41,7 +41,7 @@ export interface CatalogSourceRow {
 const namespace = supplyScope.round_id.toLowerCase();
 const headings = {
   [systemSheet]: {
-    B: "产品系统编码", D: "关节系统类别", F: "产品系统名称", H: "申报企业", I: "是否中选系统",
+    B: "产品系统编码", C: "产品系统类型", D: "关节系统类别", F: "产品系统名称", H: "申报企业", I: "是否中选系统",
     J: "中选系统申报价格", K: "部件编号", L: "部件产品名称", O: "医疗器械注册人", Q: "注册证号",
     R: "旧版注册证号", S: "部件部位", X: "是否配件", Z: "是否中选部件", AA: "中选部件价格", AB: "数据处理"
   },
@@ -181,9 +181,14 @@ function readComponents(workbook: Buffer) {
   return { components, voidedComponents, sourceRows };
 }
 
+function componentPriceEvidence(row: number) {
+  return evidence(systemSheet, row, ["B", "H", "K", "L", "O", "Q", "R", "Z", "AA"], "AA");
+}
+
 type AwardKeyFields = [applicant: string, category: string, amount: string];
 const awardKey = (...fields: AwardKeyFields) => JSON.stringify(fields.map((field) => field.trim()));
 const categoryFromAward = (name: string) => name.replace(/(?:髋关节)?产品系统$/, "");
+const categoryBySystemType = new Map([["初次半髋", "半髋"], ["初次单髁", "单髁"]]);
 type SystemGroup = {
   system: CatalogSystem; amount: string | null; rows: CatalogSourceRow[]; conflict: boolean; duplicateReason: string | null;
   outsideScope?: { note: string; evidence: WorkbookEvidence };
@@ -201,24 +206,32 @@ function readSystems(workbook: Buffer, components: Map<string, CatalogComponent>
     rows.push(result);
     const name = text(fields.F);
     const applicant = text(fields.H);
-    const category = text(fields.D);
+    const sourceCategory = text(fields.D);
+    const systemType = text(fields.C);
+    const category = sourceCategory ?? categoryBySystemType.get(systemType ?? "");
     const dataNote = text(fields.AB);
     const systemStatus = status(text(fields.I));
-    if (!code || !name || !applicant || !category || systemStatus.kind === "unknown") {
-      flag(result, "invalid", "缺少系统编码、名称、申报企业、类别或可识别的系统状态");
+    if (!code || !name || !applicant || systemStatus.kind === "unknown") {
+      flag(result, "invalid", "缺少系统编码、名称、申报企业或可识别的系统状态");
       continue;
     }
+    if (!category) {
+      flag(result, "invalid", "系统表 D 列未披露关节系统类别");
+      continue;
+    }
+    const systemColumns = sourceCategory ? ["B", "D", "F", "H", "I", "J"] : ["B", "C", "D", "F", "H", "I", "J"];
+    if (!sourceCategory) result.reason = `D 列未披露关节系统类别，C 列产品系统类型为「${systemType}」`;
     const awardAmount = positiveAmount(fields.J);
     const prior = groups.get(code);
     const group: SystemGroup = prior ?? { system: { key: key(code), name, applicant, category, status: systemStatus,
-      scope: supplyScope, evidence: evidence(systemSheet, row, ["B", "D", "F", "H", "I", "J"]),
+      scope: supplyScope, evidence: evidence(systemSheet, row, systemColumns),
       members: [], price_links: [] }, amount: awardAmount, rows: [], conflict: false, duplicateReason: null };
     groups.set(code, group);
     group.rows.push(result);
     if (dataNote?.includes("组套重复，保留产品系统编码为")) group.duplicateReason = dataNote;
     if (group.duplicateReason) continue;
     if (dataNote === "组套含有非招标范围主部件，不属于采购范围") {
-      group.outsideScope ??= { note: dataNote, evidence: evidence(systemSheet, row, ["B", "D", "F", "H", "I", "J", "AB"]) };
+      group.outsideScope ??= { note: dataNote, evidence: evidence(systemSheet, row, [...systemColumns, "AB"]) };
     }
     if (prior && (name !== group.system.name || applicant !== group.system.applicant ||
         category !== group.system.category || systemStatus.source_text !== group.system.status.source_text ||
@@ -272,7 +285,7 @@ function readSystems(workbook: Buffer, components: Map<string, CatalogComponent>
       pack_quantity: null, unit: null, effective_from: null, effective_to: null, effective_to_exclusive: null,
       effective_to_basis: "unknown", service_fee_basis: "该部件价格行未单列",
       original_registration_numbers: [...new Set(originalRegistrations)],
-      evidence: [evidence(systemSheet, row, ["B", "H", "K", "L", "O", "Q", "R", "Z", "AA"], "AA")]
+      evidence: [componentPriceEvidence(row)]
     } });
   }
   for (const group of groups.values()) {
@@ -300,7 +313,7 @@ function priceSnapshot(candidate: Candidate): Extract<PublishedPriceSnapshot, { 
     pack_quantity: null, region, hospital_id: null, effective_from, effective_to: null, service_fee_basis, source };
 }
 
-function matchCategoryPrices(groups: Iterable<SystemGroup>, awards: Candidate[]) {
+function matchCategoryPrices(groups: Iterable<SystemGroup>, awards: Candidate[], conflicts: ReadonlyMap<string, string>) {
   const byScope = new Map<string, CatalogSystem[]>();
   for (const { system, amount, conflict, duplicateReason } of groups) {
     if (conflict || duplicateReason || system.status.kind !== "awarded" || !amount) continue;
@@ -315,8 +328,16 @@ function matchCategoryPrices(groups: Iterable<SystemGroup>, awards: Candidate[])
     const cells = Object.fromEntries(original.cells.map((value, index) => [utils.encode_col(index), value]));
     const row = sourceRow(awardSheet, original.number, "price", award.price_id, cells);
     row.matched_system_codes = matches.map((system) => system.key.value).sort();
+    const conflict = conflicts.get(award.price_id);
+    if (conflict) {
+      flag(row, "conflict", conflict);
+      return { row, price: null };
+    }
     if (!matches.length) flag(row, "unmatched", "湖北 20241115 版无同企业、同类别、同金额且标为中选的系统");
-    for (const system of matches) system.price_links.push({ price_id: award.price_id, evidence: system.evidence });
+    for (const system of matches) {
+      const linkEvidence = { ...system.evidence, price_cell: `J${system.evidence.row_number}` };
+      system.price_links.push({ price_id: award.price_id, evidence: linkEvidence });
+    }
     return { row, price: stage(selection("price", award.price_id), priceSnapshot(award)) };
   });
 }
@@ -414,16 +435,18 @@ function* readSpecifications(workbook: Buffer, components: Map<string, CatalogCo
   }
 }
 
-export function prepareCatalogReplay(workbook: Buffer, awards: Candidate[], officialTrace: SpecificationProposal[]) {
+export function prepareCatalogReplay(workbook: Buffer, awards: Candidate[], officialTrace: SpecificationProposal[],
+  awardConflicts: ReadonlyMap<string, string>) {
   const { components, voidedComponents, sourceRows } = readComponents(workbook);
   const { groups, pricesByComponent, rows: systemRows } = readSystems(workbook, components, voidedComponents);
-  const national = matchCategoryPrices(groups.values(), awards);
+  const national = matchCategoryPrices(groups.values(), awards, awardConflicts);
   const componentPrices = Array.from(pricesByComponent.values()).flatMap(({ price, conflicting, rows }) => {
     if (conflicting) {
       for (const row of rows) flag(row, "conflict", "同一部件在系统表的独立报价金额不一致");
       return [];
     }
     for (const row of rows) row.component_price_id = price.price_id;
+    for (const row of rows.slice(1)) price.evidence.push(componentPriceEvidence(row.row_number));
     const trace = officialTrace.find((proposal) => proposal.kind === "component_price" &&
       proposal.price.price_id === price.price_id && proposal.price.amount === price.amount &&
       proposal.price.component.value === price.component.value && proposal.price.component.namespace === price.component.namespace);
@@ -443,7 +466,7 @@ export function prepareCatalogReplay(workbook: Buffer, awards: Candidate[], offi
           ...system.price_links.map(({ price_id }) => selection("price", price_id))
         ]);
       }),
-      ...national.map(({ price }) => price), ...componentPrices
+      ...national.flatMap(({ price }) => price ? [price] : []), ...componentPrices
     ],
     specifications: readSpecifications(workbook, components, voidedComponents, officialTrace)
   };

@@ -30,6 +30,7 @@ function parseSelection(input: unknown): CatalogSelection[] | null {
 interface Replay {
   replay_id: string;
   parser_version: string;
+  evidence_version: string;
   scope: { round_id: string; source_region: string; source_version: string };
   supply_source: CatalogDocument;
   award_source: CatalogDocument;
@@ -70,10 +71,17 @@ async function getReplay(pool: Pool, id: string) {
 function rowStates(award: boolean) {
   const relationStatus = award ? "coalesce(relations.disposition, 'pending_review')" : "coalesce(reviewed.publication, 'pending_review')";
   const matches = award ? "relations.system_matches" : "NULL::jsonb";
+  const publication = award ? `CASE
+      WHEN published.candidate_id IS NOT NULL THEN 'published'
+      WHEN original_price.reviewed_at IS NOT NULL OR reviewed.publication IS NOT NULL THEN 'reviewed'
+      ELSE 'pending_review' END` : relationStatus;
   const relationJoin = award ? `
+    LEFT JOIN orth_governance.import_candidate AS original_price ON original_price.price_id = row.value
+    LEFT JOIN orth_catalog.publication_revision AS published ON published.candidate_id = original_price.price_id
     LEFT JOIN LATERAL (
-      SELECT jsonb_agg(jsonb_build_object('code', link.code, 'publication', coalesce(item.publication, 'pending_review'))
-                       ORDER BY link.code COLLATE "C") AS system_matches,
+      SELECT jsonb_agg(jsonb_build_object('code', link.code, 'publication',
+                         CASE WHEN row.disposition = 'conflict' THEN 'pending_review'
+                              ELSE coalesce(item.publication, 'pending_review') END) ORDER BY link.code COLLATE "C") AS system_matches,
              CASE WHEN bool_and(item.publication IS NOT DISTINCT FROM 'published') THEN 'published'
                   WHEN bool_and(item.publication IS NOT NULL) THEN 'reviewed' END AS disposition
       FROM unnest(row.matched_system_codes) AS link(code)
@@ -87,8 +95,8 @@ function rowStates(award: boolean) {
       CROSS JOIN LATERAL jsonb_to_recordset(packet.items) AS item(kind text, value text)
       WHERE packet.replay_id = $1 AND packet.reviewed_at IS NOT NULL
       GROUP BY item.kind, item.value
-    ), source_rows AS (
-      SELECT row.*, coalesce(reviewed.publication, 'pending_review') AS publication, ${matches} AS system_matches,
+    ), source_rows AS NOT MATERIALIZED (
+      SELECT row.*, ${publication} AS publication, ${matches} AS system_matches,
              CASE WHEN row.disposition = 'pending_review' THEN ${relationStatus}
                   ELSE row.disposition END AS effective_disposition
       FROM orth_governance.catalog_replay_row AS row
@@ -122,13 +130,27 @@ async function reviewData(pool: Pool, replayId: string, reviewId: string) {
   const { rows } = await pool.query<{
     kind: CatalogSelection["kind"]; snapshot: CatalogPublishedData[keyof Omit<CatalogPublishedData, "contract_version">][number];
   }>(`
-    SELECT candidate.kind, candidate.snapshot
-    FROM orth_governance.catalog_review AS review
-    CROSS JOIN LATERAL jsonb_to_recordset(review.items) AS item(kind text, value text)
-    JOIN orth_governance.catalog_candidate AS candidate
-      ON (candidate.replay_id, candidate.kind, candidate.value) = (review.replay_id, item.kind, item.value)
-    WHERE review.replay_id = $1 AND review.review_id = $2
-    ORDER BY candidate.kind COLLATE "C", candidate.value COLLATE "C"
+    WITH selected AS (
+      SELECT candidate.kind, candidate.value, candidate.snapshot
+      FROM orth_governance.catalog_review AS review
+      CROSS JOIN LATERAL jsonb_to_recordset(review.items) AS item(kind text, value text)
+      JOIN orth_governance.catalog_candidate AS candidate
+        ON (candidate.replay_id, candidate.kind, candidate.value) = (review.replay_id, item.kind, item.value)
+      WHERE review.replay_id = $1 AND review.review_id = $2
+    ), prices_and_facts AS (
+      SELECT kind, value, snapshot FROM selected
+      UNION ALL
+      SELECT 'price', price_id, price.snapshot ||
+        '{"contract_version":1,"subject_kind":"component","currency":"CNY"}'::jsonb
+      FROM orth_catalog.component_price_v1 AS price
+      WHERE EXISTS (
+        SELECT 1 FROM selected
+        WHERE kind = 'component' AND (selected.snapshot#>>'{key,namespace}', value) =
+              (price.snapshot#>>'{component,namespace}', price.snapshot#>>'{component,value}')
+      ) AND NOT EXISTS (SELECT 1 FROM selected WHERE kind = 'price' AND value = price.price_id)
+    )
+    SELECT kind, snapshot FROM prices_and_facts
+    ORDER BY kind COLLATE "C", value COLLATE "C"
   `, [replayId, reviewId]);
   const data: CatalogPublishedData = { contract_version: 1, systems: [], components: [], specifications: [], prices: [] };
   for (const { kind, snapshot } of rows) {
@@ -151,6 +173,19 @@ export function createCatalogGovernanceRouter(pool: Pool, publisher: Pool, opera
   const router = express.Router();
   router.get("/", async (_req, res) => {
     const { rows } = await pool.query("SELECT * FROM orth_governance.catalog_replay ORDER BY imported_at DESC, replay_id LIMIT 100");
+    res.json(rows);
+  });
+  router.get("/attempts", async (_req, res) => {
+    const { rows } = await pool.query(`
+      SELECT attempt.*,
+             CASE WHEN finished_at IS NULL AND NOT EXISTS (
+               SELECT 1 FROM pg_catalog.pg_stat_activity AS session
+               WHERE session.datname = current_database()
+                 AND session.application_name = 'orth-catalog:' || attempt.attempt_id::text
+             ) THEN 'interrupted' ELSE phase END AS status
+      FROM orth_governance.catalog_replay_attempt AS attempt
+      ORDER BY started_at DESC, attempt_id LIMIT 100
+    `);
     res.json(rows);
   });
   router.param("replayId", async (_req, res, next, id: string) => {
@@ -206,14 +241,15 @@ export function createCatalogGovernanceRouter(pool: Pool, publisher: Pool, opera
       res.status(400).json({ error: "invalid_catalog_row_filter" });
       return;
     }
-    const params = [req.params.replayId, sheet, value ?? null, disposition ?? null];
-    const filter = "WHERE ($4::text IS NULL OR effective_disposition = $4)";
-    const query = rowStates(sheet === awardSheet);
-    const [{ rows }, { rows: [{ total }] }] = await Promise.all([
-      pool.query<ReplayRow>(query + `SELECT * FROM source_rows ${filter} AND row_number > $5 ORDER BY row_number LIMIT 101`,
-        [...params, Number(after ?? 0)]),
-      pool.query<{ total: number }>(query + `SELECT count(*)::int AS total FROM source_rows ${filter}`, params)
-    ]);
+    const { rows: [{ rows, total }] } = await pool.query<{ rows: ReplayRow[]; total: number }>(
+      rowStates(sheet === awardSheet) + `
+        SELECT (SELECT count(*)::int FROM source_rows WHERE ($4::text IS NULL OR effective_disposition = $4)) AS total,
+               coalesce((SELECT jsonb_agg(to_jsonb(page) ORDER BY row_number)
+                         FROM (SELECT * FROM source_rows
+                               WHERE ($4::text IS NULL OR effective_disposition = $4) AND row_number > $5
+                               ORDER BY row_number LIMIT 101) AS page), '[]'::jsonb) AS rows
+      `, [req.params.replayId, sheet, value ?? null, disposition ?? null, Number(after ?? 0)]
+    );
     const page = rows.slice(0, 100);
     res.json({ total, items: page.map((row) => formatRow(res.locals.replay, row)),
       next_after: rows.length > 100 ? page.at(-1)?.row_number : null });
@@ -253,10 +289,7 @@ export function createCatalogGovernanceRouter(pool: Pool, publisher: Pool, opera
     res.json({ ...res.locals.review, data });
   });
   router.post("/:replayId/reviews/:reviewId/review", async (req, res) => {
-    await pool.query(`
-      UPDATE orth_governance.catalog_review SET reviewed_at = clock_timestamp(), reviewed_by = $3
-      WHERE replay_id = $1 AND review_id = $2 AND reviewed_at IS NULL
-    `, [req.params.replayId, req.params.reviewId, operator]);
+    await pool.query("SELECT orth_governance.review_catalog($1, $2)", [req.params.reviewId, operator]);
     res.sendStatus(204);
   });
   router.post("/:replayId/reviews/:reviewId/publish", async (req, res) => {

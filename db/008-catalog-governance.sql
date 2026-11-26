@@ -1,11 +1,28 @@
 CREATE TABLE orth_governance.catalog_replay (
     replay_id text PRIMARY KEY CHECK (replay_id ~ '^[0-9a-f]{64}$'),
     parser_version text NOT NULL,
+    evidence_version text NOT NULL CHECK (evidence_version ~ '^[0-9a-f]{64}$'),
     scope jsonb NOT NULL,
     supply_source jsonb NOT NULL CHECK (replay_id = supply_source->>'sha256'),
     award_source jsonb NOT NULL,
     imported_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
+
+CREATE TABLE orth_governance.catalog_replay_attempt (
+    attempt_id uuid PRIMARY KEY,
+    parser_version text NOT NULL,
+    expected_sha256 text NOT NULL CHECK (expected_sha256 ~ '^[0-9a-f]{64}$'),
+    replay_id text REFERENCES orth_governance.catalog_replay,
+    phase text NOT NULL DEFAULT 'verifying' CHECK (phase IN ('verifying', 'reading', 'staging', 'imported', 'failed')),
+    processed_rows integer NOT NULL DEFAULT 0 CHECK (processed_rows >= 0),
+    started_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    finished_at timestamptz,
+    error text,
+    CHECK ((phase IN ('imported', 'failed')) = (finished_at IS NOT NULL)),
+    CHECK ((phase = 'failed') = (error IS NOT NULL)),
+    CHECK ((phase = 'imported') = (replay_id IS NOT NULL))
+);
+CREATE INDEX catalog_replay_attempt_recent ON orth_governance.catalog_replay_attempt (started_at DESC, attempt_id);
 
 CREATE TABLE orth_governance.catalog_replay_row (
     replay_id text NOT NULL REFERENCES orth_governance.catalog_replay,
@@ -33,7 +50,7 @@ CREATE TABLE orth_governance.catalog_candidate (
     snapshot jsonb NOT NULL,
     dependencies jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(dependencies) = 'array'),
     PRIMARY KEY (replay_id, kind, value),
-    CHECK (value = CASE WHEN kind = 'price' THEN snapshot->>'price_id' ELSE snapshot#>>'{key,value}' END)
+    CHECK (value IS NOT DISTINCT FROM CASE WHEN kind = 'price' THEN snapshot->>'price_id' ELSE snapshot#>>'{key,value}' END)
 );
 
 CREATE TABLE orth_governance.catalog_review (
@@ -94,6 +111,17 @@ UNION ALL
 SELECT price_id, snapshot || jsonb_build_object('contract_version', 1, 'subject_kind', 'product_spec',
           'currency', 'CNY', 'product_spec_id', spec_id)
     FROM orth_catalog.specification_price_v1;
+
+CREATE FUNCTION orth_governance.review_catalog(target_review text, operator_name text)
+RETURNS void
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+    UPDATE orth_governance.catalog_review
+    SET reviewed_at = clock_timestamp(), reviewed_by = operator_name
+    WHERE review_id = target_review AND reviewed_at IS NULL
+$$;
 
 CREATE FUNCTION orth_catalog.publish_catalog_review(target_review text, operator_name text)
 RETURNS boolean
@@ -177,17 +205,22 @@ EXCEPTION WHEN SQLSTATE 'OD023' THEN
 END;
 $$;
 
-REVOKE ALL ON TABLE orth_governance.catalog_replay, orth_governance.catalog_replay_row,
+REVOKE ALL ON TABLE orth_governance.catalog_replay, orth_governance.catalog_replay_attempt, orth_governance.catalog_replay_row,
     orth_governance.catalog_candidate, orth_governance.catalog_review, orth_catalog.catalog_fact,
     orth_catalog.catalog_system_v1, orth_catalog.catalog_system_price_v1, orth_catalog.catalog_component_v1,
     orth_catalog.catalog_specification_v1, orth_catalog.catalog_price_v1 FROM PUBLIC;
-REVOKE ALL ON FUNCTION orth_catalog.publish_catalog_review(text, text) FROM PUBLIC;
-GRANT SELECT ON orth_governance.catalog_replay, orth_governance.catalog_replay_row, orth_governance.catalog_candidate,
+REVOKE ALL ON FUNCTION orth_governance.review_catalog(text, text), orth_catalog.publish_catalog_review(text, text) FROM PUBLIC;
+GRANT SELECT ON orth_governance.catalog_replay, orth_governance.catalog_replay_attempt,
+    orth_governance.catalog_replay_row, orth_governance.catalog_candidate,
     orth_governance.catalog_review TO orth_governance;
 GRANT SELECT ON orth_governance.catalog_replay TO orth_worker;
+GRANT INSERT (attempt_id, parser_version, expected_sha256), UPDATE (replay_id, phase, processed_rows, finished_at, error)
+    ON orth_governance.catalog_replay_attempt TO orth_worker;
+GRANT SELECT (attempt_id) ON orth_governance.catalog_replay_attempt TO orth_worker;
 GRANT INSERT ON orth_governance.catalog_replay, orth_governance.catalog_replay_row, orth_governance.catalog_candidate TO orth_worker;
-GRANT INSERT (review_id, replay_id, items, submitted_by), UPDATE (reviewed_at, reviewed_by)
-    ON orth_governance.catalog_review TO orth_governance;
+GRANT INSERT (review_id, replay_id, items, submitted_by) ON orth_governance.catalog_review TO orth_governance;
+GRANT EXECUTE ON FUNCTION orth_governance.review_catalog(text, text) TO orth_governance;
+GRANT SELECT ON orth_catalog.component_price_v1 TO orth_governance;
 GRANT EXECUTE ON FUNCTION orth_catalog.publish_catalog_review(text, text) TO orth_publisher;
 GRANT SELECT ON orth_catalog.catalog_system_v1, orth_catalog.catalog_system_price_v1, orth_catalog.catalog_component_v1,
     orth_catalog.catalog_specification_v1, orth_catalog.catalog_price_v1 TO orth_application;

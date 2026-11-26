@@ -40,5 +40,5 @@ export async function verifiedCatalogSources(workbookPath: string) {
   });
   const awards = extractHtmlAwardCandidates(manifest, awardTable);
   const officialTrace = (JSON.parse(traceText) as unknown[]).map(parseSpecificationProposal);
-  return { workbook, awardTable, awards, officialTrace };
+  return { workbook, awardTable, awards, officialTrace, evidenceVersion: sha256(traceText) };
 }

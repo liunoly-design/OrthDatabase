@@ -1,9 +1,10 @@
-import type { PoolClient } from "pg";
+import { randomUUID } from "node:crypto";
+import type { Pool, PoolClient } from "pg";
 import { saveAttachment } from "./attachments.ts";
 import { awardSheet, nationalSource, supplyScope, supplySource, verifiedCatalogSources } from "./catalog-sources.ts";
 import { catalogParserVersion, prepareCatalogReplay, type CatalogCandidate, type CatalogSourceRow } from "./catalog-workbook.ts";
 import { attachmentRoot, connect } from "./database.ts";
-import { addCandidate } from "./price-store.ts";
+import { addCandidate, ImportConflict } from "./price-store.ts";
 
 async function saveBatch(client: PoolClient, rows: CatalogSourceRow[], candidates: CatalogCandidate[]) {
   if (rows.length) await client.query(`
@@ -20,59 +21,107 @@ async function saveBatch(client: PoolClient, rows: CatalogSourceRow[], candidate
   `, [supplySource.sha256, JSON.stringify(candidates)]);
 }
 
-async function replayCatalog(workbookPath: string) {
-  const { awards, awardTable, workbook, officialTrace } = await verifiedCatalogSources(workbookPath);
-  const archive = attachmentRoot();
-  await Promise.all([
-    saveAttachment(archive, supplySource.sha256, workbook, "xlsx"),
-    saveAttachment(archive, nationalSource.sha256, awardTable, "html")
-  ]);
-
-  const pool = connect("ORTH_WORKER_DATABASE_URL");
-  try {
-    const client = await pool.connect();
+async function stageReplay(client: PoolClient, { workbook, awards, officialTrace }: Awaited<ReturnType<typeof verifiedCatalogSources>>,
+  reportProgress: (processed: number) => Promise<unknown>) {
+  const priceConflicts = new Map<string, string>();
+  for (const award of awards) {
     try {
+      await addCandidate(client, award);
+    } catch (error) {
+      if (!(error instanceof ImportConflict)) throw error;
+      const { existing_price_id, existing_amount, proposed_amount } = error.details;
+      priceConflicts.set(award.price_id,
+        `${error.message}（已有报价 ${existing_price_id} 金额 ${existing_amount}，该行金额 ${proposed_amount}）`);
+    }
+  }
+  const replay = prepareCatalogReplay(workbook, awards, officialTrace, priceConflicts);
+  const batchSize = 500;
+  for (let offset = 0; offset < Math.max(replay.rows.length, replay.candidates.length); offset += batchSize) {
+    await saveBatch(client, replay.rows.slice(offset, offset + batchSize), replay.candidates.slice(offset, offset + batchSize));
+  }
+  let rows: CatalogSourceRow[] = [];
+  let candidates: CatalogCandidate[] = [];
+  let processed = replay.rows.length;
+  await reportProgress(processed);
+  for (const { result, candidate } of replay.specifications) {
+    rows.push(result);
+    if (candidate) candidates.push(candidate);
+    if (rows.length === batchSize) {
+      await saveBatch(client, rows, candidates);
+      processed += rows.length;
+      if ((processed - replay.rows.length) % 10_000 === 0) await reportProgress(processed);
+      rows = [];
+      candidates = [];
+    }
+  }
+  await saveBatch(client, rows, candidates);
+  return processed + rows.length;
+}
+
+async function replayCatalog(pool: Pool, workbookPath: string, attemptId: string) {
+  const client = await pool.connect();
+  try {
+    // The attempt stays visible while the source and facts are staged atomically.
+    await client.query("SELECT set_config('application_name', $1, false)", ["orth-catalog:" + attemptId]);
+    await client.query(`
+      INSERT INTO orth_governance.catalog_replay_attempt (attempt_id, parser_version, expected_sha256)
+      VALUES ($1, $2, $3)
+    `, [attemptId, catalogParserVersion, supplySource.sha256]);
+
+    try {
+      const sources = await verifiedCatalogSources(workbookPath);
+      const archive = attachmentRoot();
+      await Promise.all([
+        saveAttachment(archive, supplySource.sha256, sources.workbook, "xlsx"),
+        saveAttachment(archive, nationalSource.sha256, sources.awardTable, "html")
+      ]);
+      await client.query("UPDATE orth_governance.catalog_replay_attempt SET phase = 'reading' WHERE attempt_id = $1", [attemptId]);
       await client.query("BEGIN");
       const inserted = await client.query(`
-        INSERT INTO orth_governance.catalog_replay (replay_id, parser_version, scope, supply_source, award_source)
-        VALUES ($1, $2, $3, $4, $5) ON CONFLICT (replay_id) DO NOTHING
-      `, [supplySource.sha256, catalogParserVersion, supplyScope, supplySource, { ...nationalSource, sheet_name: awardSheet }]);
+        INSERT INTO orth_governance.catalog_replay (replay_id, parser_version, evidence_version, scope, supply_source, award_source)
+        VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (replay_id) DO NOTHING
+      `, [supplySource.sha256, catalogParserVersion, sources.evidenceVersion, supplyScope, supplySource,
+        { ...nationalSource, sheet_name: awardSheet }]);
       if (!inserted.rowCount) {
-        await client.query("COMMIT");
-        return { replay_id: supplySource.sha256, replayed: true };
+        const { rows: [{ same_sources }] } = await client.query<{ same_sources: boolean }>(`
+          SELECT parser_version = $2 AND evidence_version = $3 AND award_source->>'sha256' = $4 AS same_sources
+          FROM orth_governance.catalog_replay WHERE replay_id = $1
+        `, [supplySource.sha256, catalogParserVersion, sources.evidenceVersion, nationalSource.sha256]);
+        if (!same_sources) throw new Error("已有目录批次使用不同解析器或补充证据版本，需按新批次治理");
       }
-
-      const replay = prepareCatalogReplay(workbook, awards, officialTrace);
-      for (const award of awards) await addCandidate(client, award);
-      const batchSize = 500;
-      for (let offset = 0; offset < Math.max(replay.rows.length, replay.candidates.length); offset += batchSize) {
-        await saveBatch(client, replay.rows.slice(offset, offset + batchSize), replay.candidates.slice(offset, offset + batchSize));
-      }
-      let rows: CatalogSourceRow[] = [];
-      let candidates: CatalogCandidate[] = [];
-      for (const { result, candidate } of replay.specifications) {
-        rows.push(result);
-        if (candidate) candidates.push(candidate);
-        if (rows.length === batchSize) {
-          await saveBatch(client, rows, candidates);
-          rows = [];
-          candidates = [];
-        }
-      }
-      await saveBatch(client, rows, candidates);
+      const processed = inserted.rowCount ? await stageReplay(client, sources, (rowCount) => pool.query(`
+        UPDATE orth_governance.catalog_replay_attempt SET phase = 'staging', processed_rows = $2 WHERE attempt_id = $1
+      `, [attemptId, rowCount])) : 0;
+      await client.query(`
+        UPDATE orth_governance.catalog_replay_attempt
+        SET phase = 'imported', replay_id = $2, processed_rows = $3, finished_at = clock_timestamp()
+        WHERE attempt_id = $1
+      `, [attemptId, supplySource.sha256, processed]);
       await client.query("COMMIT");
-      return { replay_id: supplySource.sha256, replayed: false };
+      return { replay_id: supplySource.sha256, replayed: !inserted.rowCount };
     } catch (error) {
-      await client.query("ROLLBACK");
+      const detail = error instanceof Error && !("code" in error) ? error.message : "目录回放失败";
+      try {
+        await client.query("ROLLBACK");
+        await client.query(`
+          UPDATE orth_governance.catalog_replay_attempt
+          SET phase = 'failed', error = $2, finished_at = clock_timestamp() WHERE attempt_id = $1
+        `, [attemptId, detail.slice(0, 500)]);
+      } catch (recordError) {
+        throw new AggregateError([error, recordError], "无法记录目录回放失败");
+      }
       throw error;
-    } finally {
-      client.release();
     }
   } finally {
-    await pool.end();
+    client.release();
   }
 }
 
 const workbookPath = process.argv[2];
 if (!workbookPath) throw new Error("用法：node src/start-catalog-worker.ts <supply-complete.xlsx>");
-console.log(JSON.stringify(await replayCatalog(workbookPath)));
+const pool = connect("ORTH_WORKER_DATABASE_URL");
+try {
+  console.log(JSON.stringify(await replayCatalog(pool, workbookPath, randomUUID())));
+} finally {
+  await pool.end();
+}

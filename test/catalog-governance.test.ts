@@ -16,6 +16,7 @@ const workbookPath = process.env.ORTH_TEST_SUPPLY_WORKBOOK;
 const digest = "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a";
 const nationalPriceId = "aj_f627116755ca95eb79f372547034d66a";
 const unmatchedPriceId = "aj_2b2651407659802984f94f371be86e04";
+const existingConflictId = "aj_ffffffffffffffffffffffffffffffff";
 const componentPriceId = "cp_hb_gh_hd2024_1_9734";
 const componentCode = "cc20e421-0a13-11ea-99e3-fa163e0a8baf";
 const specificationCode = "7d1c8d5a-da96-11e9-953f-fa163e0a8baf";
@@ -56,6 +57,13 @@ test("运营从真实供应清单对账复核并发布，应用角色只读正�
   const dataDir = await mkdtemp(join(tmpdir(), "orth-catalog-test-"));
   t.after(() => rm(dataDir, { recursive: true, force: true }));
 
+  await worker.pool.query(`
+    INSERT INTO orth_governance.import_candidate
+      (price_id, amount, product_system, applicant, region, effective_from, service_fee_basis, source, original_rows)
+    VALUES ($1, 9999, '合金-聚乙烯类髋关节产品系统', '嘉思特医疗器材（天津）股份有限公司', '全国', NULL,
+      '含伴随服务费', '{"notice_url":"https://example.org/notice","attachment_url":"https://example.org/table","sheet_name":"Table","row_number":3}',
+      '[]')
+  `, [existingConflictId]);
   const replayWorkbook = (path: string) => run(process.execPath, ["src/start-catalog-worker.ts", path], {
     env: { ...process.env, ORTH_WORKER_DATABASE_URL: worker.url, ORTH_DATA_DIR: dataDir }
   });
@@ -68,7 +76,8 @@ test("运营从真实供应清单对账复核并发布，应用角色只读正�
   await once(server, "listening");
   const address = server.address();
   assert.ok(address && typeof address === "object");
-  const base = "http://127.0.0.1:" + address.port + governanceApiPath + "/catalog-replays/" + digest;
+  const governanceUrl = "http://127.0.0.1:" + address.port + governanceApiPath;
+  const base = governanceUrl + "/catalog-replays/" + digest;
   const headers = { authorization: "Basic " + Buffer.from(operator.user + ":" + operator.password).toString("base64"),
     "content-type": "application/json" };
   const get = (path: string) => fetch(base + path, { headers });
@@ -95,6 +104,12 @@ test("运营从真实供应清单对账复核并发布，应用角色只读正�
   }))).json();
   assert.deepEqual(unresolved.items.map((row: { evidence: { row_number: number } }) => row.evidence.row_number), [24, 63, 167]);
   assert.ok(unresolved.items.every((row: { reason: string }) => row.reason.length > 0));
+  const conflict = (await (await get("/rows?" + new URLSearchParams({
+    sheet: "附件中选结果表", disposition: "conflict"
+  }))).json()).items[0];
+  assert.equal(conflict.evidence.price_cell, "G3");
+  assert.ok(conflict.reason.includes(existingConflictId));
+  assert.ok(conflict.system_matches.length > 0);
   const orphan = await (await get("/rows?" + new URLSearchParams({ sheet: "规格型号表", disposition: "unmatched" }))).json();
   assert.equal(orphan.total, 2807);
   const voided = await (await get("/rows?" + new URLSearchParams({ sheet: "产品表", disposition: "invalid" }))).json();
@@ -109,6 +124,17 @@ test("运营从真实供应清单对账复核并发布，应用角色只读正�
   const stemRow = await (await get("/rows?" + new URLSearchParams({ sheet: "系统表", value: "GH0101003129" }))).json();
   assert.equal(stemRow.items[0].component_price_id, componentPriceId);
   assert.equal(stemRow.items[0].original_cells.AA, 2600);
+  const hemi = (await (await get("/rows?" + new URLSearchParams({ sheet: "系统表", value: "GH0301001839" }))).json()).items[0];
+  assert.equal(hemi.original_cells.C, "初次半髋");
+  assert.equal(hemi.original_cells.D, undefined);
+  assert.equal(hemi.original_cells.AA, 1801);
+  assert.ok(hemi.component_price_id);
+  const hemiReview = await post("/reviews", { systems: ["GH0301001839"], prices: [hemi.component_price_id] });
+  assert.equal(hemiReview.status, 201);
+  const hemiDraft = await (await get("/reviews/" + (await hemiReview.json()).review_id)).json();
+  assert.equal(hemiDraft.data.systems[0].category, "半髋");
+  assert.ok(hemiDraft.data.systems[0].evidence.cells.includes("C27496"));
+  assert.equal(hemiDraft.data.prices[0].amount, "1801.00");
 
   const selection = { systems: systemCodes, specifications, prices: [unmatchedPriceId, componentPriceId] };
   const draft = await post("/reviews", selection);
@@ -154,6 +180,9 @@ test("运营从真实供应清单对账复核并发布，应用角色只读正�
   assert.ok(official.systems.every((system) => system.price_links.every((link) => link.price_id !== unmatchedPriceId)));
   const sample = official.systems.find((system) => system.key.value === "GH0101003129");
   assert.ok(sample);
+  assert.equal(sample.price_links[0].evidence.price_cell, "J9734");
+  assert.ok(official.systems.filter((system) => system.key.value !== "GH0101003117")
+    .every((system) => system.price_links[0].evidence.price_cell === "J" + system.price_links[0].evidence.row_number));
   assert.equal(sample.members[0].component.value, componentCode);
   assert.equal(sample.members[0].evidence.row_number, 9734);
   assert.ok(sample.members.some((member) => member.accessory && member.status.kind === "outside_scope"));
@@ -175,6 +204,7 @@ test("运营从真实供应清单对账复核并发布，应用角色只读正�
   assert.equal(stemPrice.unit, null);
   assert.equal(stemPrice.effective_from, null);
   assert.ok(stemPrice.evidence.some((ref) => "price_cell" in ref && ref.price_cell === "AA9734"));
+  assert.ok(stemPrice.evidence.some((ref) => "price_cell" in ref && ref.price_cell === "AA9742"));
   const national = official.prices.find((price) => price.price_id === nationalPriceId);
   assert.ok(national && "source" in national);
   assert.equal(national.amount, "5896.00");
@@ -192,6 +222,19 @@ test("运营从真实供应清单对账复核并发布，应用角色只读正�
   }))).json();
   assert.equal(pricesAfterPublication.items[0].disposition, "unmatched");
   assert.equal(pricesAfterPublication.items[0].publication, "published");
+  const legacyPriceId = unresolved.items[1].key.value;
+  for (const action of ["review", "publish"]) {
+    const response = await fetch(governanceUrl + "/candidates/" + legacyPriceId + "/" + action,
+      { method: "POST", headers, body: "{}" });
+    assert.equal(response.status, 204);
+  }
+  const legacyPublished = (await (await get("/rows?" + new URLSearchParams({
+    sheet: "附件中选结果表", value: legacyPriceId
+  }))).json()).items[0];
+  assert.equal(legacyPublished.publication, "published");
+  assert.equal(legacyPublished.disposition, "unmatched");
+  assert.equal(legacyPublished.evidence.price_cell, "G63");
+  await assert.rejects(governance.pool.query("UPDATE orth_governance.catalog_review SET reviewed_by = 'overwritten'"), { code: "42501" });
 
   for (const sql of [
     "SELECT * FROM orth_governance.catalog_replay_row",
@@ -206,4 +249,8 @@ test("运营从真实供应清单对账复核并发布，应用角色只读正�
   await assert.rejects(replayWorkbook(badWorkbook), /SHA-256/);
   assert.deepEqual(JSON.parse((await replayWorkbook(workbookPath!)).stdout), { replay_id: digest, replayed: true });
   assert.deepEqual((await (await get("")).json()).summary, replay.summary);
+  const attempts = await (await fetch(governanceUrl + "/catalog-replays/attempts", { headers })).json();
+  assert.deepEqual(attempts.map(({ status }: { status: string }) => status), ["imported", "failed", "imported"]);
+  assert.match(attempts[1].error, /SHA-256/);
+  assert.equal(attempts[2].processed_rows, 269107);
 });
