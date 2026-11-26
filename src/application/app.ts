@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { createHttpApp, handleHttpError } from "../http.ts";
 import type { Pool } from "pg";
+import { createCatalogSystemPageRouter } from "./catalog-system-page.ts";
+import { createCatalogSystemQueryRouter } from "./catalog-system-query.ts";
 import { createPriceQueryRouter } from "./price-query.ts";
 import { procurementPage } from "./procurement-page.ts";
 import { createProcurementQueryRouter, procurementFilters, queryProcurement } from "./procurement-query.ts";
@@ -17,6 +19,7 @@ export function createApplicationApp(pool: Pool) {
   app.use("/api/v1/specifications", createSpecificationQueryRouter(pool));
   app.use("/api/v1/prices", createPriceQueryRouter(pool));
   app.use("/api/v1/procurement", createProcurementQueryRouter(pool));
+  app.use("/api/v1/catalog", createCatalogSystemQueryRouter(pool));
 
   app.get("/prices", (req, res) => {
     const priceId = typeof req.query.price_id === "string" ? req.query.price_id.trim() : "";
@@ -38,6 +41,10 @@ export function createApplicationApp(pool: Pool) {
   });
 
   app.use("/assets/price-query", express.static(assets, { index: false }));
+  app.use("/catalog", (_req, res, next) => {
+    res.set("Content-Security-Policy", pageCsp);
+    next();
+  }, createCatalogSystemPageRouter(pool));
 
   app.use(handleHttpError);
   return app;
