@@ -1,0 +1,126 @@
+import type { PublishedPriceSnapshot, WorkbookEvidence } from "./price-v1.d.ts";
+import type { SpecificationIdentifier, TracePriceDetail } from "./specification-v1.d.ts";
+
+export interface CatalogKey {
+  namespace: string;
+  value: string;
+}
+
+export interface CatalogStatus {
+  kind: "awarded" | "not_awarded" | "not_bid" | "outside_scope" | "revoked" | "unknown";
+  source_text: string | null;
+}
+
+export interface CatalogScope {
+  round_id: string;
+  source_region: string | null;
+  source_version: string | null;
+}
+
+export interface CatalogSystemSummary {
+  key: CatalogKey;
+  name: string;
+  applicant: string;
+  category: string;
+  scope: CatalogScope;
+  status: CatalogStatus;
+  evidence: WorkbookEvidence;
+}
+
+export interface CatalogMember {
+  component: CatalogKey;
+  role: string;
+  accessory: boolean | null;
+  status: CatalogStatus;
+  evidence: WorkbookEvidence;
+}
+
+export interface CatalogSystem extends CatalogSystemSummary {
+  members: CatalogMember[];
+  price_links: { price_id: string; evidence: WorkbookEvidence }[];
+}
+
+export interface CatalogComponent {
+  kind: "component";
+  key: CatalogKey;
+  name: string;
+  scope: CatalogScope;
+  status: CatalogStatus;
+  evidence: WorkbookEvidence;
+  identifiers: ComponentRegistration[];
+  price_ids: string[];
+}
+
+export interface CatalogSpecification {
+  kind: "product_spec";
+  key: CatalogKey;
+  name: string;
+  model: string | null;
+  specification: string | null;
+  scope: CatalogScope;
+  status: CatalogStatus;
+  component: CatalogKey | null;
+  identifiers: SpecificationIdentifier[];
+  evidence: WorkbookEvidence;
+  price_ids: string[];
+}
+
+type ComponentRegistration = Omit<Extract<SpecificationIdentifier, { scheme: "registration_number" }>, "evidence"> & {
+  evidence: WorkbookEvidence[];
+};
+
+type CatalogSpecificationPrice = Omit<Extract<TracePriceDetail, { subject_kind: "product_spec" }>, "unit"> & {
+  unit: string | null;
+};
+
+export type CatalogPrice = PublishedPriceSnapshot | CatalogSpecificationPrice |
+  Extract<TracePriceDetail, { subject_kind: "component" }>;
+export type CatalogProduct = CatalogComponent | CatalogSpecification;
+export type CatalogProductMatch =
+  | { kind: "name" | "catalog_code" }
+  | { kind: "identifier"; identifier: SpecificationIdentifier };
+
+export interface CatalogProductSearchHit {
+  product: CatalogProduct;
+  matches: CatalogProductMatch[];
+}
+
+export interface CatalogList<Item> {
+  contract_version: 1;
+  items: Item[];
+  next_cursor: string | null;
+}
+
+export interface CatalogSystemResponse {
+  contract_version: 1;
+  system: CatalogSystem;
+  prices: CatalogPrice[];
+}
+
+export interface CatalogProductResponse {
+  contract_version: 1;
+  product: CatalogProduct;
+  systems: { system: CatalogSystemSummary; members: CatalogMember[] }[];
+  prices: CatalogPrice[];
+  component_prices: Extract<CatalogPrice, { subject_kind: "component" }>[];
+}
+
+export interface CatalogPublishedData {
+  contract_version: 1;
+  systems: CatalogSystem[];
+  components: CatalogComponent[];
+  specifications: CatalogSpecification[];
+  prices: CatalogPrice[];
+}
+
+export interface CatalogReconciliationRow {
+  kind: "system" | "component" | "product_spec" | "price";
+  key: CatalogKey | null;
+  evidence: WorkbookEvidence;
+  disposition: "pending_review" | "reviewed" | "published" | "duplicate" | "unmatched" | "conflict" | "invalid";
+  reason: string | null;
+}
+
+export interface CatalogFixture extends CatalogPublishedData {
+  legacy_price_path: string;
+}

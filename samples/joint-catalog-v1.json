@@ -1,0 +1,4438 @@
+{
+  "contract_version": 1,
+  "systems": [
+    {
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "GH0101003122"
+      },
+      "name": "新生物柄XPE金聚全髋1",
+      "applicant": "天津正天医疗器械有限公司",
+      "category": "合金-聚乙烯类",
+      "status": {
+        "kind": "awarded",
+        "source_text": "是"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "系统表",
+        "row_number": 9784,
+        "cells": [
+          "B9784",
+          "D9784",
+          "F9784",
+          "H9784",
+          "I9784",
+          "J9784"
+        ]
+      },
+      "members": [
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "edb81b4e-d9ff-11e9-953f-fa163e0a8baf"
+          },
+          "role": "股骨柄",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9784,
+            "cells": [
+              "B9784",
+              "K9784",
+              "L9784",
+              "S9784",
+              "X9784",
+              "Z9784"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "aefc0ac2-d08d-11ee-be52-34735a9d8166"
+          },
+          "role": "股骨头",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9785,
+            "cells": [
+              "B9785",
+              "K9785",
+              "L9785",
+              "S9785",
+              "X9785",
+              "Z9785"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "37c23939-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "髋臼杯",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9786,
+            "cells": [
+              "B9786",
+              "K9786",
+              "L9786",
+              "S9786",
+              "X9786",
+              "Z9786"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "d6b6196f-96e8-11eb-875f-6c92bf359663"
+          },
+          "role": "髋臼内衬",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9787,
+            "cells": [
+              "B9787",
+              "K9787",
+              "L9787",
+              "S9787",
+              "X9787",
+              "Z9787"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "0e2a4ca3-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "配件-髋臼螺钉",
+          "accessory": true,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9788,
+            "cells": [
+              "B9788",
+              "K9788",
+              "L9788",
+              "S9788",
+              "X9788",
+              "Z9788"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "a29e7a96982211ecb3f890e2ba8d9d30"
+          },
+          "role": "配件-髋臼螺钉",
+          "accessory": true,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9789,
+            "cells": [
+              "B9789",
+              "K9789",
+              "L9789",
+              "S9789",
+              "X9789",
+              "Z9789"
+            ]
+          }
+        }
+      ],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "price_links": [
+        {
+          "price_id": "aj_f627116755ca95eb79f372547034d66a",
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9784,
+            "cells": [
+              "B9784",
+              "D9784",
+              "F9784",
+              "H9784",
+              "I9784",
+              "J9784"
+            ],
+            "price_cell": "J9784"
+          }
+        }
+      ]
+    },
+    {
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "GH0101003123"
+      },
+      "name": "水晶柄PE金聚全髋",
+      "applicant": "天津正天医疗器械有限公司",
+      "category": "合金-聚乙烯类",
+      "status": {
+        "kind": "awarded",
+        "source_text": "是"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "系统表",
+        "row_number": 9778,
+        "cells": [
+          "B9778",
+          "D9778",
+          "F9778",
+          "H9778",
+          "I9778",
+          "J9778"
+        ]
+      },
+      "members": [
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "edb81b4e-d9ff-11e9-953f-fa163e0a8baf"
+          },
+          "role": "股骨柄",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9778,
+            "cells": [
+              "B9778",
+              "K9778",
+              "L9778",
+              "S9778",
+              "X9778",
+              "Z9778"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "497b205b-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "股骨头",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9779,
+            "cells": [
+              "B9779",
+              "K9779",
+              "L9779",
+              "S9779",
+              "X9779",
+              "Z9779"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "37c23939-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "髋臼杯",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9780,
+            "cells": [
+              "B9780",
+              "K9780",
+              "L9780",
+              "S9780",
+              "X9780",
+              "Z9780"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "259a28d1-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "髋臼内衬",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9781,
+            "cells": [
+              "B9781",
+              "K9781",
+              "L9781",
+              "S9781",
+              "X9781",
+              "Z9781"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "a29e7a96982211ecb3f890e2ba8d9d30"
+          },
+          "role": "配件-髋臼螺钉",
+          "accessory": true,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9782,
+            "cells": [
+              "B9782",
+              "K9782",
+              "L9782",
+              "S9782",
+              "X9782",
+              "Z9782"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "0e2a4ca3-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "配件-髋臼螺钉",
+          "accessory": true,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9783,
+            "cells": [
+              "B9783",
+              "K9783",
+              "L9783",
+              "S9783",
+              "X9783",
+              "Z9783"
+            ]
+          }
+        }
+      ],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "price_links": [
+        {
+          "price_id": "aj_f627116755ca95eb79f372547034d66a",
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9778,
+            "cells": [
+              "B9778",
+              "D9778",
+              "F9778",
+              "H9778",
+              "I9778",
+              "J9778"
+            ],
+            "price_cell": "J9778"
+          }
+        }
+      ]
+    },
+    {
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "GH0101003124"
+      },
+      "name": "新生物柄XPE金聚全髋2",
+      "applicant": "天津正天医疗器械有限公司",
+      "category": "合金-聚乙烯类",
+      "status": {
+        "kind": "awarded",
+        "source_text": "是"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "系统表",
+        "row_number": 9772,
+        "cells": [
+          "B9772",
+          "D9772",
+          "F9772",
+          "H9772",
+          "I9772",
+          "J9772"
+        ]
+      },
+      "members": [
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "f11a95ae-d67d-11eb-875f-6c92bf359663"
+          },
+          "role": "股骨柄",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9772,
+            "cells": [
+              "B9772",
+              "K9772",
+              "L9772",
+              "S9772",
+              "X9772",
+              "Z9772"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "aefc0ac2-d08d-11ee-be52-34735a9d8166"
+          },
+          "role": "股骨头",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9773,
+            "cells": [
+              "B9773",
+              "K9773",
+              "L9773",
+              "S9773",
+              "X9773",
+              "Z9773"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "37c23939-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "髋臼杯",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9774,
+            "cells": [
+              "B9774",
+              "K9774",
+              "L9774",
+              "S9774",
+              "X9774",
+              "Z9774"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "d6b6196f-96e8-11eb-875f-6c92bf359663"
+          },
+          "role": "髋臼内衬",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9775,
+            "cells": [
+              "B9775",
+              "K9775",
+              "L9775",
+              "S9775",
+              "X9775",
+              "Z9775"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "a29e7a96982211ecb3f890e2ba8d9d30"
+          },
+          "role": "配件-髋臼螺钉",
+          "accessory": true,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9776,
+            "cells": [
+              "B9776",
+              "K9776",
+              "L9776",
+              "S9776",
+              "X9776",
+              "Z9776"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "0e2a4ca3-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "配件-髋臼螺钉",
+          "accessory": true,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9777,
+            "cells": [
+              "B9777",
+              "K9777",
+              "L9777",
+              "S9777",
+              "X9777",
+              "Z9777"
+            ]
+          }
+        }
+      ],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "price_links": [
+        {
+          "price_id": "aj_f627116755ca95eb79f372547034d66a",
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9772,
+            "cells": [
+              "B9772",
+              "D9772",
+              "F9772",
+              "H9772",
+              "I9772",
+              "J9772"
+            ],
+            "price_cell": "J9772"
+          }
+        }
+      ]
+    },
+    {
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "GH0101003125"
+      },
+      "name": "新生物柄PE金聚全髋2",
+      "applicant": "天津正天医疗器械有限公司",
+      "category": "合金-聚乙烯类",
+      "status": {
+        "kind": "awarded",
+        "source_text": "是"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "系统表",
+        "row_number": 9766,
+        "cells": [
+          "B9766",
+          "D9766",
+          "F9766",
+          "H9766",
+          "I9766",
+          "J9766"
+        ]
+      },
+      "members": [
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "f11a95ae-d67d-11eb-875f-6c92bf359663"
+          },
+          "role": "股骨柄",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9766,
+            "cells": [
+              "B9766",
+              "K9766",
+              "L9766",
+              "S9766",
+              "X9766",
+              "Z9766"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "497b205b-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "股骨头",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9767,
+            "cells": [
+              "B9767",
+              "K9767",
+              "L9767",
+              "S9767",
+              "X9767",
+              "Z9767"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "37c23939-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "髋臼杯",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9768,
+            "cells": [
+              "B9768",
+              "K9768",
+              "L9768",
+              "S9768",
+              "X9768",
+              "Z9768"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "259a28d1-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "髋臼内衬",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9769,
+            "cells": [
+              "B9769",
+              "K9769",
+              "L9769",
+              "S9769",
+              "X9769",
+              "Z9769"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "a29e7a96982211ecb3f890e2ba8d9d30"
+          },
+          "role": "配件-髋臼螺钉",
+          "accessory": true,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9770,
+            "cells": [
+              "B9770",
+              "K9770",
+              "L9770",
+              "S9770",
+              "X9770",
+              "Z9770"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "0e2a4ca3-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "配件-髋臼螺钉",
+          "accessory": true,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9771,
+            "cells": [
+              "B9771",
+              "K9771",
+              "L9771",
+              "S9771",
+              "X9771",
+              "Z9771"
+            ]
+          }
+        }
+      ],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "price_links": [
+        {
+          "price_id": "aj_f627116755ca95eb79f372547034d66a",
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9766,
+            "cells": [
+              "B9766",
+              "D9766",
+              "F9766",
+              "H9766",
+              "I9766",
+              "J9766"
+            ],
+            "price_cell": "J9766"
+          }
+        }
+      ]
+    },
+    {
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "GH0101003126"
+      },
+      "name": "钻石水泥柄PE金聚全髋",
+      "applicant": "天津正天医疗器械有限公司",
+      "category": "合金-聚乙烯类",
+      "status": {
+        "kind": "awarded",
+        "source_text": "是"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "系统表",
+        "row_number": 9758,
+        "cells": [
+          "B9758",
+          "D9758",
+          "F9758",
+          "H9758",
+          "I9758",
+          "J9758"
+        ]
+      },
+      "members": [
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "f41e3c71-d9f9-11e9-953f-fa163e0a8baf"
+          },
+          "role": "股骨柄",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9758,
+            "cells": [
+              "B9758",
+              "K9758",
+              "L9758",
+              "S9758",
+              "X9758",
+              "Z9758"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "497b205b-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "股骨头",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9759,
+            "cells": [
+              "B9759",
+              "K9759",
+              "L9759",
+              "S9759",
+              "X9759",
+              "Z9759"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "37c23939-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "髋臼杯",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9760,
+            "cells": [
+              "B9760",
+              "K9760",
+              "L9760",
+              "S9760",
+              "X9760",
+              "Z9760"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "259a28d1-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "髋臼内衬",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9761,
+            "cells": [
+              "B9761",
+              "K9761",
+              "L9761",
+              "S9761",
+              "X9761",
+              "Z9761"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "bb608b28-d9fa-11e9-953f-fa163e0a8baf"
+          },
+          "role": "配件-中置器",
+          "accessory": true,
+          "status": {
+            "kind": "outside_scope",
+            "source_text": "非招标范围内部件"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9762,
+            "cells": [
+              "B9762",
+              "K9762",
+              "L9762",
+              "S9762",
+              "X9762",
+              "Z9762"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "a29e7a96982211ecb3f890e2ba8d9d30"
+          },
+          "role": "配件-髋臼螺钉",
+          "accessory": true,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9763,
+            "cells": [
+              "B9763",
+              "K9763",
+              "L9763",
+              "S9763",
+              "X9763",
+              "Z9763"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "a235dd48-d9fa-11e9-953f-fa163e0a8baf"
+          },
+          "role": "配件-髓腔塞",
+          "accessory": true,
+          "status": {
+            "kind": "outside_scope",
+            "source_text": "非招标范围内部件"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9764,
+            "cells": [
+              "B9764",
+              "K9764",
+              "L9764",
+              "S9764",
+              "X9764",
+              "Z9764"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "0e2a4ca3-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "配件-髋臼螺钉",
+          "accessory": true,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9765,
+            "cells": [
+              "B9765",
+              "K9765",
+              "L9765",
+              "S9765",
+              "X9765",
+              "Z9765"
+            ]
+          }
+        }
+      ],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "price_links": [
+        {
+          "price_id": "aj_f627116755ca95eb79f372547034d66a",
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9758,
+            "cells": [
+              "B9758",
+              "D9758",
+              "F9758",
+              "H9758",
+              "I9758",
+              "J9758"
+            ],
+            "price_cell": "J9758"
+          }
+        }
+      ]
+    },
+    {
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "GH0101003127"
+      },
+      "name": "钻石水泥柄XPE金聚全髋",
+      "applicant": "天津正天医疗器械有限公司",
+      "category": "合金-聚乙烯类",
+      "status": {
+        "kind": "awarded",
+        "source_text": "是"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "系统表",
+        "row_number": 9750,
+        "cells": [
+          "B9750",
+          "D9750",
+          "F9750",
+          "H9750",
+          "I9750",
+          "J9750"
+        ]
+      },
+      "members": [
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "f41e3c71-d9f9-11e9-953f-fa163e0a8baf"
+          },
+          "role": "股骨柄",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9750,
+            "cells": [
+              "B9750",
+              "K9750",
+              "L9750",
+              "S9750",
+              "X9750",
+              "Z9750"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "aefc0ac2-d08d-11ee-be52-34735a9d8166"
+          },
+          "role": "股骨头",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9751,
+            "cells": [
+              "B9751",
+              "K9751",
+              "L9751",
+              "S9751",
+              "X9751",
+              "Z9751"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "37c23939-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "髋臼杯",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9752,
+            "cells": [
+              "B9752",
+              "K9752",
+              "L9752",
+              "S9752",
+              "X9752",
+              "Z9752"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "d6b6196f-96e8-11eb-875f-6c92bf359663"
+          },
+          "role": "髋臼内衬",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9753,
+            "cells": [
+              "B9753",
+              "K9753",
+              "L9753",
+              "S9753",
+              "X9753",
+              "Z9753"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "bb608b28-d9fa-11e9-953f-fa163e0a8baf"
+          },
+          "role": "配件-中置器",
+          "accessory": true,
+          "status": {
+            "kind": "outside_scope",
+            "source_text": "非招标范围内部件"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9754,
+            "cells": [
+              "B9754",
+              "K9754",
+              "L9754",
+              "S9754",
+              "X9754",
+              "Z9754"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "a29e7a96982211ecb3f890e2ba8d9d30"
+          },
+          "role": "配件-髋臼螺钉",
+          "accessory": true,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9755,
+            "cells": [
+              "B9755",
+              "K9755",
+              "L9755",
+              "S9755",
+              "X9755",
+              "Z9755"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "a235dd48-d9fa-11e9-953f-fa163e0a8baf"
+          },
+          "role": "配件-髓腔塞",
+          "accessory": true,
+          "status": {
+            "kind": "outside_scope",
+            "source_text": "非招标范围内部件"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9756,
+            "cells": [
+              "B9756",
+              "K9756",
+              "L9756",
+              "S9756",
+              "X9756",
+              "Z9756"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "0e2a4ca3-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "配件-髋臼螺钉",
+          "accessory": true,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9757,
+            "cells": [
+              "B9757",
+              "K9757",
+              "L9757",
+              "S9757",
+              "X9757",
+              "Z9757"
+            ]
+          }
+        }
+      ],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "price_links": [
+        {
+          "price_id": "aj_f627116755ca95eb79f372547034d66a",
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9750,
+            "cells": [
+              "B9750",
+              "D9750",
+              "F9750",
+              "H9750",
+              "I9750",
+              "J9750"
+            ],
+            "price_cell": "J9750"
+          }
+        }
+      ]
+    },
+    {
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "GH0101003128"
+      },
+      "name": "Glory柄PE金聚全髋",
+      "applicant": "天津正天医疗器械有限公司",
+      "category": "合金-聚乙烯类",
+      "status": {
+        "kind": "awarded",
+        "source_text": "是"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "系统表",
+        "row_number": 9742,
+        "cells": [
+          "B9742",
+          "D9742",
+          "F9742",
+          "H9742",
+          "I9742",
+          "J9742"
+        ]
+      },
+      "members": [
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "cc20e421-0a13-11ea-99e3-fa163e0a8baf"
+          },
+          "role": "股骨柄",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9742,
+            "cells": [
+              "B9742",
+              "K9742",
+              "L9742",
+              "S9742",
+              "X9742",
+              "Z9742"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "497b205b-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "股骨头",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9743,
+            "cells": [
+              "B9743",
+              "K9743",
+              "L9743",
+              "S9743",
+              "X9743",
+              "Z9743"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "37c23939-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "髋臼杯",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9744,
+            "cells": [
+              "B9744",
+              "K9744",
+              "L9744",
+              "S9744",
+              "X9744",
+              "Z9744"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "259a28d1-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "髋臼内衬",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9745,
+            "cells": [
+              "B9745",
+              "K9745",
+              "L9745",
+              "S9745",
+              "X9745",
+              "Z9745"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "a235dd48-d9fa-11e9-953f-fa163e0a8baf"
+          },
+          "role": "配件-髓腔塞",
+          "accessory": true,
+          "status": {
+            "kind": "outside_scope",
+            "source_text": "非招标范围内部件"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9746,
+            "cells": [
+              "B9746",
+              "K9746",
+              "L9746",
+              "S9746",
+              "X9746",
+              "Z9746"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "bb608b28-d9fa-11e9-953f-fa163e0a8baf"
+          },
+          "role": "配件-中置器",
+          "accessory": true,
+          "status": {
+            "kind": "outside_scope",
+            "source_text": "非招标范围内部件"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9747,
+            "cells": [
+              "B9747",
+              "K9747",
+              "L9747",
+              "S9747",
+              "X9747",
+              "Z9747"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "0e2a4ca3-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "配件-髋臼螺钉",
+          "accessory": true,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9748,
+            "cells": [
+              "B9748",
+              "K9748",
+              "L9748",
+              "S9748",
+              "X9748",
+              "Z9748"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "a29e7a96982211ecb3f890e2ba8d9d30"
+          },
+          "role": "配件-髋臼螺钉",
+          "accessory": true,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9749,
+            "cells": [
+              "B9749",
+              "K9749",
+              "L9749",
+              "S9749",
+              "X9749",
+              "Z9749"
+            ]
+          }
+        }
+      ],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "price_links": [
+        {
+          "price_id": "aj_f627116755ca95eb79f372547034d66a",
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9742,
+            "cells": [
+              "B9742",
+              "D9742",
+              "F9742",
+              "H9742",
+              "I9742",
+              "J9742"
+            ],
+            "price_cell": "J9742"
+          }
+        }
+      ]
+    },
+    {
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "GH0101003129"
+      },
+      "name": "Glory柄XPE金聚全髋",
+      "applicant": "天津正天医疗器械有限公司",
+      "category": "合金-聚乙烯类",
+      "status": {
+        "kind": "awarded",
+        "source_text": "是"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "系统表",
+        "row_number": 9734,
+        "cells": [
+          "B9734",
+          "D9734",
+          "F9734",
+          "H9734",
+          "I9734",
+          "J9734"
+        ]
+      },
+      "members": [
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "cc20e421-0a13-11ea-99e3-fa163e0a8baf"
+          },
+          "role": "股骨柄",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9734,
+            "cells": [
+              "B9734",
+              "K9734",
+              "L9734",
+              "S9734",
+              "X9734",
+              "Z9734"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "aefc0ac2-d08d-11ee-be52-34735a9d8166"
+          },
+          "role": "股骨头",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9735,
+            "cells": [
+              "B9735",
+              "K9735",
+              "L9735",
+              "S9735",
+              "X9735",
+              "Z9735"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "37c23939-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "髋臼杯",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9736,
+            "cells": [
+              "B9736",
+              "K9736",
+              "L9736",
+              "S9736",
+              "X9736",
+              "Z9736"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "d6b6196f-96e8-11eb-875f-6c92bf359663"
+          },
+          "role": "髋臼内衬",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9737,
+            "cells": [
+              "B9737",
+              "K9737",
+              "L9737",
+              "S9737",
+              "X9737",
+              "Z9737"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "a235dd48-d9fa-11e9-953f-fa163e0a8baf"
+          },
+          "role": "配件-髓腔塞",
+          "accessory": true,
+          "status": {
+            "kind": "outside_scope",
+            "source_text": "非招标范围内部件"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9738,
+            "cells": [
+              "B9738",
+              "K9738",
+              "L9738",
+              "S9738",
+              "X9738",
+              "Z9738"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "0e2a4ca3-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "配件-髋臼螺钉",
+          "accessory": true,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9739,
+            "cells": [
+              "B9739",
+              "K9739",
+              "L9739",
+              "S9739",
+              "X9739",
+              "Z9739"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "bb608b28-d9fa-11e9-953f-fa163e0a8baf"
+          },
+          "role": "配件-中置器",
+          "accessory": true,
+          "status": {
+            "kind": "outside_scope",
+            "source_text": "非招标范围内部件"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9740,
+            "cells": [
+              "B9740",
+              "K9740",
+              "L9740",
+              "S9740",
+              "X9740",
+              "Z9740"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "a29e7a96982211ecb3f890e2ba8d9d30"
+          },
+          "role": "配件-髋臼螺钉",
+          "accessory": true,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9741,
+            "cells": [
+              "B9741",
+              "K9741",
+              "L9741",
+              "S9741",
+              "X9741",
+              "Z9741"
+            ]
+          }
+        }
+      ],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "price_links": [
+        {
+          "price_id": "aj_f627116755ca95eb79f372547034d66a",
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9734,
+            "cells": [
+              "B9734",
+              "D9734",
+              "F9734",
+              "H9734",
+              "I9734",
+              "J9734"
+            ],
+            "price_cell": "J9734"
+          }
+        }
+      ]
+    },
+    {
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "GH0101003117"
+      },
+      "name": "合金-聚乙烯类全髋161251",
+      "applicant": "天津正天医疗器械有限公司",
+      "category": "合金-聚乙烯类",
+      "status": {
+        "kind": "not_awarded",
+        "source_text": "否"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "系统表",
+        "row_number": 9806,
+        "cells": [
+          "B9806",
+          "D9806",
+          "F9806",
+          "H9806",
+          "I9806",
+          "J9806"
+        ]
+      },
+      "members": [
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "edb81b4e-d9ff-11e9-953f-fa163e0a8baf"
+          },
+          "role": "股骨柄",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9806,
+            "cells": [
+              "B9806",
+              "K9806",
+              "L9806",
+              "S9806",
+              "X9806",
+              "Z9806"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "7a4b2484-d9fa-11e9-953f-fa163e0a8baf"
+          },
+          "role": "股骨头",
+          "accessory": false,
+          "status": {
+            "kind": "outside_scope",
+            "source_text": "非招标范围内部件"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9807,
+            "cells": [
+              "B9807",
+              "K9807",
+              "L9807",
+              "S9807",
+              "X9807",
+              "Z9807"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "fec2a53e-d9ff-11e9-953f-fa163e0a8baf"
+          },
+          "role": "髋臼杯",
+          "accessory": false,
+          "status": {
+            "kind": "not_bid",
+            "source_text": "招标范围内-未投标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9808,
+            "cells": [
+              "B9808",
+              "K9808",
+              "L9808",
+              "S9808",
+              "X9808",
+              "Z9808"
+            ]
+          }
+        },
+        {
+          "component": {
+            "namespace": "gh-hd2024-1",
+            "value": "259a28d1-da00-11e9-953f-fa163e0a8baf"
+          },
+          "role": "髋臼内衬",
+          "accessory": false,
+          "status": {
+            "kind": "awarded",
+            "source_text": "招标范围内-投标-中标"
+          },
+          "evidence": {
+            "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+            "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+            "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+            "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+            "sheet_name": "系统表",
+            "row_number": 9809,
+            "cells": [
+              "B9809",
+              "K9809",
+              "L9809",
+              "S9809",
+              "X9809",
+              "Z9809"
+            ]
+          }
+        }
+      ],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "price_links": []
+    }
+  ],
+  "components": [
+    {
+      "kind": "component",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "0e2a4ca3-da00-11e9-953f-fa163e0a8baf"
+      },
+      "name": "人工髋关节假体 髋臼螺钉",
+      "status": {
+        "kind": "awarded",
+        "source_text": "招标范围内-投标-中标"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "产品表",
+        "row_number": 1009,
+        "cells": [
+          "B1009",
+          "C1009",
+          "D1009",
+          "K1009",
+          "P1009",
+          "T1009"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "identifiers": [
+        {
+          "id": "gh-hd2024-1:0e2a4ca3-da00-11e9-953f-fa163e0a8baf:国械注准20183130522",
+          "scheme": "registration_number",
+          "value": "国械注准20183130522",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 1009,
+              "cells": [
+                "C1009",
+                "H1009"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "259a28d1-da00-11e9-953f-fa163e0a8baf"
+      },
+      "name": "人工髋关节假体 髋臼内衬",
+      "status": {
+        "kind": "awarded",
+        "source_text": "招标范围内-投标-中标"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "产品表",
+        "row_number": 1493,
+        "cells": [
+          "B1493",
+          "C1493",
+          "D1493",
+          "K1493",
+          "P1493",
+          "T1493"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "identifiers": [
+        {
+          "id": "gh-hd2024-1:259a28d1-da00-11e9-953f-fa163e0a8baf:国械注准20183130522",
+          "scheme": "registration_number",
+          "value": "国械注准20183130522",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 1493,
+              "cells": [
+                "C1493",
+                "H1493"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "37c23939-da00-11e9-953f-fa163e0a8baf"
+      },
+      "name": "人工髋关节假体 髋臼外杯",
+      "status": {
+        "kind": "awarded",
+        "source_text": "招标范围内-投标-中标"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "产品表",
+        "row_number": 1916,
+        "cells": [
+          "B1916",
+          "C1916",
+          "D1916",
+          "K1916",
+          "P1916",
+          "T1916"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "identifiers": [
+        {
+          "id": "gh-hd2024-1:37c23939-da00-11e9-953f-fa163e0a8baf:国械注准20183130522",
+          "scheme": "registration_number",
+          "value": "国械注准20183130522",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 1916,
+              "cells": [
+                "C1916",
+                "H1916"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "497b205b-da00-11e9-953f-fa163e0a8baf"
+      },
+      "name": "人工髋关节假体 球头",
+      "status": {
+        "kind": "awarded",
+        "source_text": "招标范围内-投标-中标"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "产品表",
+        "row_number": 2479,
+        "cells": [
+          "B2479",
+          "C2479",
+          "D2479",
+          "K2479",
+          "P2479",
+          "T2479"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "identifiers": [
+        {
+          "id": "gh-hd2024-1:497b205b-da00-11e9-953f-fa163e0a8baf:国械注准20183130522",
+          "scheme": "registration_number",
+          "value": "国械注准20183130522",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 2479,
+              "cells": [
+                "C2479",
+                "H2479"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "7a4b2484-d9fa-11e9-953f-fa163e0a8baf"
+      },
+      "name": "髋关节假体 球头(不锈钢)",
+      "status": {
+        "kind": "outside_scope",
+        "source_text": "非招标范围内部件"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "产品表",
+        "row_number": 3662,
+        "cells": [
+          "B3662",
+          "C3662",
+          "D3662",
+          "K3662",
+          "P3662",
+          "T3662"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "identifiers": [
+        {
+          "id": "gh-hd2024-1:7a4b2484-d9fa-11e9-953f-fa163e0a8baf:国械注准20173130995",
+          "scheme": "registration_number",
+          "value": "国械注准20173130995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 3662,
+              "cells": [
+                "C3662",
+                "H3662"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gh-hd2024-1:7a4b2484-d9fa-11e9-953f-fa163e0a8baf:国械注准20173460995",
+          "scheme": "registration_number",
+          "value": "国械注准20173460995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 3662,
+              "cells": [
+                "C3662",
+                "I3662"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "a235dd48-d9fa-11e9-953f-fa163e0a8baf"
+      },
+      "name": "髋关节假体 髓腔塞",
+      "status": {
+        "kind": "outside_scope",
+        "source_text": "非招标范围内部件"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "产品表",
+        "row_number": 4545,
+        "cells": [
+          "B4545",
+          "C4545",
+          "D4545",
+          "K4545",
+          "P4545",
+          "T4545"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "identifiers": [
+        {
+          "id": "gh-hd2024-1:a235dd48-d9fa-11e9-953f-fa163e0a8baf:国械注准20173130995",
+          "scheme": "registration_number",
+          "value": "国械注准20173130995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 4545,
+              "cells": [
+                "C4545",
+                "H4545"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gh-hd2024-1:a235dd48-d9fa-11e9-953f-fa163e0a8baf:国械注准20173460995",
+          "scheme": "registration_number",
+          "value": "国械注准20173460995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 4545,
+              "cells": [
+                "C4545",
+                "I4545"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "a29e7a96982211ecb3f890e2ba8d9d30"
+      },
+      "name": "人工髋关节假体-髋臼螺钉",
+      "status": {
+        "kind": "awarded",
+        "source_text": "招标范围内-投标-中标"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "产品表",
+        "row_number": 4580,
+        "cells": [
+          "B4580",
+          "C4580",
+          "D4580",
+          "K4580",
+          "P4580",
+          "T4580"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "identifiers": [
+        {
+          "id": "gh-hd2024-1:a29e7a96982211ecb3f890e2ba8d9d30:国械注准20183130522",
+          "scheme": "registration_number",
+          "value": "国械注准20183130522",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 4580,
+              "cells": [
+                "C4580",
+                "H4580"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "aefc0ac2-d08d-11ee-be52-34735a9d8166"
+      },
+      "name": "生物型髋关节假体-金属球头",
+      "status": {
+        "kind": "awarded",
+        "source_text": "招标范围内-投标-中标"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "产品表",
+        "row_number": 5078,
+        "cells": [
+          "B5078",
+          "C5078",
+          "D5078",
+          "K5078",
+          "P5078",
+          "T5078"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "identifiers": [
+        {
+          "id": "gh-hd2024-1:aefc0ac2-d08d-11ee-be52-34735a9d8166:国械注准20243130115",
+          "scheme": "registration_number",
+          "value": "国械注准20243130115",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 5078,
+              "cells": [
+                "C5078",
+                "H5078"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "bb608b28-d9fa-11e9-953f-fa163e0a8baf"
+      },
+      "name": "髋关节假体 中置器",
+      "status": {
+        "kind": "outside_scope",
+        "source_text": "非招标范围内部件"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "产品表",
+        "row_number": 5324,
+        "cells": [
+          "B5324",
+          "C5324",
+          "D5324",
+          "K5324",
+          "P5324",
+          "T5324"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "identifiers": [
+        {
+          "id": "gh-hd2024-1:bb608b28-d9fa-11e9-953f-fa163e0a8baf:国械注准20173130995",
+          "scheme": "registration_number",
+          "value": "国械注准20173130995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 5324,
+              "cells": [
+                "C5324",
+                "H5324"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gh-hd2024-1:bb608b28-d9fa-11e9-953f-fa163e0a8baf:国械注准20173460995",
+          "scheme": "registration_number",
+          "value": "国械注准20173460995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 5324,
+              "cells": [
+                "C5324",
+                "I5324"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "cc20e421-0a13-11ea-99e3-fa163e0a8baf"
+      },
+      "name": "髋关节假体 股骨柄-2",
+      "status": {
+        "kind": "awarded",
+        "source_text": "招标范围内-投标-中标"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "产品表",
+        "row_number": 5840,
+        "cells": [
+          "B5840",
+          "C5840",
+          "D5840",
+          "K5840",
+          "P5840",
+          "T5840"
+        ]
+      },
+      "price_ids": [
+        "cp_hb_gh_hd2024_1_9734"
+      ],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "identifiers": [
+        {
+          "id": "gh-hd2024-1:cc20e421-0a13-11ea-99e3-fa163e0a8baf:国械注准20173130995",
+          "scheme": "registration_number",
+          "value": "国械注准20173130995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 5840,
+              "cells": [
+                "C5840",
+                "H5840"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gh-hd2024-1:cc20e421-0a13-11ea-99e3-fa163e0a8baf:国械注准20173460995",
+          "scheme": "registration_number",
+          "value": "国械注准20173460995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 5840,
+              "cells": [
+                "C5840",
+                "I5840"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "d6b6196f-96e8-11eb-875f-6c92bf359663"
+      },
+      "name": "髋关节假体 髋臼内衬组件",
+      "status": {
+        "kind": "awarded",
+        "source_text": "招标范围内-投标-中标"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "产品表",
+        "row_number": 6332,
+        "cells": [
+          "B6332",
+          "C6332",
+          "D6332",
+          "K6332",
+          "P6332",
+          "T6332"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "identifiers": [
+        {
+          "id": "gh-hd2024-1:d6b6196f-96e8-11eb-875f-6c92bf359663:国械注准20203130929",
+          "scheme": "registration_number",
+          "value": "国械注准20203130929",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 6332,
+              "cells": [
+                "C6332",
+                "H6332"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "edb81b4e-d9ff-11e9-953f-fa163e0a8baf"
+      },
+      "name": "人工髋关节假体 股骨柄-1",
+      "status": {
+        "kind": "awarded",
+        "source_text": "招标范围内-投标-中标"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "产品表",
+        "row_number": 6926,
+        "cells": [
+          "B6926",
+          "C6926",
+          "D6926",
+          "K6926",
+          "P6926",
+          "T6926"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "identifiers": [
+        {
+          "id": "gh-hd2024-1:edb81b4e-d9ff-11e9-953f-fa163e0a8baf:国械注准20183130522",
+          "scheme": "registration_number",
+          "value": "国械注准20183130522",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 6926,
+              "cells": [
+                "C6926",
+                "H6926"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "f11a95ae-d67d-11eb-875f-6c92bf359663"
+      },
+      "name": "人工髋关节假体 股骨柄(C#)",
+      "status": {
+        "kind": "awarded",
+        "source_text": "招标范围内-投标-中标"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "产品表",
+        "row_number": 6986,
+        "cells": [
+          "B6986",
+          "C6986",
+          "D6986",
+          "K6986",
+          "P6986",
+          "T6986"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "identifiers": [
+        {
+          "id": "gh-hd2024-1:f11a95ae-d67d-11eb-875f-6c92bf359663:国械注准20183130522",
+          "scheme": "registration_number",
+          "value": "国械注准20183130522",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 6986,
+              "cells": [
+                "C6986",
+                "H6986"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "f41e3c71-d9f9-11e9-953f-fa163e0a8baf"
+      },
+      "name": "髋关节假体 股骨柄(钴铬钼)",
+      "status": {
+        "kind": "awarded",
+        "source_text": "招标范围内-投标-中标"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "产品表",
+        "row_number": 7082,
+        "cells": [
+          "B7082",
+          "C7082",
+          "D7082",
+          "K7082",
+          "P7082",
+          "T7082"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "identifiers": [
+        {
+          "id": "gh-hd2024-1:f41e3c71-d9f9-11e9-953f-fa163e0a8baf:国械注准20173130995",
+          "scheme": "registration_number",
+          "value": "国械注准20173130995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 7082,
+              "cells": [
+                "C7082",
+                "H7082"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "gh-hd2024-1:f41e3c71-d9f9-11e9-953f-fa163e0a8baf:国械注准20173460995",
+          "scheme": "registration_number",
+          "value": "国械注准20173460995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 7082,
+              "cells": [
+                "C7082",
+                "I7082"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "fec2a53e-d9ff-11e9-953f-fa163e0a8baf"
+      },
+      "name": "人工髋关节假体 髋臼杯-1-外杯",
+      "status": {
+        "kind": "not_bid",
+        "source_text": "招标范围内-未投标"
+      },
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "产品表",
+        "row_number": 7294,
+        "cells": [
+          "B7294",
+          "C7294",
+          "D7294",
+          "K7294",
+          "P7294",
+          "T7294"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      },
+      "identifiers": [
+        {
+          "id": "gh-hd2024-1:fec2a53e-d9ff-11e9-953f-fa163e0a8baf:国械注准20183130522",
+          "scheme": "registration_number",
+          "value": "国械注准20183130522",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 7294,
+              "cells": [
+                "C7294",
+                "H7294"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "key": {
+        "namespace": "gh-hd2021-1",
+        "value": "cc20e421-0a13-11ea-99e3-fa163e0a8baf"
+      },
+      "name": "髋关节假体 股骨柄-2",
+      "status": {
+        "kind": "unknown",
+        "source_text": null
+      },
+      "evidence": {
+        "title": "深圳国家组织人工关节集中带量采购第二年｜中选产品目录",
+        "url": "https://hsa.sz.gov.cn/attachment/1/1337/1337924/10729567.xlsx",
+        "sha256": "e3173a4c0bcf7631c395c7f03aeab827b2da5a87c7ece6687b2b3893efafa41c",
+        "sheet_name": "关节产品目录表（包含初次、翻修、肿瘤用等）",
+        "row_number": 5885,
+        "cells": [
+          "C5885",
+          "D5885",
+          "E5885",
+          "I5885",
+          "K5885",
+          "L5885",
+          "R5885",
+          "S5885",
+          "U5885",
+          "V5885"
+        ],
+        "price_cell": "S5885",
+        "notice_url": "https://hsa.sz.gov.cn/szsylbzjwzgkml/szsylbzjwzgkml/qt/tzgg/content/post_10729567.html"
+      },
+      "price_ids": [
+        "cp_sz_gh_hd2021_1_5885"
+      ],
+      "scope": {
+        "round_id": "GH-HD2021-1",
+        "source_region": "广东省·深圳市",
+        "source_version": null
+      },
+      "identifiers": []
+    }
+  ],
+  "specifications": [
+    {
+      "kind": "product_spec",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "7d1c83c1-da96-11e9-953f-fa163e0a8baf"
+      },
+      "name": "髋关节假体-股骨柄",
+      "model": "GB-6",
+      "specification": "154mm",
+      "status": {
+        "kind": "awarded",
+        "source_text": "招标范围内-投标-中标"
+      },
+      "component": {
+        "namespace": "gh-hd2024-1",
+        "value": "cc20e421-0a13-11ea-99e3-fa163e0a8baf"
+      },
+      "identifiers": [
+        {
+          "id": "current-cert",
+          "scheme": "registration_number",
+          "value": "国械注准20173130995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99454,
+              "cells": [
+                "A99454",
+                "N99454",
+                "O99454",
+                "Q99454"
+              ]
+            },
+            {
+              "title": "国家药监局医疗器械唯一标识数据库｜髋关节假体 06921814268520",
+              "url": "https://udi.nmpa.gov.cn/showDetailCX.html?deviceRecordKey=5fe74b47-ef2d-4fd8-9335-974595d327bf",
+              "section": "产品标识基本信息：最小销售单元产品标识、使用单元数量、注册人、型号规格、注册证编号"
+            }
+          ]
+        },
+        {
+          "id": "former-cert",
+          "scheme": "registration_number",
+          "value": "国械注准20173460995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "via_component": "procurement-component",
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 5840,
+              "cells": [
+                "C5840",
+                "D5840",
+                "G5840",
+                "H5840",
+                "I5840"
+              ]
+            },
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99454,
+              "cells": [
+                "A99454",
+                "B99454",
+                "N99454",
+                "O99454",
+                "Q99454"
+              ]
+            },
+            {
+              "title": "深圳国家组织人工关节集中带量采购第二年｜中选产品目录",
+              "url": "https://hsa.sz.gov.cn/attachment/1/1337/1337924/10729567.xlsx",
+              "sha256": "e3173a4c0bcf7631c395c7f03aeab827b2da5a87c7ece6687b2b3893efafa41c",
+              "sheet_name": "关节产品目录表（包含初次、翻修、肿瘤用等）",
+              "row_number": 5885,
+              "cells": [
+                "C5885",
+                "D5885",
+                "E5885",
+                "I5885",
+                "K5885",
+                "L5885",
+                "R5885",
+                "S5885",
+                "U5885",
+                "V5885"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "procurement-component",
+          "scheme": "platform_component_code",
+          "namespace": "gh-hd2024-1",
+          "value": "cc20e421-0a13-11ea-99e3-fa163e0a8baf",
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 5840,
+              "cells": [
+                "C5840",
+                "D5840",
+                "G5840",
+                "H5840",
+                "I5840"
+              ]
+            },
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99454,
+              "cells": [
+                "A99454",
+                "B99454"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "insurance",
+          "scheme": "nhsa_27",
+          "value": "C03440210701011018840000657",
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99454,
+              "cells": [
+                "A99454",
+                "B99454",
+                "F99454",
+                "N99454",
+                "O99454",
+                "Q99454"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "udi",
+          "scheme": "udi_di",
+          "value": "06921814268520",
+          "packaging": {
+            "description": "最小销售单元",
+            "quantity": 1
+          },
+          "evidence": [
+            {
+              "title": "国家药监局医疗器械唯一标识数据库｜髋关节假体 06921814268520",
+              "url": "https://udi.nmpa.gov.cn/showDetailCX.html?deviceRecordKey=5fe74b47-ef2d-4fd8-9335-974595d327bf",
+              "section": "产品标识基本信息：最小销售单元产品标识、使用单元数量、注册人、型号规格、注册证编号"
+            },
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99454,
+              "cells": [
+                "N99454",
+                "O99454",
+                "P99454",
+                "Q99454"
+              ]
+            }
+          ]
+        }
+      ],
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "规格型号表",
+        "row_number": 99454,
+        "cells": [
+          "A99454",
+          "B99454",
+          "C99454",
+          "N99454",
+          "O99454"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      }
+    },
+    {
+      "kind": "product_spec",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "7d1c8d5a-da96-11e9-953f-fa163e0a8baf"
+      },
+      "name": "髋关节假体-股骨柄",
+      "model": "GB-6",
+      "specification": "125mm",
+      "status": {
+        "kind": "awarded",
+        "source_text": "招标范围内-投标-中标"
+      },
+      "component": {
+        "namespace": "gh-hd2024-1",
+        "value": "cc20e421-0a13-11ea-99e3-fa163e0a8baf"
+      },
+      "identifiers": [
+        {
+          "id": "current-cert",
+          "scheme": "registration_number",
+          "value": "国械注准20173130995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99456,
+              "cells": [
+                "A99456",
+                "N99456",
+                "O99456",
+                "Q99456"
+              ]
+            },
+            {
+              "title": "国家药监局医疗器械唯一标识数据库｜髋关节假体 06921814258644",
+              "url": "https://udi.nmpa.gov.cn/showDetailCX.html?deviceRecordKey=13cb40c7-1482-48c6-b89d-fc4d92346250",
+              "section": "产品标识基本信息：最小销售单元产品标识、使用单元数量、注册人、型号规格、注册证编号"
+            }
+          ]
+        },
+        {
+          "id": "former-cert",
+          "scheme": "registration_number",
+          "value": "国械注准20173460995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "via_component": "procurement-component",
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 5840,
+              "cells": [
+                "C5840",
+                "D5840",
+                "G5840",
+                "H5840",
+                "I5840"
+              ]
+            },
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99456,
+              "cells": [
+                "A99456",
+                "B99456",
+                "N99456",
+                "O99456",
+                "Q99456"
+              ]
+            },
+            {
+              "title": "深圳国家组织人工关节集中带量采购第二年｜中选产品目录",
+              "url": "https://hsa.sz.gov.cn/attachment/1/1337/1337924/10729567.xlsx",
+              "sha256": "e3173a4c0bcf7631c395c7f03aeab827b2da5a87c7ece6687b2b3893efafa41c",
+              "sheet_name": "关节产品目录表（包含初次、翻修、肿瘤用等）",
+              "row_number": 5885,
+              "cells": [
+                "C5885",
+                "D5885",
+                "E5885",
+                "I5885",
+                "K5885",
+                "L5885",
+                "R5885",
+                "S5885",
+                "U5885",
+                "V5885"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "procurement-component",
+          "scheme": "platform_component_code",
+          "namespace": "gh-hd2024-1",
+          "value": "cc20e421-0a13-11ea-99e3-fa163e0a8baf",
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 5840,
+              "cells": [
+                "C5840",
+                "D5840",
+                "G5840",
+                "H5840",
+                "I5840"
+              ]
+            },
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99456,
+              "cells": [
+                "A99456",
+                "B99456"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "insurance",
+          "scheme": "nhsa_27",
+          "value": "C03440210701011018840000653",
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99456,
+              "cells": [
+                "A99456",
+                "B99456",
+                "F99456",
+                "N99456",
+                "O99456",
+                "Q99456"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "udi",
+          "scheme": "udi_di",
+          "value": "06921814258644",
+          "packaging": {
+            "description": "最小销售单元",
+            "quantity": 1
+          },
+          "evidence": [
+            {
+              "title": "国家药监局医疗器械唯一标识数据库｜髋关节假体 06921814258644",
+              "url": "https://udi.nmpa.gov.cn/showDetailCX.html?deviceRecordKey=13cb40c7-1482-48c6-b89d-fc4d92346250",
+              "section": "产品标识基本信息：最小销售单元产品标识、使用单元数量、注册人、型号规格、注册证编号"
+            },
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99456,
+              "cells": [
+                "N99456",
+                "O99456",
+                "P99456",
+                "Q99456"
+              ]
+            }
+          ]
+        }
+      ],
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "规格型号表",
+        "row_number": 99456,
+        "cells": [
+          "A99456",
+          "B99456",
+          "C99456",
+          "N99456",
+          "O99456"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      }
+    },
+    {
+      "kind": "product_spec",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "7d1c918a-da96-11e9-953f-fa163e0a8baf"
+      },
+      "name": "髋关节假体-股骨柄",
+      "model": "GB-6",
+      "specification": "152mm",
+      "status": {
+        "kind": "awarded",
+        "source_text": "招标范围内-投标-中标"
+      },
+      "component": {
+        "namespace": "gh-hd2024-1",
+        "value": "cc20e421-0a13-11ea-99e3-fa163e0a8baf"
+      },
+      "identifiers": [
+        {
+          "id": "current-cert",
+          "scheme": "registration_number",
+          "value": "国械注准20173130995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99458,
+              "cells": [
+                "A99458",
+                "N99458",
+                "O99458",
+                "Q99458"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "former-cert",
+          "scheme": "registration_number",
+          "value": "国械注准20173460995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "via_component": "procurement-component",
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 5840,
+              "cells": [
+                "C5840",
+                "D5840",
+                "G5840",
+                "H5840",
+                "I5840"
+              ]
+            },
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99458,
+              "cells": [
+                "A99458",
+                "B99458",
+                "N99458",
+                "O99458",
+                "Q99458"
+              ]
+            },
+            {
+              "title": "深圳国家组织人工关节集中带量采购第二年｜中选产品目录",
+              "url": "https://hsa.sz.gov.cn/attachment/1/1337/1337924/10729567.xlsx",
+              "sha256": "e3173a4c0bcf7631c395c7f03aeab827b2da5a87c7ece6687b2b3893efafa41c",
+              "sheet_name": "关节产品目录表（包含初次、翻修、肿瘤用等）",
+              "row_number": 5885,
+              "cells": [
+                "C5885",
+                "D5885",
+                "E5885",
+                "I5885",
+                "K5885",
+                "L5885",
+                "R5885",
+                "S5885",
+                "U5885",
+                "V5885"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "procurement-component",
+          "scheme": "platform_component_code",
+          "namespace": "gh-hd2024-1",
+          "value": "cc20e421-0a13-11ea-99e3-fa163e0a8baf",
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 5840,
+              "cells": [
+                "C5840",
+                "D5840",
+                "G5840",
+                "H5840",
+                "I5840"
+              ]
+            },
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99458,
+              "cells": [
+                "A99458",
+                "B99458"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "insurance",
+          "scheme": "nhsa_27",
+          "value": "C03440210701011018840000656",
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99458,
+              "cells": [
+                "A99458",
+                "B99458",
+                "F99458",
+                "N99458",
+                "O99458",
+                "Q99458"
+              ]
+            }
+          ]
+        }
+      ],
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "规格型号表",
+        "row_number": 99458,
+        "cells": [
+          "A99458",
+          "B99458",
+          "C99458",
+          "N99458",
+          "O99458"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      }
+    },
+    {
+      "kind": "product_spec",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "7d1cc992-da96-11e9-953f-fa163e0a8baf"
+      },
+      "name": "髋关节假体-股骨柄",
+      "model": "GB-6",
+      "specification": "150mm",
+      "status": {
+        "kind": "awarded",
+        "source_text": "招标范围内-投标-中标"
+      },
+      "component": {
+        "namespace": "gh-hd2024-1",
+        "value": "cc20e421-0a13-11ea-99e3-fa163e0a8baf"
+      },
+      "identifiers": [
+        {
+          "id": "current-cert",
+          "scheme": "registration_number",
+          "value": "国械注准20173130995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99461,
+              "cells": [
+                "A99461",
+                "N99461",
+                "O99461",
+                "Q99461"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "former-cert",
+          "scheme": "registration_number",
+          "value": "国械注准20173460995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "via_component": "procurement-component",
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 5840,
+              "cells": [
+                "C5840",
+                "D5840",
+                "G5840",
+                "H5840",
+                "I5840"
+              ]
+            },
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99461,
+              "cells": [
+                "A99461",
+                "B99461",
+                "N99461",
+                "O99461",
+                "Q99461"
+              ]
+            },
+            {
+              "title": "深圳国家组织人工关节集中带量采购第二年｜中选产品目录",
+              "url": "https://hsa.sz.gov.cn/attachment/1/1337/1337924/10729567.xlsx",
+              "sha256": "e3173a4c0bcf7631c395c7f03aeab827b2da5a87c7ece6687b2b3893efafa41c",
+              "sheet_name": "关节产品目录表（包含初次、翻修、肿瘤用等）",
+              "row_number": 5885,
+              "cells": [
+                "C5885",
+                "D5885",
+                "E5885",
+                "I5885",
+                "K5885",
+                "L5885",
+                "R5885",
+                "S5885",
+                "U5885",
+                "V5885"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "procurement-component",
+          "scheme": "platform_component_code",
+          "namespace": "gh-hd2024-1",
+          "value": "cc20e421-0a13-11ea-99e3-fa163e0a8baf",
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 5840,
+              "cells": [
+                "C5840",
+                "D5840",
+                "G5840",
+                "H5840",
+                "I5840"
+              ]
+            },
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99461,
+              "cells": [
+                "A99461",
+                "B99461"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "insurance",
+          "scheme": "nhsa_27",
+          "value": "C03440210701011018840000655",
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99461,
+              "cells": [
+                "A99461",
+                "B99461",
+                "F99461",
+                "N99461",
+                "O99461",
+                "Q99461"
+              ]
+            }
+          ]
+        }
+      ],
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "规格型号表",
+        "row_number": 99461,
+        "cells": [
+          "A99461",
+          "B99461",
+          "C99461",
+          "N99461",
+          "O99461"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      }
+    },
+    {
+      "kind": "product_spec",
+      "key": {
+        "namespace": "gh-hd2024-1",
+        "value": "7d1cd76c-da96-11e9-953f-fa163e0a8baf"
+      },
+      "name": "髋关节假体-股骨柄",
+      "model": "GB-6",
+      "specification": "148mm",
+      "status": {
+        "kind": "awarded",
+        "source_text": "招标范围内-投标-中标"
+      },
+      "component": {
+        "namespace": "gh-hd2024-1",
+        "value": "cc20e421-0a13-11ea-99e3-fa163e0a8baf"
+      },
+      "identifiers": [
+        {
+          "id": "current-cert",
+          "scheme": "registration_number",
+          "value": "国械注准20173130995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99465,
+              "cells": [
+                "A99465",
+                "N99465",
+                "O99465",
+                "Q99465"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "former-cert",
+          "scheme": "registration_number",
+          "value": "国械注准20173460995",
+          "certificate": {
+            "valid_from": null,
+            "valid_to": null
+          },
+          "via_component": "procurement-component",
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 5840,
+              "cells": [
+                "C5840",
+                "D5840",
+                "G5840",
+                "H5840",
+                "I5840"
+              ]
+            },
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99465,
+              "cells": [
+                "A99465",
+                "B99465",
+                "N99465",
+                "O99465",
+                "Q99465"
+              ]
+            },
+            {
+              "title": "深圳国家组织人工关节集中带量采购第二年｜中选产品目录",
+              "url": "https://hsa.sz.gov.cn/attachment/1/1337/1337924/10729567.xlsx",
+              "sha256": "e3173a4c0bcf7631c395c7f03aeab827b2da5a87c7ece6687b2b3893efafa41c",
+              "sheet_name": "关节产品目录表（包含初次、翻修、肿瘤用等）",
+              "row_number": 5885,
+              "cells": [
+                "C5885",
+                "D5885",
+                "E5885",
+                "I5885",
+                "K5885",
+                "L5885",
+                "R5885",
+                "S5885",
+                "U5885",
+                "V5885"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "procurement-component",
+          "scheme": "platform_component_code",
+          "namespace": "gh-hd2024-1",
+          "value": "cc20e421-0a13-11ea-99e3-fa163e0a8baf",
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "产品表",
+              "row_number": 5840,
+              "cells": [
+                "C5840",
+                "D5840",
+                "G5840",
+                "H5840",
+                "I5840"
+              ]
+            },
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99465,
+              "cells": [
+                "A99465",
+                "B99465"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "insurance",
+          "scheme": "nhsa_27",
+          "value": "C03440210701011018840000654",
+          "evidence": [
+            {
+              "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+              "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+              "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+              "sheet_name": "规格型号表",
+              "row_number": 99465,
+              "cells": [
+                "A99465",
+                "B99465",
+                "F99465",
+                "N99465",
+                "O99465",
+                "Q99465"
+              ]
+            }
+          ]
+        }
+      ],
+      "evidence": {
+        "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+        "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+        "notice_url": "https://hbyxjzcg.cn/work/show25003.html",
+        "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+        "sheet_name": "规格型号表",
+        "row_number": 99465,
+        "cells": [
+          "A99465",
+          "B99465",
+          "C99465",
+          "N99465",
+          "O99465"
+        ]
+      },
+      "price_ids": [],
+      "scope": {
+        "round_id": "GH-HD2024-1",
+        "source_region": "湖北省",
+        "source_version": "20241115"
+      }
+    }
+  ],
+  "prices": [
+    {
+      "contract_version": 1,
+      "price_id": "aj_f627116755ca95eb79f372547034d66a",
+      "record_version": 1,
+      "record_status": "published",
+      "supersedes_price_id": null,
+      "round_id": "GH-HD2024-1",
+      "amount": "5896.00",
+      "currency": "CNY",
+      "unit": "元/套",
+      "price_type": "正式中选价",
+      "subject_kind": "kit_category",
+      "product_system": "合金-聚乙烯类髋关节产品系统",
+      "applicant": "天津正天医疗器械有限公司",
+      "product_spec_id": null,
+      "kit_version_id": null,
+      "pack_quantity": null,
+      "region": "全国",
+      "hospital_id": null,
+      "effective_from": null,
+      "effective_to": null,
+      "service_fee_basis": "含伴随服务费",
+      "source": {
+        "notice_title": "关于公布人工关节集中带量采购协议期满接续采购中选结果的通知",
+        "publisher": "国家组织高值医用耗材联合采购办公室",
+        "notice_url": "https://hc.tjmpc.cn:10128/public/show14438.html",
+        "attachment_title": "人工关节集中带量采购协议期满接续采购中选结果",
+        "attachment_url": "https://hc.tjmpc.cn:10128/public/show14438.html",
+        "attachment_format": "html",
+        "sha256": "196f5cbee0714cbb95d42a7a0538461135b1e88e535f549169d6cc07e06a0a8e",
+        "sheet_name": "附件中选结果表",
+        "row_number": 2,
+        "price_cell": "G2"
+      }
+    },
+    {
+      "contract_version": 1,
+      "price_id": "aj_2b2651407659802984f94f371be86e04",
+      "record_version": 1,
+      "record_status": "published",
+      "supersedes_price_id": null,
+      "round_id": "GH-HD2024-1",
+      "amount": "5900.00",
+      "currency": "CNY",
+      "unit": "元/套",
+      "price_type": "正式中选价",
+      "subject_kind": "kit_category",
+      "product_system": "合金-聚乙烯类髋关节产品系统",
+      "applicant": "南京飞渡医疗器械有限公司",
+      "product_spec_id": null,
+      "kit_version_id": null,
+      "pack_quantity": null,
+      "region": "全国",
+      "hospital_id": null,
+      "effective_from": null,
+      "effective_to": null,
+      "service_fee_basis": "含伴随服务费",
+      "source": {
+        "notice_title": "关于公布人工关节集中带量采购协议期满接续采购中选结果的通知",
+        "publisher": "国家组织高值医用耗材联合采购办公室",
+        "notice_url": "https://hc.tjmpc.cn:10128/public/show14438.html",
+        "attachment_title": "人工关节集中带量采购协议期满接续采购中选结果",
+        "attachment_url": "https://hc.tjmpc.cn:10128/public/show14438.html",
+        "attachment_format": "html",
+        "sha256": "196f5cbee0714cbb95d42a7a0538461135b1e88e535f549169d6cc07e06a0a8e",
+        "sheet_name": "附件中选结果表",
+        "row_number": 24,
+        "price_cell": "G24"
+      }
+    },
+    {
+      "contract_version": 1,
+      "subject_kind": "component",
+      "currency": "CNY",
+      "price_id": "cp_hb_gh_hd2024_1_9734",
+      "component": {
+        "namespace": "gh-hd2024-1",
+        "value": "cc20e421-0a13-11ea-99e3-fa163e0a8baf"
+      },
+      "original_registration_numbers": [
+        "国械注准20173130995",
+        "国械注准20173460995"
+      ],
+      "amount": "2600.00",
+      "price_type": "正式中选价",
+      "region": "湖北省",
+      "round_id": "GH-HD2024-1",
+      "hospital_id": null,
+      "pack_quantity": null,
+      "unit": null,
+      "effective_from": null,
+      "effective_to": null,
+      "service_fee_basis": "该部件价格行未单列",
+      "evidence": [
+        {
+          "title": "人工关节集中带量采购协议期满接续采购供应清单（20241115版）",
+          "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+          "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+          "sheet_name": "系统表",
+          "row_number": 9734,
+          "cells": [
+            "B9734",
+            "H9734",
+            "K9734",
+            "L9734",
+            "O9734",
+            "Q9734",
+            "R9734",
+            "Z9734",
+            "AA9734"
+          ],
+          "price_cell": "AA9734"
+        },
+        {
+          "title": "关于执行国家组织人工关节集中带量采购协议期满接续采购中选结果的通知（鄂药采联办〔2024〕19号）",
+          "url": "https://hbyxjzcg.cn/upload/202410/12/202410121724149435.pdf",
+          "sha256": "6abb26f7a1f29f7d9b99608c60594773f3f309ff8a6c24acc65936b5813f63d3",
+          "page": 3
+        },
+        {
+          "title": "关于执行国家组织人工关节集中带量采购协议期满接续采购中选结果的通知（鄂药采联办〔2024〕19号）",
+          "url": "https://hbyxjzcg.cn/upload/202410/12/202410121724149435.pdf",
+          "sha256": "6abb26f7a1f29f7d9b99608c60594773f3f309ff8a6c24acc65936b5813f63d3",
+          "page": 4
+        }
+      ]
+    },
+    {
+      "contract_version": 1,
+      "subject_kind": "component",
+      "currency": "CNY",
+      "price_id": "cp_sz_gh_hd2021_1_5885",
+      "component": {
+        "namespace": "gh-hd2021-1",
+        "value": "cc20e421-0a13-11ea-99e3-fa163e0a8baf"
+      },
+      "original_registration_numbers": [
+        "国械注准20173130995",
+        "国械注准20173460995"
+      ],
+      "source_nhsa_20": {
+        "current": "C0344021070101101884",
+        "former": "C0344021070100501884"
+      },
+      "amount": "2600.00",
+      "price_type": "正式中选价",
+      "region": "广东省·深圳市",
+      "round_id": "GH-HD2021-1",
+      "hospital_id": null,
+      "pack_quantity": null,
+      "unit": null,
+      "effective_from": "2023-08-01",
+      "effective_to": "2024-07-31",
+      "effective_date_text": "2023年8月1日至2024年7月31日",
+      "service_fee_basis": "该部件价格行未单列",
+      "evidence": [
+        {
+          "title": "深圳国家组织人工关节集中带量采购第二年｜中选产品目录",
+          "url": "https://hsa.sz.gov.cn/attachment/1/1337/1337924/10729567.xlsx",
+          "sha256": "e3173a4c0bcf7631c395c7f03aeab827b2da5a87c7ece6687b2b3893efafa41c",
+          "sheet_name": "关节产品目录表（包含初次、翻修、肿瘤用等）",
+          "row_number": 5885,
+          "cells": [
+            "C5885",
+            "D5885",
+            "E5885",
+            "I5885",
+            "K5885",
+            "L5885",
+            "R5885",
+            "S5885",
+            "U5885",
+            "V5885"
+          ],
+          "price_cell": "S5885"
+        },
+        {
+          "title": "深圳国家组织人工关节集中带量采购第二年｜中选产品目录",
+          "url": "https://hsa.sz.gov.cn/attachment/1/1337/1337924/10729567.xlsx",
+          "sha256": "e3173a4c0bcf7631c395c7f03aeab827b2da5a87c7ece6687b2b3893efafa41c",
+          "sheet_name": "部件规格型号表",
+          "row_number": 172109,
+          "cells": [
+            "A172109",
+            "B172109",
+            "C172109",
+            "D172109",
+            "G172109",
+            "H172109",
+            "O172109",
+            "P172109",
+            "Q172109",
+            "R172109",
+            "U172109",
+            "W172109"
+          ]
+        },
+        {
+          "title": "深圳市医疗保障局关于开展国家组织人工关节集中带量采购第二年采购协议签订工作的通知",
+          "url": "https://hsa.sz.gov.cn/szsylbzjwzgkml/szsylbzjwzgkml/qt/tzgg/content/post_10729567.html",
+          "section": "二、采购价格；三、采购周期"
+        }
+      ]
+    },
+    {
+      "contract_version": 1,
+      "price_id": "aj_8ccf6bc8657afcaaa14a3a3e901056fc",
+      "record_version": 1,
+      "record_status": "published",
+      "supersedes_price_id": null,
+      "round_id": "GH-HD2024-1",
+      "amount": "5896.00",
+      "currency": "CNY",
+      "unit": "元/套",
+      "price_type": "正式中选价",
+      "subject_kind": "kit_category",
+      "product_system": "合金-聚乙烯类髋关节产品系统",
+      "applicant": "天津正天医疗器械有限公司",
+      "product_spec_id": null,
+      "kit_version_id": null,
+      "pack_quantity": null,
+      "region": "湖南省",
+      "hospital_id": null,
+      "effective_from": "2024-10-15",
+      "effective_to": null,
+      "service_fee_basis": "含伴随服务费",
+      "source": {
+        "notice_title": "湖南省医疗保障局关于做好人工关节集中带量采购协议期满接续中选结果执行工作的通知",
+        "publisher": "湖南省医疗保障局",
+        "notice_url": "https://ybj.hunan.gov.cn/ybj/first113541/firstF/f3113607/202409/t20240919_33458275.html",
+        "attachment_title": "附件1 国家组织人工关节集中带量采购协议期满接续中选结果",
+        "attachment_url": "https://ybj.hunan.gov.cn/ybj/first113541/firstF/f3113607/202409/33458275/files/0ac80457057341528553dae98aee88b0.xls",
+        "sha256": "b6af63a9ad50d50b05025319225a000065c1b2ffc05505d49fa9e361a87bd7f5",
+        "sheet_name": "Sheet1",
+        "row_number": 5,
+        "price_cell": "G5"
+      }
+    }
+  ],
+  "legacy_price_path": "/prices/aj_8ccf6bc8657afcaaa14a3a3e901056fc"
+}
