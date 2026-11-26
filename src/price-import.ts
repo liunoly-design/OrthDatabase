@@ -98,11 +98,31 @@ function readResults(source: PriceSource, attachment: Buffer): { sheet: WorkShee
 }
 
 export function extractCandidate(manifest: ImportManifest, workbook: Buffer, supplyWorkbook?: Buffer): Candidate {
+  if (sha256(workbook) !== manifest.source.sha256) throw new Error("原表与导入清单的 SHA-256 不一致");
+  return candidateFromResults(manifest, readResults(manifest.source, workbook), supplyWorkbook);
+}
+
+export function extractHtmlAwardCandidates(manifest: ImportManifest, table: Buffer) {
+  const { source } = manifest;
+  if (source.attachment_format !== "html" || manifest.supply || manifest.change) {
+    throw new Error("整表导入须使用正式中选结果网页");
+  }
+  if (sha256(table) !== source.sha256) throw new Error("原表与导入清单的 SHA-256 不一致");
+  const results = readResults(source, table);
+  const lastRow = utils.decode_range(results.sheet["!ref"]!).e.r + 1;
+  return Array.from({ length: lastRow - 1 }, (_, index) => {
+    const rowNumber = index + 2;
+    return candidateFromResults({ ...manifest, source: { ...source, row_number: rowNumber, price_cell: `G${rowNumber}` } }, results);
+  });
+}
+
+function candidateFromResults(
+  manifest: ImportManifest,
+  { sheet, headerRows }: ReturnType<typeof readResults>,
+  supplyWorkbook?: Buffer
+): Candidate {
   const { source, supply, change, governance, region, effective_from, service_fee_basis } = manifest;
   const { sheet_name: sheetName, row_number: rowNumber, price_cell: priceCell } = source;
-  const digest = sha256(workbook);
-  if (digest !== source.sha256) throw new Error("原表与导入清单的 SHA-256 不一致");
-  const { sheet, headerRows } = readResults(source, workbook);
 
   const productSystem = sheet[`B${rowNumber}`]?.v;
   const applicant = sheet[`E${rowNumber}`]?.v;
@@ -127,7 +147,7 @@ export function extractCandidate(manifest: ImportManifest, workbook: Buffer, sup
       manifest.governance.category_composition.product_system !== productSystem.trim()) {
     throw new Error("类别组成与原表产品系统类别不一致");
   }
-  const identity = [source.notice_url, source.attachment_url, digest, sheetName, rowNumber];
+  const identity = [source.notice_url, source.attachment_url, source.sha256, sheetName, rowNumber];
   const originalRows = [...headerRows, rowNumber].map((number) => ({
     number,
     cells: Array.from({ length: 8 }, (_, column) => {
