@@ -51,6 +51,11 @@
     setText("location", `${source.sheet_name} · 第 ${source.row_number} 行 · ${source.price_cell}`);
     setSourceLink("notice", source.notice_title, source.notice_url);
     setSourceLink("attachment", source.attachment_title, source.attachment_url);
+    if (price.subject_kind === "kit_category" || price.subject_kind === "kit") {
+      const systems = document.getElementById("catalog-systems");
+      systems.firstElementChild.href = `/catalog/prices/${encodeURIComponent(price.price_id)}/systems`;
+      systems.hidden = false;
+    }
     document.getElementById("price-detail").hidden = false;
     status.textContent = "";
   } catch {
