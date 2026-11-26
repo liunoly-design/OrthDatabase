@@ -5,6 +5,9 @@ import type {
 } from "../../contracts/catalog-v1.d.ts";
 import type { EvidenceReference, WorkbookEvidence } from "../../contracts/price-v1.d.ts";
 import { escapeHtml as h } from "../http.ts";
+import { catalogPricePeriod } from "./catalog-period.ts";
+import { publicPage, searchStatus } from "./page.ts";
+import { searchSystemPrices } from "./price-query.ts";
 import {
   catalogSystemStatus, priceSystemFilters, queryCatalogPrice, queryCatalogPricedComponents, queryCatalogSystem,
   queryCatalogSystems, systemFilters, validCatalogKeyPart
@@ -17,21 +20,7 @@ const subjectLabels = {
 } satisfies Record<CatalogPrice["subject_kind"], string>;
 
 function catalogPage(title: string, content: string) {
-  return `<!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${h(title)} · 骨科集采</title>
-  <link rel="stylesheet" href="/assets/price-query/price.css">
-</head>
-<body>
-  <header class="site-header"><a href="/">骨科集采<span> · 公开价格</span></a></header>
-  <main>
-    <h1>${h(title)}</h1>
-    ${content}
-  </main>
-</body>
-</html>`;
+  return publicPage(title, `<h1>${h(title)}</h1>${content}`);
 }
 
 function officialLink(title: string, url: string) {
@@ -61,7 +50,7 @@ function statusText({ kind, source_text }: CatalogStatus) {
 function systemResults(
   results: CatalogList<CatalogSystemSummary>, empty: string, path: string, filters: Record<string, string> = {}
 ) {
-  if (!results.items.length) return `<p>${h(empty)}</p>`;
+  if (!results.items.length) return `<p class="state state-info">${h(empty)}</p>`;
   const items = results.items.map(({ key, name, category, applicant, status, scope }) => `<article class="card">
     <h3><a href="${systemsPath}/${keyPath(key)}">${h(name)} · ${h(key.value)}</a></h3>
     <p>${h(applicant)} · ${h(category)} · ${h(statusText(status))}</p>
@@ -81,16 +70,6 @@ function priceEvidence(price: CatalogPrice) {
     <p class="location">${h(source.sheet_name)} · 第 ${h(source.row_number)} 行 · ${h(source.price_cell)}</p>`;
 }
 
-function pricePeriod(price: CatalogPrice) {
-  const { effective_from: from, effective_to: to } = price;
-  const open = !("source" in price) && price.effective_to_basis === "open";
-  if (!from && !to && !open) return "适用期未披露";
-  const start = from ? `自 ${from} 起` : "起始日期未披露";
-  const end = to ? `截至 ${to}${"source" in price ? "（不含当日）" : "（含当日）"}`
-    : open ? "无截止日期" : "截止日期未披露";
-  return `${start}，${end}`;
-}
-
 function priceCard(price: CatalogPrice, evidence?: WorkbookEvidence) {
   return `<article class="card">
     <p class="price-type">${h(price.price_type)}</p>
@@ -101,7 +80,7 @@ function priceCard(price: CatalogPrice, evidence?: WorkbookEvidence) {
       <dt>计价对象</dt><dd>${h(subjectLabels[price.subject_kind])}</dd>
       <dt>适用地区</dt><dd>${h(price.region)}</dd>
       ${price.hospital_id ? `<dt>适用医院</dt><dd>${h(price.hospital_id)}</dd>` : ""}
-      <dt>适用期</dt><dd>${h(pricePeriod(price))}</dd>
+      <dt>适用期</dt><dd>${h(catalogPricePeriod(price, "，"))}</dd>
       ${price.unit === null ? "<dt>计价单位</dt><dd>计价单位未披露</dd>" : ""}
     </dl>
     ${"source" in price ? `<p><a href="/prices/${encodeURIComponent(price.price_id)}">查看原价详情</a></p>` : ""}
@@ -153,7 +132,8 @@ export function createCatalogSystemPageRouter(pool: Pool) {
   router.get("/systems", async (req, res) => {
     const filters = systemFilters(req.query);
     if (!filters) {
-      res.status(400).send(catalogPage("查询条件无效", `<p><a href="${systemsPath}">返回按系统查</a></p>`));
+      res.status(400).send(catalogPage("按系统查", `<p class="state state-error" role="alert">查询条件无效，请检查输入。</p>
+        <p><a href="${systemsPath}">返回按系统查</a></p>`));
       return;
     }
     const { q, namespace, status } = filters;
@@ -164,7 +144,8 @@ export function createCatalogSystemPageRouter(pool: Pool) {
       ...(status !== undefined && { status })
     };
     res.send(catalogPage("按系统查", `
-      <form action="${systemsPath}" method="get" role="search">
+      <p><a href="/catalog/quotes">按企业或类别查套价</a></p>
+      <form action="${systemsPath}" method="get" role="search" data-catalog-search>
         <label for="system-query">系统名称或编码</label>
         <div class="search-controls">
           <input id="system-query" name="q" value="${h(q ?? "")}" maxlength="200">
@@ -173,19 +154,46 @@ export function createCatalogSystemPageRouter(pool: Pool) {
         ${namespace ? `<input type="hidden" name="namespace" value="${h(namespace)}">` : ""}
         ${status ? `<input type="hidden" name="status" value="${h(status)}">` : ""}
       </form>
-      <section aria-label="系统查询结果">
+      ${searchStatus}
+      <section aria-label="系统查询结果" data-catalog-results>
         ${systemResults(results, "暂无匹配的已发布系统，请核对名称或编码。", systemsPath, nextFilters)}
       </section>`));
+  });
+  router.get("/quotes", async (req, res) => {
+    const q = typeof req.query.q === "string" ? req.query.q : "";
+    const results = await searchSystemPrices(pool, req.query);
+    if (!results) res.status(400);
+    const next = results?.next_cursor && new URLSearchParams({ q, after: results.next_cursor });
+    res.send(catalogPage("查询套价", `
+      <p><a href="${systemsPath}">按名称或编码查具体系统</a></p>
+      <form method="get" action="/catalog/quotes" role="search" data-catalog-search>
+        <label for="quote-query">申报企业、产品系统类别或价格编码</label>
+        <div class="search-controls">
+          <input id="quote-query" name="q" value="${h(q)}" maxlength="200">
+          <button type="submit">查询套价</button>
+        </div>
+      </form>
+      ${searchStatus}
+      ${results ? `<section aria-label="套价查询结果" data-catalog-results>
+        ${results.prices.map((price) => `<article class="card">
+          <h3><a href="/prices/${encodeURIComponent(price.price_id)}">${h(price.product_system)}</a></h3>
+          <p>${h(price.applicant)} · ${h(price.region)} · ${h(price.price_type)}</p>
+          <p class="amount">${h(price.amount)} ${h(price.unit)}</p>
+          ${price.superseded_by_price_id ? '<p class="state state-warning">已被官方更正</p>' : ""}
+          <p class="location">价格编码 ${h(price.price_id)}</p>
+        </article>`).join("") || '<p class="state state-info">暂无匹配的已发布套价。</p>'}
+        ${next ? `<p><a href="/catalog/quotes?${h(next.toString())}">下一页套价</a></p>` : ""}
+      </section>` : '<p class="state state-error" role="alert">查询条件无效，请检查输入。</p>'}`));
   });
   router.get("/systems/:namespace/:value", async (req, res) => {
     const { namespace, value } = req.params;
     if (!validCatalogKeyPart(namespace) || !validCatalogKeyPart(value)) {
-      res.status(400).send(catalogPage("系统编码无效", `<p><a href="${systemsPath}">返回按系统查</a></p>`));
+      res.status(400).send(catalogPage("系统详情", `<p class="state state-error" role="alert">系统编码无效。</p><p><a href="${systemsPath}">返回按系统查</a></p>`));
       return;
     }
     const detail = await queryCatalogSystem(pool, { namespace, value });
     if (!detail) {
-      res.status(404).send(catalogPage("暂无这条已发布系统", `<p><a href="${systemsPath}">返回按系统查</a></p>`));
+      res.status(404).send(catalogPage("系统详情", `<p class="state state-info">暂无这条已发布系统。</p><p><a href="${systemsPath}">返回按系统查</a></p>`));
       return;
     }
     res.send(detailPage(detail, await queryCatalogPricedComponents(pool, detail.system)));
@@ -194,12 +202,14 @@ export function createCatalogSystemPageRouter(pool: Pool) {
     const filters = priceSystemFilters(req.query);
     const { priceId } = req.params;
     if (!filters || !validCatalogKeyPart(priceId)) {
-      res.status(400).send(catalogPage("查询条件无效", '<p><a href="/">返回价格查询</a></p>'));
+      res.status(400).send(catalogPage("报价关联的具体系统", `<p class="state state-error" role="alert">查询条件无效，请检查输入。</p>
+        <p><a href="/">返回价格查询</a></p>`));
       return;
     }
     const price = await queryCatalogPrice(pool, priceId);
     if (!price) {
-      res.status(404).send(catalogPage("暂无这条已发布价格", '<p><a href="/">返回价格查询</a></p>'));
+      res.status(404).send(catalogPage("报价关联的具体系统", `<p class="state state-info">暂无这条已发布价格。</p>
+        <p><a href="/">返回价格查询</a></p>`));
       return;
     }
     const results = await queryCatalogSystems(pool, filters, priceId);

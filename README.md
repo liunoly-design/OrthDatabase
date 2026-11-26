@@ -160,10 +160,10 @@ npm run typecheck
 
 目录 Worker 回放[湖北 20241115 版原件](https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx)及仓库留档的[天津国采结果表](https://hc.tjmpc.cn:10128/public/show14438.html)。Worker 校验两份原件的 SHA-256，沿用 `ORTH_WORKER_DATABASE_URL` 和 `ORTH_DATA_DIR`，与治理 API 共用留档目录。同一原件和解析版本的重复回放会返回已有批次。运营可查看读取、入库、完成、中断及失败信息。
 
-在本票独立分支中，先运行基础迁移，再用同一迁移账号执行 `db/008-catalog-governance.sql` 一次。#26 将登记该迁移。
+运行 `npm run migrate` 应用包含 `008-catalog-governance.sql` 的共享迁移。新库和已登记至 007 的库使用同一命令，迁移登记表避免重复应用。
 
 ```sh
-node src/start-catalog-worker.ts /absolute/path/to/supply-complete.xlsx
+npm run start:catalog-worker -- /absolute/path/to/supply-complete.xlsx
 ```
 
 治理 API 沿用运营账号 Basic 认证。以 `/api/governance/v1/catalog-replays/{replay_id}` 为基准路径，按下列顺序核对并发布。
@@ -180,7 +180,9 @@ node src/start-catalog-worker.ts /absolute/path/to/supply-complete.xlsx
 
 行级结果保留原件位置、原值、处理状态和原因。系统表的 `component_price_id` 可用于单独复核和发布部件报价。国采结果的 `publication` 记录原报价的发布进度，`system_matches` 列出各候选系统关联的进度。G24、G63、G167 对应的原价可独立发布，行级结果继续保留关联待核原因。原表标为重复的系统和作废的部件留在治理区，供运营查证。系统表 D 列留空时，只用同一行 C 列明确列出的「初次半髋」「初次单髁」注明类别及证据。旧库的同口径价格冲突留在对应报价行，其他行继续入库。
 
-应用角色使用 `orth_catalog.catalog_system_v1`、`catalog_component_v1`、`catalog_specification_v1` 和 `catalog_price_v1` 的 `snapshot` 组成 [CatalogPublishedData](contracts/catalog-v1.d.ts)。前三者提供 `namespace` 与 `value`，报价视图提供 `price_id`。还可从 `orth_catalog.catalog_system_price_v1` 按报价编码查已发布的系统关联及清单行证据。类别报价和部件价沿用既有正式价格表及编码。
+应用角色使用 `orth_catalog.catalog_system_v1`、`catalog_component_v1`、`catalog_specification_v1` 和 `catalog_price_v1` 的 `snapshot` 组成 [CatalogPublishedData](contracts/catalog-v1.d.ts)。前三者提供 `namespace` 与 `value`，报价视图提供 `price_id`。还可从 `orth_catalog.catalog_system_price_v1` 按报价编码查已发布的系统关联及清单行证据。类别报价和部件价沿用既有正式价格表及编码。应用首页提供「按系统查」与「按产品查」，原 Web 详情 `/prices/{price_id}` 和小程序分享 `/pages/price/index?price_id=…` 继续可用。
+
+使用 `npm run build:application` 打包应用 API、Web 页面和静态资源，运行 `node dist/application/application/start.js`。使用 `npm run build:catalog-worker` 打包目录 Worker 与随附的国采留档和品规证据，运行 `node dist/catalog-worker/src/start-catalog-worker.js /absolute/path/to/supply-complete.xlsx`。
 
 ```sh
 ORTH_TEST_SUPPLY_WORKBOOK=/absolute/path/to/supply-complete.xlsx \

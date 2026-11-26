@@ -8,8 +8,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
 import type { CatalogPublishedData } from "../contracts/catalog-v1.d.ts";
+import { createApplicationApp } from "../src/application/app.ts";
+import { checkPublishedCatalog, httpBase, verifyUnpublishedCatalog } from "./catalog-integration.ts";
+import { verifyAwardRows, verifyWorkbookRows } from "./catalog-reconciliation.ts";
 import { createGovernanceApi, governanceApiPath } from "../src/governance-api.ts";
 import { testDatabase } from "./postgres.ts";
+import { checkMiniCatalogPages } from "./mini-preview.ts";
 
 const run = promisify(execFile);
 const workbookPath = process.env.ORTH_TEST_SUPPLY_WORKBOOK;
@@ -24,18 +28,9 @@ const specifications = [specificationCode, "7d1c83c1-da96-11e9-953f-fa163e0a8baf
   "7d1cc992-da96-11e9-953f-fa163e0a8baf", "7d1cd76c-da96-11e9-953f-fa163e0a8baf"];
 const systemCodes = ["GH0101003117", ...Array.from({ length: 8 }, (_, index) => "GH010100" + (3122 + index))];
 
-async function migrateCatalog(db: Awaited<ReturnType<typeof testDatabase>>) {
-  await db.migrate();
-  const { rows: [{ relation }] } = await db.owner.query(
-    "SELECT to_regclass('orth_catalog.catalog_system_v1') AS relation"
-  );
-  // #26 registers this SQL in the shared migration runner.
-  if (!relation) await db.owner.query(await readFile(new URL("../db/008-catalog-governance.sql", import.meta.url), "utf8"));
-}
-
 test("目录迁移给应用角色授权正式视图，并限制 Worker 与发布者", async (t) => {
   const db = await testDatabase(t);
-  await migrateCatalog(db);
+  await db.migrate();
   const [worker, publisher, application] = await Promise.all([
     db.login("orth_worker"), db.login("orth_publisher"), db.login("orth_application")
   ]);
@@ -50,7 +45,7 @@ test("目录迁移给应用角色授权正式视图，并限制 Worker 与发布
 
 test("运营从真实供应清单对账复核并发布，应用角色只读正式目录", { skip: !workbookPath }, async (t) => {
   const db = await testDatabase(t);
-  await migrateCatalog(db);
+  await db.migrate();
   const [worker, governance, publisher, application] = await Promise.all([
     db.login("orth_worker"), db.login("orth_governance"), db.login("orth_publisher"), db.login("orth_application")
   ]);
@@ -61,7 +56,7 @@ test("运营从真实供应清单对账复核并发布，应用角色只读正�
     INSERT INTO orth_governance.import_candidate
       (price_id, amount, product_system, applicant, region, effective_from, service_fee_basis, source, original_rows)
     VALUES ($1, 9999, '合金-聚乙烯类髋关节产品系统', '嘉思特医疗器材（天津）股份有限公司', '全国', NULL,
-      '含伴随服务费', '{"notice_url":"https://example.org/notice","attachment_url":"https://example.org/table","sheet_name":"Table","row_number":3}',
+      '含伴随服务费', '{"notice_url":"https://example.org/notice","attachment_url":"https://example.org/table","sheet_name":"Table","row_number":3,"price_cell":"F3"}',
       '[]')
   `, [existingConflictId]);
   const replayWorkbook = (path: string) => run(process.execPath, ["src/start-catalog-worker.ts", path], {
@@ -85,15 +80,25 @@ test("运营从真实供应清单对账复核并发布，应用角色只读正�
     method: "POST", headers, body: JSON.stringify(body ?? {})
   });
 
+  const appBase = await httpBase(t, createApplicationApp(application.pool));
+  await verifyUnpublishedCatalog(appBase);
+
   assert.equal((await fetch(base)).status, 401);
   const replay = await (await get("")).json();
   assert.deepEqual(replay.summary, {
     system_rows: 27757, systems: 5996, awarded_systems: 1078, components: 7814,
     specifications: 233369, national_prices: 167, matched_national_prices: 164
   });
+  const supplyDocument = await get("/sources/supply");
+  assert.equal(supplyDocument.status, 200);
+  const supplyBytes = Buffer.from(await supplyDocument.arrayBuffer());
+  assert.equal(createHash("sha256").update(supplyBytes).digest("hex"), digest);
+  await verifyWorkbookRows(governance.pool, digest, supplyBytes);
   const awardDocument = await get("/sources/awards");
   assert.equal(awardDocument.status, 200);
-  assert.equal(createHash("sha256").update(Buffer.from(await awardDocument.arrayBuffer())).digest("hex"), replay.award_source.sha256);
+  const awardBytes = Buffer.from(await awardDocument.arrayBuffer());
+  assert.equal(createHash("sha256").update(awardBytes).digest("hex"), "196f5cbee0714cbb95d42a7a0538461135b1e88e535f549169d6cc07e06a0a8e");
+  await verifyAwardRows(governance.pool, digest, awardBytes);
   for (const [sheet, expected] of [["系统表", 27757], ["产品表", 7814], ["规格型号表", 233369], ["附件中选结果表", 167]] as const) {
     const page = await (await get("/rows?" + new URLSearchParams({ sheet }))).json();
     assert.equal(page.total, expected);
@@ -109,6 +114,8 @@ test("运营从真实供应清单对账复核并发布，应用角色只读正�
   }))).json()).items[0];
   assert.equal(conflict.evidence.price_cell, "G3");
   assert.ok(conflict.reason.includes(existingConflictId));
+  assert.match(conflict.reason, /https:\/\/example\.org\/table · Table · 第 3 行 · F3/);
+  assert.match(conflict.reason, /附件中选结果表 · 第 3 行 · G3/);
   assert.ok(conflict.system_matches.length > 0);
   const orphan = await (await get("/rows?" + new URLSearchParams({ sheet: "规格型号表", disposition: "unmatched" }))).json();
   assert.equal(orphan.total, 2807);
@@ -160,6 +167,7 @@ test("运营从真实供应清单对账复核并发布，应用角色只读正�
   assert.equal((await post(reviewPath + "/publish")).status, 409);
   assert.equal((await post(reviewPath + "/review")).status, 204);
   assert.deepEqual((await published()).systems, []);
+  await verifyUnpublishedCatalog(appBase);
   const { review_id: priceReviewId } = await (await post("/reviews", { prices: [componentPriceId, nationalPriceId] })).json();
   assert.equal((await post("/reviews/" + priceReviewId + "/review")).status, 204);
   assert.equal((await post("/reviews/" + priceReviewId + "/publish")).status, 204);
@@ -167,6 +175,17 @@ test("运营从真实供应清单对账复核并发布，应用角色只读正�
   assert.deepEqual(independent.systems, []);
   assert.deepEqual(independent.components, []);
   assert.deepEqual(independent.prices.map(({ price_id }) => price_id).sort(), [nationalPriceId, componentPriceId]);
+  const componentDraft = await post("/reviews", { components: [componentCode] });
+  assert.equal(componentDraft.status, 201);
+  const componentReview = "/reviews/" + (await componentDraft.json()).review_id;
+  assert.equal((await post(componentReview + "/review")).status, 204);
+  assert.equal((await post(componentReview + "/publish")).status, 204);
+  const standalone = await fetch(appBase + "/api/v1/catalog/products/component/gh-hd2024-1/" + componentCode);
+  assert.equal(standalone.status, 200);
+  const standaloneProduct = await standalone.json();
+  assert.deepEqual(standaloneProduct.systems, []);
+  assert.equal(standaloneProduct.prices[0].price_id, componentPriceId);
+  assert.equal(standaloneProduct.prices[0].amount, "2600.00");
   const nationalFilter = "/rows?" + new URLSearchParams({ sheet: "附件中选结果表", value: nationalPriceId });
   const nationalBeforeSystems = (await (await get(nationalFilter)).json()).items[0];
   assert.equal(nationalBeforeSystems.publication, "published");
@@ -234,7 +253,17 @@ test("运营从真实供应清单对账复核并发布，应用角色只读正�
   assert.equal(legacyPublished.publication, "published");
   assert.equal(legacyPublished.disposition, "unmatched");
   assert.equal(legacyPublished.evidence.price_cell, "G63");
+  const lastUnmatchedId = unresolved.items[2].key.value;
+  const selectionResponse = await post("/reviews", { prices: [lastUnmatchedId] });
+  assert.equal(selectionResponse.status, 201);
+  const lastReview = "/reviews/" + (await selectionResponse.json()).review_id;
+  assert.equal((await post(lastReview + "/review")).status, 204);
+  assert.equal((await post(lastReview + "/publish")).status, 204);
+  await checkPublishedCatalog(appBase, unresolved.items.map((row: { key: { value: string }; evidence: { price_cell: string } }) =>
+    ({ priceId: row.key.value, cell: row.evidence.price_cell })));
   await assert.rejects(governance.pool.query("UPDATE orth_governance.catalog_review SET reviewed_by = 'overwritten'"), { code: "42501" });
+
+  await checkMiniCatalogPages(appBase);
 
   for (const sql of [
     "SELECT * FROM orth_governance.catalog_replay_row",

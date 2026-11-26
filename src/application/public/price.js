@@ -6,7 +6,11 @@
 
   const status = document.getElementById("status");
   document.getElementById("price-id").value = decodeURIComponent(pricePath);
-  status.textContent = "正在查询价格…";
+  function showStatus(message, kind) {
+    status.className = `state state-${kind}`;
+    status.textContent = message;
+  }
+  showStatus("正在查询价格…", "info");
 
   function setText(id, text) {
     document.getElementById(id).textContent = text;
@@ -31,7 +35,7 @@
   try {
     const response = await fetch(`/api/v1/prices/${pricePath}`);
     if (response.status === 404) {
-      status.textContent = "暂无这条已发布价格，请核对编码。";
+      showStatus("暂无这条已发布价格，请核对编码。", "info");
       return;
     }
     if (!response.ok) throw new Error("Price query failed");
@@ -40,6 +44,7 @@
     const from = price.effective_from ? `自 ${price.effective_from} 起` : "起始日期未确认";
     const until = price.effective_to ? `，截至 ${price.effective_to}（不含当日）` : "";
 
+    setText("original-price-code", price.price_id);
     setText("price-type", price.price_type);
     setText("amount", `${price.amount} ${price.unit}`);
     setText("product", price.product_system);
@@ -59,6 +64,6 @@
     document.getElementById("price-detail").hidden = false;
     status.textContent = "";
   } catch {
-    status.textContent = "暂时无法查询，请重试。";
+    showStatus("暂时无法查询，请重试。", "error");
   }
 })();

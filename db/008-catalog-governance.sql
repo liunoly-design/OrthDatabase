@@ -1,4 +1,4 @@
-CREATE TABLE orth_governance.catalog_replay (
+CREATE TABLE IF NOT EXISTS orth_governance.catalog_replay (
     replay_id text PRIMARY KEY CHECK (replay_id ~ '^[0-9a-f]{64}$'),
     parser_version text NOT NULL,
     evidence_version text NOT NULL CHECK (evidence_version ~ '^[0-9a-f]{64}$'),
@@ -8,7 +8,7 @@ CREATE TABLE orth_governance.catalog_replay (
     imported_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 
-CREATE TABLE orth_governance.catalog_replay_attempt (
+CREATE TABLE IF NOT EXISTS orth_governance.catalog_replay_attempt (
     attempt_id uuid PRIMARY KEY,
     parser_version text NOT NULL,
     expected_sha256 text NOT NULL CHECK (expected_sha256 ~ '^[0-9a-f]{64}$'),
@@ -22,9 +22,9 @@ CREATE TABLE orth_governance.catalog_replay_attempt (
     CHECK ((phase = 'failed') = (error IS NOT NULL)),
     CHECK ((phase = 'imported') = (replay_id IS NOT NULL))
 );
-CREATE INDEX catalog_replay_attempt_recent ON orth_governance.catalog_replay_attempt (started_at DESC, attempt_id);
+CREATE INDEX IF NOT EXISTS catalog_replay_attempt_recent ON orth_governance.catalog_replay_attempt (started_at DESC, attempt_id);
 
-CREATE TABLE orth_governance.catalog_replay_row (
+CREATE TABLE IF NOT EXISTS orth_governance.catalog_replay_row (
     replay_id text NOT NULL REFERENCES orth_governance.catalog_replay,
     sheet_name text NOT NULL CHECK (sheet_name IN ('系统表', '产品表', '规格型号表', '附件中选结果表')),
     row_number integer NOT NULL CHECK (row_number > 1),
@@ -38,12 +38,12 @@ CREATE TABLE orth_governance.catalog_replay_row (
     PRIMARY KEY (replay_id, sheet_name, row_number),
     CHECK (disposition = 'pending_review' OR reason IS NOT NULL)
 );
-CREATE INDEX catalog_replay_row_disposition
+CREATE INDEX IF NOT EXISTS catalog_replay_row_disposition
     ON orth_governance.catalog_replay_row (replay_id, sheet_name, disposition, row_number);
-CREATE INDEX catalog_replay_row_identifier
+CREATE INDEX IF NOT EXISTS catalog_replay_row_identifier
     ON orth_governance.catalog_replay_row (replay_id, sheet_name, value, row_number);
 
-CREATE TABLE orth_governance.catalog_candidate (
+CREATE TABLE IF NOT EXISTS orth_governance.catalog_candidate (
     replay_id text NOT NULL REFERENCES orth_governance.catalog_replay,
     kind text NOT NULL CHECK (kind IN ('system', 'component', 'product_spec', 'price')),
     value text NOT NULL,
@@ -53,7 +53,7 @@ CREATE TABLE orth_governance.catalog_candidate (
     CHECK (value IS NOT DISTINCT FROM CASE WHEN kind = 'price' THEN snapshot->>'price_id' ELSE snapshot#>>'{key,value}' END)
 );
 
-CREATE TABLE orth_governance.catalog_review (
+CREATE TABLE IF NOT EXISTS orth_governance.catalog_review (
     review_id text PRIMARY KEY CHECK (review_id ~ '^[0-9a-f]{64}$'),
     replay_id text NOT NULL REFERENCES orth_governance.catalog_replay,
     items jsonb NOT NULL CHECK (jsonb_typeof(items) = 'array' AND jsonb_array_length(items) > 0),
@@ -67,9 +67,9 @@ CREATE TABLE orth_governance.catalog_review (
     CHECK ((published_at IS NULL) = (published_by IS NULL)),
     CHECK (published_at IS NULL OR reviewed_at IS NOT NULL)
 );
-CREATE INDEX catalog_review_by_replay ON orth_governance.catalog_review (replay_id, submitted_at, review_id);
+CREATE INDEX IF NOT EXISTS catalog_review_by_replay ON orth_governance.catalog_review (replay_id, submitted_at, review_id);
 
-CREATE TABLE orth_catalog.catalog_fact (
+CREATE TABLE IF NOT EXISTS orth_catalog.catalog_fact (
     kind text NOT NULL CHECK (kind IN ('system', 'component', 'product_spec')),
     namespace text NOT NULL,
     value text NOT NULL,
@@ -78,19 +78,19 @@ CREATE TABLE orth_catalog.catalog_fact (
     PRIMARY KEY (kind, namespace, value),
     CHECK ((namespace, value) = (snapshot#>>'{key,namespace}', snapshot#>>'{key,value}'))
 );
-CREATE INDEX catalog_fact_component
+CREATE INDEX IF NOT EXISTS catalog_fact_component
     ON orth_catalog.catalog_fact ((snapshot#>>'{component,namespace}'), (snapshot#>>'{component,value}'), value)
     WHERE kind = 'product_spec';
 
-CREATE VIEW orth_catalog.catalog_system_v1 AS
+CREATE OR REPLACE VIEW orth_catalog.catalog_system_v1 AS
 SELECT namespace, value, snapshot FROM orth_catalog.catalog_fact WHERE kind = 'system';
 
-CREATE VIEW orth_catalog.catalog_system_price_v1 AS
+CREATE OR REPLACE VIEW orth_catalog.catalog_system_price_v1 AS
 SELECT link->>'price_id' AS price_id, namespace, value, link->'evidence' AS evidence
 FROM orth_catalog.catalog_system_v1
 CROSS JOIN LATERAL jsonb_array_elements(snapshot->'price_links') AS links(link);
 
-CREATE VIEW orth_catalog.catalog_component_v1 AS
+CREATE OR REPLACE VIEW orth_catalog.catalog_component_v1 AS
 SELECT namespace, value, jsonb_set(fact.snapshot, '{price_ids}', coalesce((
     SELECT jsonb_agg(price.price_id ORDER BY price.price_id)
     FROM orth_catalog.component_price AS price
@@ -99,10 +99,10 @@ SELECT namespace, value, jsonb_set(fact.snapshot, '{price_ids}', coalesce((
 ), '[]'::jsonb)) AS snapshot
 FROM orth_catalog.catalog_fact AS fact WHERE kind = 'component';
 
-CREATE VIEW orth_catalog.catalog_specification_v1 AS
+CREATE OR REPLACE VIEW orth_catalog.catalog_specification_v1 AS
 SELECT namespace, value, snapshot FROM orth_catalog.catalog_fact WHERE kind = 'product_spec';
 
-CREATE VIEW orth_catalog.catalog_price_v1 AS
+CREATE OR REPLACE VIEW orth_catalog.catalog_price_v1 AS
 SELECT price_id, to_jsonb(price) - 'published_at' AS snapshot FROM orth_catalog.price_v1 AS price
 UNION ALL
 SELECT price_id, snapshot || '{"contract_version":1,"subject_kind":"component","currency":"CNY"}'::jsonb
@@ -112,7 +112,7 @@ SELECT price_id, snapshot || jsonb_build_object('contract_version', 1, 'subject_
           'currency', 'CNY', 'product_spec_id', spec_id)
     FROM orth_catalog.specification_price_v1;
 
-CREATE FUNCTION orth_governance.review_catalog(target_review text, operator_name text)
+CREATE OR REPLACE FUNCTION orth_governance.review_catalog(target_review text, operator_name text)
 RETURNS void
 LANGUAGE sql
 SECURITY DEFINER
@@ -123,7 +123,7 @@ AS $$
     WHERE review_id = target_review AND reviewed_at IS NULL
 $$;
 
-CREATE FUNCTION orth_catalog.publish_catalog_review(target_review text, operator_name text)
+CREATE OR REPLACE FUNCTION orth_catalog.publish_catalog_review(target_review text, operator_name text)
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER

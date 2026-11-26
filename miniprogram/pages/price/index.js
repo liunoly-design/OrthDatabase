@@ -170,6 +170,15 @@ Page({
     wx.request(request);
   },
 
+  openCatalogSystems() {
+    const { price } = this.data;
+    if (!price) return;
+    wx.navigateTo({
+      url: "/pages/catalog/index?mode=price-systems&price_id=" + encodeURIComponent(price.price_id),
+      fail: () => wx.showToast({ title: "暂时无法打开，请重试", icon: "none" })
+    });
+  },
+
   onShareAppMessage() {
     const { price } = this.data;
     if (!price) return { title: "骨科集采公开价格查询", path: pagePath };

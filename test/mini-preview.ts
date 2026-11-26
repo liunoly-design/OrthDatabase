@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 import { JSDOM } from "jsdom";
 
@@ -10,10 +12,16 @@ interface PricePage {
 }
 
 const route = "pages/price/index";
+const catalogRoute = "pages/catalog/index";
+const { wxmlToJs } = createRequire(import.meta.url)("miniprogram-compiler") as {
+  wxmlToJs(root: string, options: { wxmlList: string[] }): string;
+};
+let compiledCatalog: string | undefined;
 
 async function withMiniPreview(base: string, check: (preview: Awaited<ReturnType<typeof createPreview>>) => Promise<void>) {
   const registration = JSON.parse(await readFile("miniprogram/app.json", "utf8"));
   assert.ok(registration.pages.includes(route), "详情路径必须在小程序注册");
+  assert.equal(registration.pages[0], catalogRoute);
   const window = new JSDOM("").window;
   const globals = { window, document: window.document, CustomEvent: window.CustomEvent };
   const descriptors = Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
@@ -30,18 +38,20 @@ async function withMiniPreview(base: string, check: (preview: Awaited<ReturnType
 }
 
 async function createPreview(base: string, document: Document) {
-  const root = "miniprogram/" + route;
-  const [script, template] = await Promise.all([readFile(root + ".js", "utf8"), readFile(root + ".wxml", "utf8")]);
   const simulate = await import("miniprogram-simulate");
   const copied: string[] = [];
   let navigation: string | undefined;
   let redirected = false;
   let network: Promise<void> | undefined;
   let requestedUrl: string | undefined;
+  let requestStatus: number | null = null;
+  let requestGate: Promise<void> | null = null;
 
-  async function open(path: string) {
+  async function open(path: string, wait = true) {
     const url = new URL(path, "https://miniprogram.test");
-    assert.equal(url.pathname, "/" + route);
+    assert.ok(["/" + route, "/" + catalogRoute].includes(url.pathname));
+    const root = "miniprogram" + url.pathname;
+    const [script, template] = await Promise.all([readFile(root + ".js", "utf8"), readFile(root + ".wxml", "utf8")]);
     let page: PricePage | undefined;
     runInNewContext(script, {
       Page(definition: PricePage) { page = definition; },
@@ -50,6 +60,11 @@ async function createPreview(base: string, document: Document) {
         request(options: { url: string; success(response: { statusCode: number; data: unknown }): void }) {
           requestedUrl = options.url;
           network = (async () => {
+            await requestGate;
+            if (requestStatus !== null) {
+              options.success({ statusCode: requestStatus, data: {} });
+              return;
+            }
             const response = await fetch(options.url);
             options.success({ statusCode: response.status, data: await response.json() });
           })();
@@ -61,8 +76,15 @@ async function createPreview(base: string, document: Document) {
     }, { filename: root + ".js" });
     assert.ok(page, "小程序路径必须注册 Page");
     const { data, onLoad, onShareAppMessage, ...methods } = page;
+    let renderTemplate = template;
+    if (url.pathname === "/" + catalogRoute) {
+      // The JavaScript fallback skips named WXML templates. The runtime also accepts compiled functions.
+      compiledCatalog ??= wxmlToJs(resolve("miniprogram"), { wxmlList: [catalogRoute + ".wxml"] });
+      renderTemplate = runInNewContext(`(function () { ${compiledCatalog} })()("${catalogRoute}.wxml")`,
+        { window: document.defaultView, console }) as string;
+    }
     const view = simulate.render(simulate.load({
-      template, data: structuredClone(data), methods: methods as Record<string, (...args: never[]) => unknown>
+      template: renderTemplate, data: structuredClone(data), methods: methods as Record<string, (...args: never[]) => unknown>
     }));
     document.body.replaceChildren();
     view.attach(document.body);
@@ -70,17 +92,30 @@ async function createPreview(base: string, document: Document) {
     view.instance.setData = (patch: Record<string, unknown>) => setData(structuredClone(patch));
     network = undefined;
     onLoad.call(view.instance, Object.fromEntries(url.searchParams));
-    await settle();
+    if (wait) await settle();
     return { view, share: () => onShareAppMessage?.call(view.instance, { from: "button" })?.path };
   }
 
   async function settle() {
     await simulate.sleep(0);
-    await network;
-    await simulate.sleep(0);
+    let pending: typeof network;
+    do {
+      pending = network;
+      await pending;
+      await simulate.sleep(0);
+    } while (pending !== network);
   }
 
-  return { open, settle, copied, requested: () => requestedUrl, navigation: () => navigation, redirected: () => redirected };
+  return {
+    open, settle, copied, requested: () => requestedUrl, navigation: () => navigation, redirected: () => redirected,
+    requestStatus: (status: number | null) => { requestStatus = status; },
+    holdRequests() {
+      let resume = () => {};
+      requestGate = new Promise<void>(resolve => { resume = resolve; });
+      return () => { requestGate = null; resume(); };
+    },
+    render: () => simulate.sleep(0)
+  };
 }
 
 const noticeUrl = "https://ybj.hunan.gov.cn/ybj/first113541/firstF/f3113607/202409/t20240919_33458275.html";
@@ -251,5 +286,98 @@ export async function checkMiniSpecFollowup(base: string, priceId: string, specI
     const results = view.querySelectorAll(".result-link");
     assert.equal(results.length, 1);
     assert.ok(view.querySelector("#result-" + priceId));
+  });
+}
+
+export async function checkMiniCatalogPages(base: string, capture?: (name: string, markup: string) => void) {
+  const component = "cc20e421-0a13-11ea-99e3-fa163e0a8baf";
+  const accessory = "a235dd48-d9fa-11e9-953f-fa163e0a8baf";
+  const spec = "7d1c8d5a-da96-11e9-953f-fa163e0a8baf";
+  const awardId = "aj_f627116755ca95eb79f372547034d66a";
+  const catalog = "/" + catalogRoute;
+  await withMiniPreview(base, async ({ open, settle, navigation, requestStatus, holdRequests, render }) => {
+    const home = (await open(catalog)).view;
+    assert.match(home.querySelector("#systems-entry")?.dom?.textContent ?? "", /按系统查/);
+    assert.match(home.querySelector("#products-entry")?.dom?.textContent ?? "", /按产品查/);
+    capture?.("mini-home", home.dom!.outerHTML);
+
+    const systems = (await open(catalog + "?mode=systems")).view;
+    assert.ok(systems.querySelector("#quote-search"));
+    const quotes = (await open("/" + route)).view;
+    const keywords = quotes.querySelector("#keyword-search");
+    assert.ok(keywords);
+    keywords.dispatchEvent("submit", { detail: { value: { q: "天津正天" } } });
+    await settle();
+    const result = quotes.querySelector("#result-" + awardId);
+    assert.ok(result);
+    result.dispatchEvent("tap");
+    await settle();
+    assert.equal(navigation(), "/" + route + "?price_id=" + awardId);
+
+    const price = await open(navigation()!);
+    assert.match(price.view.dom?.textContent ?? "", /5896\.00 元\/套/);
+    assert.match(price.view.dom?.textContent ?? "", /G2/);
+    const related = price.view.querySelector("#catalog-systems");
+    assert.ok(related);
+    related.dispatchEvent("tap");
+    await settle();
+    assert.equal(navigation(), catalog + "?mode=price-systems&price_id=" + awardId);
+    const reverse = (await open(navigation()!)).view;
+    for (let index = 3122; index <= 3129; index++) assert.ok(reverse.querySelector("#system-GH010100" + index));
+    capture?.("mini-eight-systems", reverse.dom!.outerHTML);
+    reverse.querySelector("#system-GH0101003129")!.dispatchEvent("tap");
+    await settle();
+    const system = (await open(navigation()!)).view;
+    assert.match(system.dom?.textContent ?? "", /第 9734 行/);
+    assert.match(system.dom?.textContent ?? "", /产品系统类别计价[\s\S]*G2/);
+    assert.match(system.dom?.textContent ?? "", /报价关联依据[\s\S]*J9734/);
+    capture?.("mini-system-composition", system.dom!.outerHTML);
+    system.querySelector("#member-" + accessory)!.dispatchEvent("tap");
+    await settle();
+    const accessoryDetail = (await open(navigation()!)).view;
+    assert.match(accessoryDetail.dom?.textContent ?? "", /单价未披露/);
+
+    const resume = holdRequests();
+    const { view: products } = await open(catalog + "?mode=products", false);
+    try {
+      await render();
+      assert.match(products.querySelector("#catalog-loading")?.dom?.textContent ?? "", /正在查询目录/);
+      capture?.("mini-loading", products.dom!.outerHTML);
+    } finally {
+      resume();
+    }
+    await settle();
+    const search = products.querySelector("#catalog-search");
+    assert.ok(search);
+    search.dispatchEvent("submit", { detail: { value: { q: component } } });
+    await settle();
+    products.querySelector("#product-" + component)!.dispatchEvent("tap");
+    await settle();
+    const detail = (await open(navigation()!)).view;
+    const text = detail.dom?.textContent ?? "";
+    assert.match(text, /2600\.00 元/);
+    assert.match(text, /计价单位未披露/);
+    assert.match(text, /适用期未披露/);
+    assert.match(text, /AA9734/);
+    capture?.("mini-product-price", detail.dom!.outerHTML);
+    detail.querySelector("#spec-" + spec)!.dispatchEvent("tap");
+    await settle();
+    const specification = (await open(navigation()!)).view;
+    assert.match(specification.dom?.textContent ?? "", /GB-6 125mm/);
+    assert.match(specification.dom?.textContent ?? "", /所属部件报价[\s\S]*AA9734/);
+
+    const missing = (await open(catalog + "?mode=systems&namespace=gh-hd2024-1")).view;
+    missing.querySelector("#catalog-search")!.dispatchEvent("submit", { detail: { value: { q: "不存在的系统" } } });
+    await settle();
+    assert.match(missing.querySelector("#catalog-empty")?.dom?.textContent ?? "", /暂无匹配的已发布系统/);
+    capture?.("mini-empty", missing.dom!.outerHTML);
+
+    requestStatus(500);
+    const failed = (await open(catalog + "?mode=products")).view;
+    assert.match(failed.querySelector("#catalog-error")?.dom?.textContent ?? "", /暂时无法查询目录/);
+    capture?.("mini-error", failed.dom!.outerHTML);
+    requestStatus(null);
+    const missingPrice = (await open(catalog + "?mode=price-systems&price_id=aj_2b2651407659802984f94f371be86e04")).view;
+    assert.match(missingPrice.querySelector("#catalog-empty")?.dom?.textContent ?? "", /暂无已核验的具体系统/);
   });
 }

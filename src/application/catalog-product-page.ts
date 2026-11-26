@@ -5,6 +5,8 @@ import type {
 import type { EvidenceReference, WorkbookEvidence } from "../../contracts/price-v1.d.ts";
 import type { SpecificationIdentifier } from "../../contracts/specification-v1.d.ts";
 import { escapeHtml as h } from "../http.ts";
+import { catalogPricePeriod } from "./catalog-period.ts";
+import { publicPage, searchStatus } from "./page.ts";
 
 export const catalogProductPath = "/catalog/products";
 const labels = { component: "部件", product_spec: "品规" } satisfies Record<CatalogProduct["kind"], string>;
@@ -29,17 +31,6 @@ function keyPath(key: CatalogKey) {
 
 function detailPath(kind: CatalogProduct["kind"], key: CatalogKey) {
   return `${catalogProductPath}/${kind}/${keyPath(key)}`;
-}
-
-function page(title: string, content: string) {
-  return `<!doctype html>
-<html lang="zh-CN"><head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${h(title)} · 骨科集采</title><link rel="stylesheet" href="/assets/price-query/price.css">
-</head><body>
-  <header class="site-header"><a href="/">骨科集采<span> · 公开价格</span></a></header>
-  <main>${content}</main>
-</body></html>`;
 }
 
 function sourceLink(url: string, title: string) {
@@ -99,8 +90,8 @@ export function catalogProductSearchPage(
 ) {
   const params = new URLSearchParams({ q, ...(kind && { kind }), ...(namespace && { namespace }) });
   if (results?.next_cursor) params.set("after", results.next_cursor);
-  return page("按产品查", `<h1>按产品查</h1>
-    <form action="${catalogProductPath}" method="get" role="search">
+  return publicPage("按产品查", `<h1>按产品查</h1>
+    <form action="${catalogProductPath}" method="get" role="search" data-catalog-search>
       <label for="product-query">产品名称或已核验编码</label>
       <div class="search-controls">
         <input id="product-query" name="q" value="${h(q)}" maxlength="200">
@@ -115,24 +106,13 @@ export function catalogProductSearchPage(
       </p>
       ${namespace ? `<input type="hidden" name="namespace" value="${h(namespace)}">` : ""}
     </form>
-    ${results ? `<section aria-labelledby="product-results">
+    ${searchStatus}
+    ${results ? `<section aria-labelledby="product-results" data-catalog-results>
       <h2 id="product-results">查询结果</h2>
       ${results.items.map(({ product, matches }) => productCard(product, matches)).join("") ||
-        "<p>暂无匹配的已发布产品。</p>"}
+        `<p class="state state-info">暂无匹配的已发布产品。</p>`}
       ${results.next_cursor ? `<p><a href="${catalogProductPath}?${h(params.toString())}#product-results">下一页产品</a></p>` : ""}
-    </section>` : "<p role=\"alert\">查询参数无效，请检查输入。</p>"}`);
-}
-
-function effectivePeriod(price: CatalogPrice) {
-  if ("effective_date_text" in price && price.effective_date_text) return price.effective_date_text;
-  const openEnded = "effective_to_basis" in price && price.effective_to_basis === "open";
-  const exclusiveEnd = "source" in price ? price.effective_to : price.effective_to_exclusive;
-  if (!price.effective_from && !price.effective_to && !exclusiveEnd && !openEnded) return "适用期未披露";
-  const from = price.effective_from ? `自 ${price.effective_from} 起` : "起始日期未披露";
-  const to = exclusiveEnd ? `截至 ${exclusiveEnd}（不含当日）` :
-    price.effective_to ? `截至 ${price.effective_to}（含当日）` :
-    openEnded ? "持续有效" : "截止日期未披露";
-  return `${from} · ${to}`;
+    </section>` : `<p class="state state-error" role="alert">查询参数无效，请检查输入。</p>`}`);
 }
 
 function priceEvidence(price: CatalogPrice) {
@@ -158,7 +138,7 @@ function priceCard(price: CatalogPrice, componentPath?: string) {
       <dt>适用地区</dt><dd>${h(region)}</dd>
       ${hospital_id ? `<dt>适用医院</dt><dd>${h(hospital_id)}</dd>` : ""}
       ${round_id ? `<dt>采购轮次</dt><dd>${h(round_id)}</dd>` : ""}
-      <dt>适用期</dt><dd>${h(effectivePeriod(price))}</dd>
+      <dt>适用期</dt><dd>${h(catalogPricePeriod(price))}</dd>
       ${pack_quantity != null ? `<dt>包装量</dt><dd>${h(pack_quantity)}</dd>` : ""}
       <dt>伴随服务费</dt><dd>${h(service_fee_basis)}</dd>
       <dt>价格唯一编码</dt><dd><a href="${pricePath}">${h(price_id)}</a></dd>
@@ -174,7 +154,7 @@ export function catalogProductDetailPage(detail: CatalogProductResponse, specifi
   const componentPath = kind === "product_spec" && product.component ? detailPath("component", product.component) : undefined;
   const specificationPage = specifications?.next_cursor ?
     detailPath(kind, key) + "?" + new URLSearchParams({ after: specifications.next_cursor }) + "#product-specifications" : "";
-  return page(name, `<p><a href="${catalogProductPath}">按产品查</a></p>
+  return publicPage(name, `<p><a href="${catalogProductPath}">按产品查</a></p>
     <h1>${h(name)}</h1>
     <article class="card">
       <h2>${labels[kind]}详情</h2>
@@ -219,6 +199,6 @@ export function catalogProductDetailPage(detail: CatalogProductResponse, specifi
 }
 
 export function catalogProductUnavailablePage(message: string) {
-  return page("产品详情", `<h1>产品详情</h1><p role="alert">${h(message)}</p>
+  return publicPage("产品详情", `<h1>产品详情</h1><p class="state state-error" role="alert">${h(message)}</p>
     <p><a href="${catalogProductPath}">返回按产品查</a></p>`);
 }

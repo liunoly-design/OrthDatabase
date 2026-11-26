@@ -5,13 +5,14 @@ import { createHttpApp, handleHttpError } from "../http.ts";
 import type { Pool } from "pg";
 import { createCatalogSystemPageRouter } from "./catalog-system-page.ts";
 import { createCatalogSystemQueryRouter } from "./catalog-system-query.ts";
+import { createCatalogProductRouter } from "./catalog-product-query.ts";
+import { homePage, pageCsp, publicPage } from "./page.ts";
+import { pricePage } from "./price-page.ts";
 import { createPriceQueryRouter } from "./price-query.ts";
 import { procurementPage } from "./procurement-page.ts";
 import { createProcurementQueryRouter, procurementFilters, queryProcurement } from "./procurement-query.ts";
 
-const applicationDir = fileURLToPath(new URL("./", import.meta.url));
 const assets = fileURLToPath(new URL("./public", import.meta.url));
-const pageCsp = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
 export function createApplicationApp(pool: Pool) {
   const app = createHttpApp();
@@ -26,10 +27,8 @@ export function createApplicationApp(pool: Pool) {
     res.redirect(303, priceId ? `/prices/${encodeURIComponent(priceId)}` : "/");
   });
 
-  app.get(["/", "/prices/:priceId"], (_req, res) => {
-    res.set("Content-Security-Policy", pageCsp);
-    res.sendFile("price-page.html", { root: applicationDir });
-  });
+  app.get("/", (_req, res) => res.set("Content-Security-Policy", pageCsp).send(homePage));
+  app.get("/prices/:priceId", (_req, res) => res.set("Content-Security-Policy", pageCsp).send(pricePage));
   app.get("/procurement", async (req, res) => {
     const filters = procurementFilters(req.query);
     res.set("Content-Security-Policy", pageCsp);
@@ -45,6 +44,16 @@ export function createApplicationApp(pool: Pool) {
     res.set("Content-Security-Policy", pageCsp);
     next();
   }, createCatalogSystemPageRouter(pool));
+  app.use(createCatalogProductRouter(pool));
+  app.use("/catalog", ((error, _req, res, next) => {
+    if (res.headersSent) return next(error);
+    const badRequest = error.status === 400;
+    if (!badRequest) console.error(error);
+    res.status(badRequest ? 400 : 500).send(publicPage("查询暂未完成",
+      `<h1>查询暂未完成</h1>
+      <p class="state state-error" role="alert">${badRequest ? "查询条件无效，请检查输入。" : "暂时无法查询目录，请稍后重试。"}</p>
+      <p><a href="/">返回查价首页</a></p>`));
+  }) satisfies express.ErrorRequestHandler);
 
   app.use(handleHttpError);
   return app;

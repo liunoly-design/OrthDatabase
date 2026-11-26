@@ -33,7 +33,7 @@ async function serveCatalog(t: TestContext, data = fixture) {
       "snapshot#>>'{key,namespace}' AS namespace, snapshot#>>'{key,value}' AS value";
     await db.owner.query(`
       CREATE TABLE orth_catalog.product_test_${name}(snapshot jsonb NOT NULL);
-      CREATE VIEW orth_catalog.catalog_${name}_v1 AS SELECT ${keys}, snapshot FROM orth_catalog.product_test_${name};
+      CREATE OR REPLACE VIEW orth_catalog.catalog_${name}_v1 AS SELECT ${keys}, snapshot FROM orth_catalog.product_test_${name};
       GRANT SELECT ON orth_catalog.catalog_${name}_v1 TO orth_application
     `);
     await db.owner.query(`

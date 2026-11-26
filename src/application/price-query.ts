@@ -48,6 +48,37 @@ const filterOptions = publishedFilters.map((key) => {
   return `'${key}', COALESCE(${key === "pack_quantity" ? aggregate : `array_remove(${aggregate}, NULL)`}, '{}')`;
 }).join(",\n");
 
+type PriceSearch = NonNullable<ReturnType<typeof searchConditions>>;
+
+function matchingPricesQuery(search: PriceSearch, systemsOnly = false) {
+  return `
+    SELECT COALESCE(jsonb_agg(to_jsonb(result) - 'product_alias' ||
+      jsonb_build_object('superseded_by_price_id', replacement.price_id) ORDER BY result.price_id), '[]') AS prices
+    FROM (
+      SELECT * FROM orth_catalog.price_search_v1
+      WHERE ${search.where}${systemsOnly ? " AND subject_kind IN ('kit_category', 'kit')" : ""}
+      ORDER BY price_id
+      LIMIT ${pageSize + 1}
+    ) AS result
+    LEFT JOIN orth_catalog.price_v1 AS replacement ON replacement.supersedes_price_id = result.price_id
+  `;
+}
+
+function pricePage(prices: PriceSearchResponse["prices"]) {
+  return {
+    prices: prices.slice(0, pageSize),
+    next_cursor: prices.length > pageSize ? prices[pageSize - 1].price_id : null
+  };
+}
+
+export async function searchSystemPrices(pool: Pool, query: express.Request["query"]) {
+  const search = searchConditions({ q: query.q, after: query.after });
+  if (!search) return null;
+  const { rows: [{ prices }] } = await pool.query<Pick<PriceSearchResponse, "prices">>(
+    matchingPricesQuery(search, true), search.values);
+  return pricePage(prices);
+}
+
 export function createPriceQueryRouter(pool: Pool) {
   const router = express.Router();
   router.get("/", async (req, res) => {
@@ -57,25 +88,11 @@ export function createPriceQueryRouter(pool: Pool) {
       return;
     }
     const { rows: [{ prices, filters }] } = await pool.query<Pick<PriceSearchResponse, "prices" | "filters">>(`
-      SELECT (
-        SELECT COALESCE(jsonb_agg(to_jsonb(result) - 'product_alias' ||
-          jsonb_build_object('superseded_by_price_id', replacement.price_id) ORDER BY result.price_id), '[]')
-        FROM (
-          SELECT * FROM orth_catalog.price_search_v1
-          WHERE ${search.where}
-          ORDER BY price_id
-          LIMIT ${pageSize + 1}
-        ) AS result
-        LEFT JOIN orth_catalog.price_v1 AS replacement ON replacement.supersedes_price_id = result.price_id
-      ) AS prices, (
-        SELECT jsonb_build_object(${filterOptions})
-        FROM orth_catalog.price_search_v1
+      SELECT (${matchingPricesQuery(search)}) AS prices, (
+        SELECT jsonb_build_object(${filterOptions}) FROM orth_catalog.price_search_v1
       ) AS filters
     `, search.values);
-    res.json({
-      prices: prices.slice(0, pageSize), filters,
-      next_cursor: prices.length > pageSize ? prices[pageSize - 1].price_id : null
-    } satisfies PriceSearchResponse);
+    res.json({ ...pricePage(prices), filters } satisfies PriceSearchResponse);
   });
   router.get("/:priceId/evidence", async (req, res) => {
     const { rows: [evidence] } = await pool.query<PublicPriceEvidence>(

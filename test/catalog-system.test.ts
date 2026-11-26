@@ -25,17 +25,17 @@ async function seedPublishedCatalog(pool: Pool) {
     CREATE TABLE orth_catalog.test_system (snapshot jsonb NOT NULL);
     CREATE TABLE orth_catalog.test_component (snapshot jsonb NOT NULL);
     CREATE TABLE orth_catalog.test_price (price_id text PRIMARY KEY, snapshot jsonb NOT NULL);
-    CREATE VIEW orth_catalog.catalog_system_v1 AS
+    CREATE OR REPLACE VIEW orth_catalog.catalog_system_v1 AS
       SELECT snapshot#>>'{key,namespace}' AS namespace, snapshot#>>'{key,value}' AS value, snapshot
       FROM orth_catalog.test_system;
-    CREATE VIEW orth_catalog.catalog_system_price_v1 AS
-      SELECT system.namespace, system.value, link->>'price_id' AS price_id, link->'evidence' AS evidence
+    CREATE OR REPLACE VIEW orth_catalog.catalog_system_price_v1 AS
+      SELECT link->>'price_id' AS price_id, system.namespace, system.value, link->'evidence' AS evidence
       FROM orth_catalog.catalog_system_v1 AS system
       CROSS JOIN LATERAL jsonb_array_elements(system.snapshot->'price_links') AS links(link);
-    CREATE VIEW orth_catalog.catalog_component_v1 AS
+    CREATE OR REPLACE VIEW orth_catalog.catalog_component_v1 AS
       SELECT snapshot#>>'{key,namespace}' AS namespace, snapshot#>>'{key,value}' AS value, snapshot
       FROM orth_catalog.test_component;
-    CREATE VIEW orth_catalog.catalog_price_v1 AS
+    CREATE OR REPLACE VIEW orth_catalog.catalog_price_v1 AS
       SELECT price_id, snapshot FROM orth_catalog.test_price
       UNION ALL
       SELECT price_id, to_jsonb(price) - 'published_at' AS snapshot FROM orth_catalog.price_v1 AS price;
@@ -181,6 +181,10 @@ test("系统名称按字面查、编码按原值查，未中选系统仍可打�
   const detail = await fetch(detailLink.href);
   assert.equal(detail.status, 200);
   assert.match(await detail.text(), /未中选（原文：否）/);
+
+  const invalidPage = await fetch(`${base}/catalog/systems?status=invalid`);
+  assert.equal(invalidPage.status, 400);
+  assert.match(await invalidPage.text(), /class="state state-error" role="alert">查询条件无效/);
 
   for (const input of ["?status=其他", "?q=%00", "?namespace=a&namespace=b", "?after=br0ken"]) {
     assert.equal((await fetch(`${base}/api/v1/catalog/systems${input}`)).status, 400, input);

@@ -4,13 +4,13 @@ import type { Pool } from "pg";
 import type {
   CatalogKey, CatalogList, CatalogProduct, CatalogProductMatch, CatalogProductResponse, CatalogProductSearchHit, CatalogSpecification
 } from "../../contracts/catalog-v1.d.ts";
+import { pageCsp } from "./page.ts";
 import type { SpecificationIdentifier } from "../../contracts/specification-v1.d.ts";
 import {
   catalogProductDetailPage, catalogProductPath, catalogProductSearchPage, catalogProductUnavailablePage
 } from "./catalog-product-page.ts";
 
 const productApiPath = "/api/v1/catalog/products";
-const pageCsp = "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 const pageSize = 30;
 type ProductKind = CatalogProduct["kind"];
 type ProductPosition = [kind: ProductKind, namespace: string, value: string];

@@ -1,5 +1,6 @@
 import type { ProcurementEvent, ProcurementResponse, ProcurementSource } from "../../contracts/procurement-v1.d.ts";
 import { escapeHtml as h } from "../http.ts";
+import { siteHeader } from "./page.ts";
 import type { ProcurementFilters } from "./procurement-query.ts";
 
 const eventLabels = {
@@ -78,7 +79,7 @@ export function procurementPage(filters: ProcurementFilters, results: Procuremen
   <title>政策与执行价 · 骨科集采</title>
   <link rel="stylesheet" href="/assets/price-query/price.css">
 </head><body>
-  <header class="site-header"><a href="/">骨科集采<span> · 公开价格</span></a></header>
+  ${siteHeader}
   <main>
     <h1>政策与执行价</h1>
     <form action="/procurement" method="get" role="search" class="procurement-filters">

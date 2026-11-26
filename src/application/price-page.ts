@@ -1,28 +1,10 @@
-<!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>公开价格查询 · 骨科集采</title>
-  <link rel="stylesheet" href="/assets/price-query/price.css">
-  <script src="/assets/price-query/price.js" defer></script>
-</head>
-<body>
-  <header class="site-header">
-    <a href="/">骨科集采<span> · 公开价格</span></a>
-  </header>
-  <main>
+import { priceCodeForm, publicPage } from "./page.ts";
+
+export const pricePage = publicPage("公开价格查询", `
     <h1>按价格编码查询</h1>
-    <form method="get" action="/prices" role="search">
-      <label for="price-id">价格编码</label>
-      <div class="search-controls">
-        <input id="price-id" name="price_id" type="text" placeholder="输入价格编码"
-          spellcheck="false" autocomplete="off" required>
-        <button type="submit">查询价格</button>
-      </div>
-    </form>
+    ${priceCodeForm()}
     <p><a href="/procurement">按地区和日期查询政策与执行价</a></p>
-    <p id="status" role="status"></p>
+    <p id="status" class="state" role="status"></p>
     <noscript><p>请启用 JavaScript 查看价格和官方出处。</p></noscript>
     <article id="price-detail" aria-labelledby="product" hidden>
       <section class="card">
@@ -31,6 +13,7 @@
         <h2 id="product"></h2>
         <p id="applicant"></p>
         <dl>
+          <dt>价格编码</dt><dd id="original-price-code"></dd>
           <dt>适用地区</dt><dd id="region"></dd>
           <dt>价格有效期</dt><dd id="effective-period"></dd>
           <dt>伴随服务费</dt><dd id="service-fee"></dd>
@@ -44,7 +27,4 @@
         <p class="source"><a id="attachment" target="_blank" rel="noopener noreferrer" hidden></a></p>
         <p class="location" id="location"></p>
       </section>
-    </article>
-  </main>
-</body>
-</html>
+    </article>`, "price.js");

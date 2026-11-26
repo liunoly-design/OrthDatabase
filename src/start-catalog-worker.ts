@@ -4,7 +4,7 @@ import { saveAttachment } from "./attachments.ts";
 import { awardSheet, nationalSource, supplyScope, supplySource, verifiedCatalogSources } from "./catalog-sources.ts";
 import { catalogParserVersion, prepareCatalogReplay, type CatalogCandidate, type CatalogSourceRow } from "./catalog-workbook.ts";
 import { attachmentRoot, connect } from "./database.ts";
-import { addCandidate, ImportConflict } from "./price-store.ts";
+import { addCandidate, ImportConflict, type Candidate } from "./price-store.ts";
 
 async function saveBatch(client: PoolClient, rows: CatalogSourceRow[], candidates: CatalogCandidate[]) {
   if (rows.length) await client.query(`
@@ -21,6 +21,10 @@ async function saveBatch(client: PoolClient, rows: CatalogSourceRow[], candidate
   `, [supplySource.sha256, JSON.stringify(candidates)]);
 }
 
+function priceSourcePosition(source: Candidate["source"]) {
+  return [source.attachment_url, source.sheet_name, `第 ${source.row_number} 行`, source.price_cell].filter(Boolean).join(" · ");
+}
+
 async function stageReplay(client: PoolClient, { workbook, awards, officialTrace }: Awaited<ReturnType<typeof verifiedCatalogSources>>,
   reportProgress: (processed: number) => Promise<unknown>) {
   const priceConflicts = new Map<string, string>();
@@ -29,9 +33,9 @@ async function stageReplay(client: PoolClient, { workbook, awards, officialTrace
       await addCandidate(client, award);
     } catch (error) {
       if (!(error instanceof ImportConflict)) throw error;
-      const { existing_price_id, existing_amount, proposed_amount } = error.details;
+      const { existing_price_id, existing_amount, existing_source, proposed_amount, proposed_source } = error.details;
       priceConflicts.set(award.price_id,
-        `${error.message}（已有报价 ${existing_price_id} 金额 ${existing_amount}，该行金额 ${proposed_amount}）`);
+        `${error.message}（已有报价 ${existing_price_id} 金额 ${existing_amount}，出处 ${priceSourcePosition(existing_source)}。该行金额 ${proposed_amount}，出处 ${priceSourcePosition(proposed_source)}）`);
     }
   }
   const replay = prepareCatalogReplay(workbook, awards, officialTrace, priceConflicts);
