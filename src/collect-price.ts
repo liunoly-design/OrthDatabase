@@ -1,37 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import type { IncomingMessage } from "node:http";
-import { get } from "node:https";
+import { downloadOfficialDocument } from "./official-download.ts";
 import { saveAttachment } from "./attachments.ts";
 import { attachmentRoot, connect } from "./database.ts";
 import { awardTableBytes, extractCandidate, htmlResultsParserVersion, parseImportManifest } from "./price-import.ts";
 import { parserVersion, skillVersion } from "./governance-input.ts";
 import { addCandidate, ImportConflict, publishedPriceId } from "./price-store.ts";
 import { supplyParserVersion } from "./supply-evidence.ts";
-
-async function downloadResults(url: string, signal: AbortSignal) {
-  const response = await new Promise<IncomingMessage>((resolve, reject) => {
-    // The Hunan source rejects Node 24's default TLS group list.
-    get(url, {
-      ecdhCurve: "X25519:P-256:P-384",
-      signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)])
-    }, resolve).once("error", reject);
-  }).catch((cause: unknown) => { throw new Error("无法连接官方原表", { cause }); });
-  if (response.statusCode !== 200) {
-    response.destroy();
-    throw new Error(`无法下载官方原表（HTTP ${response.statusCode}）`);
-  }
-
-  const maxBytes = 32 * 1024 * 1024;
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of response) {
-    size += chunk.length;
-    if (size > maxBytes) throw new Error("官方原表超过 32 MiB 下载上限");
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks, size);
-}
 
 export async function collectPrice(manifestFile: string, resultsFile: string | undefined, databaseVariable: string, supplyFile?: string) {
   const manifest = parseImportManifest(JSON.parse(await readFile(manifestFile, "utf8")));
@@ -69,7 +44,7 @@ export async function collectPrice(manifestFile: string, resultsFile: string | u
           ? await readFile(resultsFile, { signal: shutdown.signal }).catch((cause: unknown) => {
             throw new Error("无法读取本地原表", { cause });
           })
-          : await downloadResults(source.attachment_url, shutdown.signal);
+          : await downloadOfficialDocument(source.attachment_url, shutdown.signal, "官方原表");
         shutdown.signal.throwIfAborted();
         const supplyWorkbook = supplyFile ? await readFile(supplyFile, { signal: shutdown.signal }).catch((cause: unknown) => {
           throw new Error("无法读取本地供应清单", { cause });

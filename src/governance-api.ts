@@ -6,6 +6,8 @@ import type { ErrorRequestHandler } from "express";
 import type { Pool } from "pg";
 import { createCatalogGovernanceRouter } from "./catalog-governance.ts";
 import { attachmentPath, candidateAttachment } from "./attachments.ts";
+import { createMonitorRouter } from "./monitor-api.ts";
+import { createSurveyRouter } from "./survey-api.ts";
 import { listSources, listTasks } from "./collection-store.ts";
 import { getCandidate, listCandidates, publishCandidate, reviewCandidate } from "./price-store.ts";
 
@@ -46,6 +48,8 @@ export function createGovernanceApi({ pool, publisherPool, dataDir, operator }: 
   });
   router.use("/catalog-replays", createCatalogGovernanceRouter(pool, publisherPool, operator.user, dataDir));
   router.use("/specification-candidates", createSpecificationGovernanceRouter(pool, publisherPool, operator.user));
+  router.use("/monitor", createMonitorRouter(pool, dataDir, operator.user));
+  router.use("/survey", createSurveyRouter(pool, operator.user));
   router.get("/sources", async (_req, res) => {
     res.json(await listSources(pool));
   });

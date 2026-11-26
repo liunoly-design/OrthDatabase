@@ -106,6 +106,8 @@ export ORTH_DATA_DIR="$PWD/.orth-data"
 npm run start:worker -- samples/hunan-joint-results.json
 ```
 
+湖南人工关节接续的公告巡查、省级台账和接口验收范围见 [#10 采集巡查与省级摸排](docs/issue-10-acceptance.md)。
+
 ### 数据应用系统
 
 应用服务同时提供访客 Web 和查询 API，使用自己的数据库登录。应用默认监听 `127.0.0.1:3000`，治理 API 和采集 Worker 暂停时仍可查到最后一次发布的价格及证据。

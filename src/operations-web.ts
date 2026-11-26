@@ -1,6 +1,8 @@
+import { fileURLToPath } from "node:url";
 import { pipeline } from "node:stream/promises";
 import express from "express";
 import type { ErrorRequestHandler, Request, Response } from "express";
+import { monitorActions, monitorPage, monitorVersionPage } from "./operations/monitor-page.ts";
 import { publishedPriceId, type ReviewCandidate } from "./price-store.ts";
 import { candidatePage, queuePage, sourcesPage, tasksPage, workbenchScript } from "./workbench.ts";
 
@@ -10,9 +12,11 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
 
   app.disable("x-powered-by");
   app.use((_req, res, next) => {
+    const monitorImages = _req.path.startsWith("/ops/monitor") ? "img-src 'self'; " : "";
     res.set({
       "Cache-Control": "no-store",
-      "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self'; " + monitorImages +
+        "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       "X-Content-Type-Options": "nosniff"
     });
     next();
@@ -22,7 +26,8 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
     res.type("js").send(workbenchScript);
   });
 
-  async function requestApi(req: Request, res: Response, path: string) {
+  async function requestApi(req: Request, res: Response, path: string,
+                            options: { body?: string; includeClientErrors?: boolean } = {}) {
     const headers = new Headers();
     const authorization = req.get("authorization");
     if (authorization) headers.set("authorization", authorization);
@@ -37,11 +42,11 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
     const response = await fetch(new URL(path, api), {
       headers,
       method: req.method === "HEAD" ? "GET" : req.method,
-      body: req.method === "POST" ? "{}" : undefined,
+      body: req.method === "POST" ? options.body ?? "{}" : undefined,
       redirect: "error",
       signal: AbortSignal.timeout(15_000)
     });
-    if (!response.ok) {
+    if (!response.ok && !(options.includeClientErrors && [400, 404, 409, 413, 415].includes(response.status))) {
       const challenge = response.headers.get("www-authenticate");
       if (challenge && response.status === 401) res.set("WWW-Authenticate", challenge);
       await response.body?.cancel();
@@ -50,6 +55,68 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
     }
     return response;
   }
+
+  async function download(req: Request, res: Response, response: globalThis.Response) {
+    for (const name of ["content-type", "content-disposition"]) {
+      const value = response.headers.get(name);
+      if (value) res.set(name, value);
+    }
+    if (response.body && req.method !== "HEAD") await pipeline(response.body, res);
+    else {
+      await response.body?.cancel();
+      res.end();
+    }
+  }
+
+  router.get("/monitor/wordmark.svg", (_req, res) => {
+    res.sendFile(fileURLToPath(new URL("./operations/public/english-short-light.svg", import.meta.url)));
+  });
+  router.get("/monitor/actions.js", (_req, res) => {
+    res.type("js").send(monitorActions);
+  });
+  router.get("/monitor", async (req, res) => {
+    const sources = await requestApi(req, res, "monitor/sources");
+    if (!sources) return;
+    const sourcesBody = await sources.json();
+    const runs = await requestApi(req, res, "monitor/runs");
+    if (runs) res.type("html").send(monitorPage(sourcesBody, await runs.json()));
+  });
+  for (const parameter of ["versionId", "runId"]) {
+    router.param(parameter, (_req, res, next, id: string) => {
+      if (/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) next();
+      else res.sendStatus(404);
+    });
+  }
+  router.get("/monitor/versions/:versionId", async (req, res) => {
+    const version = await requestApi(req, res, `monitor/versions/${req.params.versionId}`);
+    if (version) res.type("html").send(monitorVersionPage(await version.json()));
+  });
+  router.get("/monitor/versions/:versionId/:document", async (req, res) => {
+    const { document, versionId } = req.params;
+    if (document !== "attachment" && document !== "notice") {
+      res.sendStatus(404);
+      return;
+    }
+    const response = await requestApi(req, res, `monitor/versions/${versionId}/${document}`);
+    if (response) await download(req, res, response);
+  });
+  router.get("/monitor/runs/:runId/notice", async (req, res) => {
+    const response = await requestApi(req, res, `monitor/runs/${req.params.runId}/notice`);
+    if (response) await download(req, res, response);
+  });
+  router.post("/monitor/sources/:sourceId/rerun", async (req, res) => {
+    if (!/^[a-z0-9-]+$/.test(req.params.sourceId)) {
+      res.sendStatus(404);
+      return;
+    }
+    const response = await requestApi(req, res, `monitor/sources/${req.params.sourceId}/rerun`, { includeClientErrors: true });
+    if (response) res.status(response.status).json(await response.json());
+  });
+  router.post("/monitor/versions/:versionId/propose", express.json({ limit: "12kb" }), async (req, res) => {
+    const response = await requestApi(req, res, `monitor/versions/${req.params.versionId}/propose`,
+      { body: JSON.stringify(req.body), includeClientErrors: true });
+    if (response) res.status(response.status).json(await response.json());
+  });
 
   router.get("/", async (req, res) => {
     const response = await requestApi(req, res, "candidates");
@@ -84,15 +151,7 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
     }
     const response = await requestApi(req, res, `candidates/${priceId}/${document}`);
     if (!response) return;
-    for (const name of ["content-type", "content-disposition"]) {
-      const value = response.headers.get(name);
-      if (value) res.set(name, value);
-    }
-    if (response.body && req.method !== "HEAD") await pipeline(response.body, res);
-    else {
-      await response.body?.cancel();
-      res.end();
-    }
+    await download(req, res, response);
   });
   for (const action of ["review", "publish"]) {
     router.post(`/candidates/:priceId/${action}`, async (req, res) => {
