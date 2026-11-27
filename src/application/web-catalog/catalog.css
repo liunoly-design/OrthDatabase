@@ -81,3 +81,14 @@
   .catalog-level { gap: 5px; }
   .catalog-search-panel { padding-inline: 12px; }
 }
+
+.catalog-archive-tabs { margin-top: 12px; }
+.catalog-archive-tabs .ant-tabs-nav { margin-bottom: 10px; }
+.catalog-archive-tabs .catalog-archive-grid { margin-top: 0; }
+.catalog-dossier { padding: 16px 20px 19px; }
+.catalog-dossier-head { display: flex; align-items: baseline; gap: 8px 18px; flex-wrap: wrap; justify-content: space-between; }
+.catalog-dossier > h3 { margin-top: 14px; margin-bottom: 5px; }
+.catalog-dossier .ant-collapse { margin-top: 7px; }
+.catalog-typed-record { margin-block: 7px; }
+.catalog-record-code { font-family: ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+.catalog-archive-tabs .ant-btn-link { padding: 0; height: auto; white-space: normal; text-align: left; }

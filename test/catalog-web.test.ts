@@ -190,3 +190,25 @@ test("已复核的正式国采更正替代列表摘要并保留原始价格入�
   const previous = await (await fetch(base + "/api/v1/prices/" + original.price_id)).json();
   assert.equal(previous.amount, "5896.00");
 });
+
+test("档案区分品规原始标识、系统关联品规、厂家出处和医院型号线索", async (t) => {
+  const { archive } = await start(t);
+  const specificationPath = "/product_spec/gh-hd2024-1/7d1c8d5a-da96-11e9-953f-fa163e0a8baf";
+  const spec = await archive(specificationPath);
+  assert.ok(spec.identifiers.some(item => item.scheme === "udi_di" && item.value === "06921814258644"));
+  assert.ok(spec.identifiers.some(item => item.scheme === "nhsa_27" && item.value === "C03440210701011018840000653"));
+  const system = await archive(systemPath);
+  assert.equal(system.identifiers.some(item => item.scheme === "udi_di" || item.scheme === "nhsa_27"), false);
+  const linked = system.related_identifiers.find(item => item.key.value === spec.object.key.value);
+  assert.ok(linked?.identifiers.some(item => item.scheme === "udi_di"));
+  assert.equal(linked?.evidence.row_number, 9734);
+  assert.equal(system.hospital_clues[0]?.related?.evidence.row_number, 9734);
+  assert.ok(system.manufacturer?.links.some(link => link.kind === "group" && link.url === "https://www.naton.cn/walknt.html"));
+  const hospital = spec.hospital_clues[0];
+  assert.equal(hospital.name, "连州市人民医院");
+  assert.deepEqual(hospital.codes.map(item => [item.scheme, item.value]), [["social_credit", "12441882455883081W"]]);
+  assert.equal(hospital.model, "GB-6");
+  assert.equal(hospital.source.location.includes("GB-6"), true);
+  const unrelated = await archive("/component/gh-hd2024-1/0e2a4ca3-da00-11e9-953f-fa163e0a8baf");
+  assert.equal(unrelated.hospital_clues.length, 0);
+});

@@ -1,4 +1,4 @@
-import { Alert, Anchor, Button, Collapse, ConfigProvider, Descriptions, Empty, Form, Input, Pagination, Select, Spin, Table, Tag } from "antd";
+import { Alert, Anchor, Button, Collapse, ConfigProvider, Descriptions, Empty, Form, Input, Pagination, Select, Spin, Table, Tabs, Tag } from "antd";
 import type { TableColumnsType, ThemeConfig } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import { useEffect, useState } from "react";
@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client";
 import type { EvidenceReference, WorkbookEvidence } from "../../../contracts/price-v1.d.ts";
 import type { ProcurementEvent } from "../../../contracts/procurement-v1.d.ts";
 import type {
-  WebCatalogArchive, WebCatalogRow, WebCatalogSearch, WebNationalPrice, WebNationalPrices,
+  WebArchiveIdentifier, WebCatalogArchive, WebCatalogRow, WebCatalogSearch, WebNationalPrice, WebNationalPrices,
   WebObjectKey, WebObjectRelation, WebSearchField, WebSearchFields
 } from "../../../contracts/catalog-web-v1.d.ts";
 
@@ -25,6 +25,8 @@ const procurementTypes: Record<ProcurementEvent["event_type"], string> = {
   product_information_notice: "产品信息公告"
 };
 const searchState = new URLSearchParams(location.search);
+const initialArchiveTab = searchState.get("tab") ?? (location.hash === "#catalog-identifiers" ? "relations" : null);
+searchState.delete("tab");
 const searchQuery = searchState.size ? "?" + searchState.toString() : "";
 const currentPage = /^(?:[1-9]\d{0,6})$/.test(searchState.get("page") ?? "") ? Number(searchState.get("page")) : 1;
 const initialFilters: WebSearchFields = Object.fromEntries(searchFields.map(([field]) => [field, searchState.get(field) ?? undefined]));
@@ -80,10 +82,10 @@ function usePublicData<T>(path: string) {
   return { ...state, retry: () => { setState({}); setAttempt(value => value + 1); } };
 }
 
-function PriceCell({ price, detail = false }: { price: WebNationalPrices; detail?: boolean }) {
+function PriceCell({ price, showProcurement }: { price: WebNationalPrices; showProcurement?: () => void }) {
   if (price.kind === "unverified") return <span className="catalog-muted">暂无可核验国采价</span>;
   if (price.kind === "multiple") return <span className="catalog-muted">
-    {detail ? <a href="#catalog-national">多条国采记录，见国家层</a> : "多条国采记录，查看档案"}</span>;
+    {showProcurement ? <Button type="link" onClick={showProcurement}>多条国采记录，见国家层</Button> : "多条国采记录，查看档案"}</span>;
   const [quote] = price.candidates;
   return <div className="catalog-price-cell">
     <strong>{money(quote)}</strong>
@@ -266,12 +268,122 @@ function NationalEvidence({ quote, multiple }: { quote: WebNationalPrice; multip
   </div>;
 }
 
+function EvidenceList({ evidence }: { evidence: readonly (EvidenceReference | WorkbookEvidence)[] }) {
+  const unique = [...new Map(evidence.map(reference =>
+    [reference.url + sourceLocation(reference), reference])).values()];
+  return <ul className="catalog-evidence-list">{unique.map(reference =>
+    <SourceRow key={reference.url + sourceLocation(reference)} reference={reference} />)}</ul>;
+}
+
+function TypedIdentifier({ identifier }: { identifier: WebArchiveIdentifier }) {
+  const udi = identifier.scheme === "udi_di";
+  const version = identifier.id === "former-insurance" ? "原表标为原编码" :
+    identifier.id === "insurance" ? "原表医保编码" : "已核验编码";
+  return <article className="catalog-event catalog-typed-record">
+    <div className="catalog-event-head">
+      <h3>{udi ? "UDI-DI" : version} <span className="catalog-record-code">{identifier.value}</span></h3>
+      <Tag color="blue">{udi ? "药监产品标识" : "国家医保耗材码 · 27 位"}</Tag>
+    </div>
+    {udi && <p>包装描述 {identifier.packaging?.description ?? "未披露"} · 包装数量 {identifier.packaging?.quantity ?? "未披露"}</p>}
+    <EvidenceList evidence={identifier.evidence} />
+  </article>;
+}
+
+function IdentifierArchive({ data, scheme }: { data: WebCatalogArchive; scheme: "udi_di" | "nhsa_27" }) {
+  const udi = scheme === "udi_di";
+  const direct = data.identifiers.filter(id => id.scheme === scheme);
+  const related = data.related_identifiers.flatMap(relation => {
+    const rows = relation.identifiers.filter(id => id.scheme === scheme);
+    return rows.length ? [{ relation, rows }] : [];
+  });
+  return <section className="catalog-panel catalog-dossier">
+    <header className="catalog-dossier-head">
+      <h2>{udi ? "UDI 档案" : "医保档案"}</h2>
+      <SourceLink url={udi ? "https://udi.nmpa.gov.cn/" : "https://code.nhsa.gov.cn/"}>
+        {udi ? "国家药监局 UDI 数据库" : "国家医保编码查询"}
+      </SourceLink>
+    </header>
+    {data.model && <p className="catalog-muted">档案对象 {data.object.name} · {[data.model, data.specification].filter(Boolean).join(" · ")}</p>}
+    <h3>当前对象标识</h3>
+    {direct.length ? direct.map(id => <TypedIdentifier key={id.id} identifier={id} />)
+      : <p className="catalog-muted">当前对象暂无可核验的{udi ? " UDI-DI" : "医保耗材编码"}。</p>}
+    {related.length > 0 && <>
+      <h3>关联品规标识</h3>
+      <p className="catalog-muted">以下标识归属对应品规。点击品规名称可打开完整档案。</p>
+      <Collapse size="small" defaultActiveKey={[archiveUrl(related[0].relation)]} items={related.map(({ relation, rows }) => ({
+        key: archiveUrl(relation),
+        label: [relation.name, relation.model, relation.specification].filter(Boolean).join(" · "),
+        children: <><p><a href={archiveUrl(relation) + (searchQuery ? "&" : "?") + "tab=" + (udi ? "udi" : "insurance")}>打开关联品规</a></p>
+          <EvidenceList evidence={[relation.evidence, ...(relation.supporting_evidence ? [relation.supporting_evidence] : [])]} />
+          {rows.map(id => <TypedIdentifier key={id.id} identifier={id} />)}
+        </>
+      }))} />
+    </>}
+    {data.related_identifiers_limited && <p className="catalog-muted">当前展示前 20 个有关联标识的品规，可沿关联对象查看完整品规目录。</p>}
+  </section>;
+}
+
+function ManufacturerDossier({ data }: { data: WebCatalogArchive }) {
+  const company = data.manufacturer;
+  return <section className="catalog-panel catalog-dossier">
+    <header className="catalog-dossier-head"><h2>厂家档案</h2></header>
+    {company ? <>
+      <Descriptions column={{ xs: 1, sm: 2 }} size="small" colon={false} items={[
+        { key: "name", label: "关联企业", children: company.name },
+        { key: "role", label: "原件角色", children: company.role ?? "未披露" },
+        { key: "product", label: "对应目录对象", children: data.object.name },
+        { key: "registration", label: "关联注册证号", children: data.object.registration.join(" · ") || "—" }
+      ]} />
+      <h3>目录关联依据</h3><EvidenceList evidence={company.evidence} />
+      <h3>官方网页</h3>
+      {!company.links.some(link => link.kind === "company") && <p className="catalog-muted">厂家独立官网尚未核验。</p>}
+      <ul className="catalog-evidence-list">{company.links.map(link =>
+        <li key={link.url}><SourceLink url={link.url}>{link.title}</SourceLink> <span className="catalog-muted">· {link.location}</span></li>)}</ul>
+    </> : <p className="catalog-muted">当前对象暂无可核验的厂家关联。</p>}
+  </section>;
+}
+
+const hospitalCodeLabels = { nhsa_institution: "医保定点医疗机构代码", social_credit: "统一社会信用代码",
+  regional_platform: "地方招采平台机构代码" };
+
+function HospitalDossier({ data }: { data: WebCatalogArchive }) {
+  const events = data.events.filter(event => event.level === "hospital");
+  return <section className="catalog-panel catalog-dossier">
+    <header className="catalog-dossier-head"><h2>医院档案</h2>
+      <SourceLink url="https://code.nhsa.gov.cn/">国家医保机构编码入口</SourceLink>
+    </header>
+    <h3>本轮医院发布记录</h3>
+    {events.length ? events.map(event => <EventCard event={event} key={event.event_id} />)
+      : <p className="catalog-muted">当前对象暂无可核验的医院执行或成交记录。</p>}
+    {data.hospital_clues.length > 0 && <><h3>同型号公开线索</h3>
+      {data.hospital_clues.map(hospital => <article key={hospital.source.url} className="catalog-event catalog-typed-record">
+        <div className="catalog-event-head"><h3>{hospital.name}</h3><Tag color="gold">型号线索</Tag></div>
+        <Descriptions column={{ xs: 1, sm: 2 }} size="small" colon={false} items={[
+          { key: "area", label: "医院地区", children: hospital.region },
+          { key: "model", label: "公示型号", children: hospital.model },
+          { key: "published", label: "公示日期", children: hospital.published_on },
+          ...hospital.codes.map(code => ({ key: code.scheme, label: hospitalCodeLabels[code.scheme],
+            children: <SourceLink url={code.source.url}>{code.value}</SourceLink> })),
+          ...(!hospital.codes.some(code => code.scheme === "nhsa_institution") ? [
+            { key: "nhsa", label: "医保定点医疗机构代码", children: "尚未核验" }] : [])
+        ]} />
+        <p>公告仅支持型号线索，规格、注册证号及 UDI 均无法据此核对，无法确认具体品规采购。</p>
+        <p><SourceLink url={hospital.source.url}>{hospital.source.title}</SourceLink> · {hospital.source.location}</p>
+        <p><SourceLink url={hospital.official_website}>医院官网</SourceLink></p>
+        {hospital.related && <Relations relations={[hospital.related]} />}
+      </article>)}
+    </>}
+  </section>;
+}
+
 function ArchiveContent({ data }: { data: WebCatalogArchive }) {
   const { object, scope } = data;
   const legacyComponent = object.kind === "component" ?
     "/catalog/products/component/" + [object.key.namespace, object.key.value].map(encodeURIComponent).join("/") : null;
   const national = object.national_price;
   const verified = national.kind === "verified" ? national.candidates[0] : undefined;
+  const tabKeys = ["procurement", "udi", "insurance", "manufacturer", "hospital", "relations"];
+  const [activeTab, setActiveTab] = useState(initialArchiveTab && tabKeys.includes(initialArchiveTab) ? initialArchiveTab : "procurement");
   useEffect(() => { document.title = data.object.name + " · 耗材档案"; }, [data.object.name]);
   return <>
     <section className="catalog-archive-hero">
@@ -292,19 +404,19 @@ function ArchiveContent({ data }: { data: WebCatalogArchive }) {
       </div>
       <aside className="catalog-quote catalog-panel">
         <h2>国采中选价</h2>
-        <PriceCell price={national} detail />
+        <PriceCell price={national} showProcurement={() => setActiveTab("procurement")} />
         {verified && <>
           <p>{verified.subject} · {verified.round_id}</p>
           <p><SourceLink url={verified.source.url}>{verified.source.location}</SourceLink></p>
         </>}
       </aside>
     </section>
-    <section className="catalog-archive-grid">
+    <Tabs className="catalog-archive-tabs" activeKey={activeTab} onChange={setActiveTab} items={[
+      { key: "procurement", label: "集采档案", children: <section className="catalog-archive-grid">
       <nav className="catalog-panel catalog-outline" aria-label="档案目录">
         <h2>档案目录</h2>
         <Anchor affix={false} items={[
-          ...levels.map(([key, title]) => ({ key, title, href: "#catalog-" + key })),
-          { key: "identity", title: "标识与组成", href: "#catalog-identifiers" }
+          ...levels.map(([key, title]) => ({ key, title, href: "#catalog-" + key }))
         ]} />
       </nav>
       <div className="catalog-archive-records">
@@ -329,7 +441,13 @@ function ArchiveContent({ data }: { data: WebCatalogArchive }) {
             </div>
           </section>;
         })}
-        <section className="catalog-panel catalog-identifiers" id="catalog-identifiers">
+      </div>
+    </section> },
+      { key: "udi", label: "UDI 档案", children: <IdentifierArchive data={data} scheme="udi_di" /> },
+      { key: "insurance", label: "医保档案", children: <IdentifierArchive data={data} scheme="nhsa_27" /> },
+      { key: "manufacturer", label: "厂家档案", children: <ManufacturerDossier data={data} /> },
+      { key: "hospital", label: "医院档案", children: <HospitalDossier data={data} /> },
+      { key: "relations", label: "标识与组成", children: <section className="catalog-panel catalog-identifiers" id="catalog-identifiers">
           <h2>标识与组成</h2>
           <ul className="catalog-evidence-list">
             <SourceRow reference={data.evidence} />
@@ -357,9 +475,8 @@ function ArchiveContent({ data }: { data: WebCatalogArchive }) {
           </>}
           {data.relations.length > 0 && <><h3>已核验目录关系</h3><Relations relations={data.relations} /></>}
           {legacyComponent && <p><a href={legacyComponent}>查看部件完整品规与原记录</a></p>}
-        </section>
-      </div>
-    </section>
+        </section> }
+    ]} />
   </>;
 }
 

@@ -65,11 +65,47 @@ export interface WebCatalogArchive {
   identity_evidence: WorkbookEvidence[];
   model: string | null;
   specification: string | null;
-  identifiers: { scheme: string; value: string; evidence: EvidenceReference[]; via_component?: string;
-    certificate?: { valid_from: string | null; valid_to: string | null };
-    packaging?: { description: string; quantity: number | null } }[];
+  identifiers: WebArchiveIdentifier[];
+  related_identifiers: WebArchiveLinkedIdentifiers[];
+  related_identifiers_limited: boolean;
+  manufacturer: WebManufacturerArchive | null;
+  hospital_clues: WebHospitalClue[];
   related_matches: WebObjectRelation[];
   matched_identifiers: WebCatalogArchive["identifiers"];
   relations: WebObjectRelation[];
   events: WebArchiveEvent[];
+}
+
+export interface WebArchiveIdentifier {
+  id: string;
+  scheme: string;
+  value: string;
+  evidence: EvidenceReference[];
+  via_component?: string;
+  certificate?: { valid_from: string | null; valid_to: string | null };
+  packaging?: { description: string; quantity: number | null };
+}
+
+export interface WebArchiveLinkedIdentifiers extends WebObjectRelation {
+  model: string | null;
+  specification: string | null;
+  identifiers: WebArchiveIdentifier[];
+}
+
+export interface WebManufacturerArchive {
+  name: string;
+  role: string | null;
+  evidence: WorkbookEvidence[];
+  links: (WebSource & { kind: "company" | "group" | "regulator" })[];
+}
+
+export interface WebHospitalClue {
+  name: string;
+  region: string;
+  official_website: string;
+  codes: { scheme: "nhsa_institution" | "social_credit" | "regional_platform"; value: string; source: WebSource }[];
+  model: string;
+  published_on: string;
+  source: WebSource;
+  related: WebObjectRelation | null;
 }

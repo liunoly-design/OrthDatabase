@@ -3,14 +3,16 @@ import type { PoolClient } from "pg";
 import type { CatalogComponent, CatalogMember, CatalogSpecification, CatalogSystem } from "../../contracts/catalog-v1.d.ts";
 import type { WorkbookEvidence } from "../../contracts/price-v1.d.ts";
 import type {
-  WebCatalogArchive, WebCatalogRow, WebCatalogSearch, WebNationalPrices, WebObjectKind,
+  WebArchiveIdentifier, WebArchiveLinkedIdentifiers, WebCatalogArchive, WebCatalogRow, WebCatalogSearch, WebNationalPrices, WebObjectKind,
   WebObjectRelation, WebSearchField, WebSearchFields
 } from "../../contracts/catalog-web-v1.d.ts";
 import { validCatalogKeyPart } from "./catalog-system-query.ts";
 import { catalogEvents, nationalPrices } from "./catalog-web-prices.ts";
+import { hospitalModelClues, manufacturerArchive } from "./catalog-web-archive-sources.ts";
 
 type Db = Pick<PoolClient, "query">;
 const pageSize = 20;
+const relatedIdentifierPageSize = 20;
 export const webFilterNames = ["insurance", "name", "category", "registration", "certificate", "enterprise"] as const;
 const kinds = ["system", "component", "product_spec"] as const;
 export function isWebObjectKind(value: unknown): value is WebObjectKind {
@@ -251,6 +253,40 @@ async function archiveRelations(db: Db, row: ObjectRow): Promise<WebObjectRelati
   return rows.map(relationResult);
 }
 
+function archivedIdentifiers(snapshot: ObjectSnapshot): WebArchiveIdentifier[] {
+  return ("identifiers" in snapshot ? snapshot.identifiers : []).filter(identifier => identifier.evidence.length > 0);
+}
+
+async function relatedArchiveIdentifiers(db: Db, row: ObjectRow) {
+  if (row.kind === "product_spec") return [];
+  const members = row.kind === "system" ? (row.snapshot as CatalogSystem).members :
+    [{ component: row.snapshot.key, evidence: row.snapshot.evidence, role: "所属品规" }];
+  if (!members.length) return [];
+  const { rows } = await db.query<{ namespace: string; value: string; snapshot: CatalogSpecification; evidence: WorkbookEvidence }>(`
+    SELECT DISTINCT ON (specification.namespace, specification.value)
+      specification.namespace, specification.value, specification.snapshot, member->'evidence' AS evidence
+    FROM jsonb_array_elements($1) WITH ORDINALITY AS members(member, position)
+    JOIN orth_catalog.catalog_component_v1 AS component
+      ON (component.namespace, component.value) = (member#>>'{component,namespace}', member#>>'{component,value}')
+    JOIN orth_catalog.catalog_specification_v1 AS specification
+      ON (specification.snapshot#>>'{component,namespace}', specification.snapshot#>>'{component,value}') =
+         (component.namespace, component.value)
+    WHERE member#>>'{evidence,url}' IS NOT NULL AND EXISTS (
+      SELECT 1 FROM jsonb_array_elements(specification.snapshot->'identifiers') AS identifier
+      WHERE identifier->>'scheme' IN ('udi_di', 'nhsa_27')
+        AND jsonb_array_length(coalesce(identifier->'evidence','[]')) > 0
+    )
+    ORDER BY specification.namespace, specification.value, position
+    LIMIT ${relatedIdentifierPageSize + 1}
+  `, [JSON.stringify(members)]);
+  return rows.flatMap(({ namespace, value, snapshot, evidence }) => snapshot.component ? [{
+    kind: "product_spec", key: { namespace, value }, name: snapshot.name, model: snapshot.model,
+    specification: snapshot.specification, role: "关联品规", evidence, supporting_evidence: snapshot.evidence,
+    identifiers: archivedIdentifiers(snapshot),
+    parent_component: snapshot.component
+  } satisfies WebArchiveLinkedIdentifiers & { parent_component: NonNullable<CatalogSpecification["component"]> }] : []);
+}
+
 export async function webCatalogArchive(db: Db, kind: WebObjectKind, namespace: string, value: string, fields: WebSearchFields):
   Promise<WebCatalogArchive | null> {
   const filled = Object.keys(fields).length > 0;
@@ -271,13 +307,22 @@ export async function webCatalogArchive(db: Db, kind: WebObjectKind, namespace: 
   const events = await catalogEvents(db, [snapshot.scope.round_id]);
   const [price] = await nationalPrices(db, [object], events);
   const relations = await archiveRelations(db, object);
-  const identifiers = ("identifiers" in snapshot ? snapshot.identifiers : []).filter(identifier => identifier.evidence.length > 0);
+  const identifiers = archivedIdentifiers(snapshot);
+  const linked = await relatedArchiveIdentifiers(db, object);
+  const identityEvidence = [object.identity_evidence, object.certificate_evidence].filter((evidence): evidence is WorkbookEvidence =>
+    !!evidence?.cells.length);
+  const manufacturerEvidence = object.enterprise_role === "医疗器械注册人" && object.certificate_evidence
+    ? [snapshot.evidence, object.certificate_evidence] : identityEvidence.length ? identityEvidence : [snapshot.evidence];
   return {
     object: webRow(object, price, filled), scope: snapshot.scope, status: snapshot.status, evidence: snapshot.evidence,
-    identity_evidence: [object.identity_evidence, object.certificate_evidence].filter((evidence): evidence is WorkbookEvidence =>
-      !!evidence?.cells.length),
+    identity_evidence: identityEvidence,
     model: "model" in snapshot ? snapshot.model : null, specification: "specification" in snapshot ? snapshot.specification : null,
     identifiers,
+    related_identifiers: linked.slice(0, relatedIdentifierPageSize).map(({ parent_component, ...entry }) => entry),
+    related_identifiers_limited: linked.length > relatedIdentifierPageSize,
+    manufacturer: manufacturerArchive(object.enterprise, object.enterprise_role, manufacturerEvidence),
+    hospital_clues: hospitalModelClues({ kind, key: { namespace, value }, model: "model" in snapshot ? snapshot.model : null,
+      parent_component: "component" in snapshot ? snapshot.component : null, identifiers, related: linked }),
     matched_identifiers: object.matches_indirectly ? identifiers.filter(identifier => identifier.scheme === "registration_number" &&
       "via_component" in identifier && !!identifier.via_component && identifier.value === fields.registration) : [],
     related_matches: object.matches_through?.length ? object.matches_through : object.matches_indirectly
