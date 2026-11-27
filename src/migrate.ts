@@ -1,3 +1,4 @@
+import { officialClassificationBindings } from "./application/catalog-web-authority.ts";
 import { readFile } from "node:fs/promises";
 import { connect } from "./database.ts";
 
@@ -17,10 +18,18 @@ try {
     "003-collection-operations.sql", "004-governance-publication.sql", "004-price-search.sql",
     "005-published-group-on-publication.sql", "006-specification-trace.sql", "007-procurement-events.sql",
     "008-catalog-governance.sql", "009-catalog-web-identity.sql", "010-catalog-web-registrant.sql",
-    "011-catalog-web-identity-published-layout.sql", "012-nhsa-intake.sql", "013-udi-intake.sql", "014-code-association.sql"]) {
+    "011-catalog-web-identity-published-layout.sql", "012-nhsa-intake.sql", "013-udi-intake.sql", "014-code-association.sql",
+    "015-catalog-field-governance.sql"]) {
     if (applied.has(filename)) continue;
     const sql = await readFile(new URL(`../db/${filename}`, import.meta.url), "utf8");
     await client.query(sql);
+    if (filename === "015-catalog-field-governance.sql") {
+      await client.query(`INSERT INTO orth_catalog.catalog_field_registry
+        (namespace, value, model, specification, registration, company, code, version, classification)
+        SELECT namespace, value, model, specification, registration, company, code, classification->>'version', classification
+        FROM jsonb_to_recordset($1) AS r(namespace text, value text, model text, specification text,
+          registration text, company text, code text, classification jsonb)`, [JSON.stringify(officialClassificationBindings)]);
+    }
     await client.query("INSERT INTO orth_migrations.applied (filename) VALUES ($1)", [filename]);
   }
   await client.query("COMMIT");

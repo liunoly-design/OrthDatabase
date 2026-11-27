@@ -96,15 +96,32 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
         <p role="status">正在加载编码关联审核…</p></div></body></html>`);
   });
 
-  router.all(/^\/(nhsa|udi|associations)\/data\/([a-z0-9._/-]{1,130})$/, async (req, res) => {
+  for (const [path, title] of [["master", "医保通用分类主数据"], ["options", "品规选项治理"]]) {
+    router.get("/" + path, async (req, res) => {
+      if (!await requestApi(req, res, "catalog-fields")) return;
+      res.set("Content-Security-Policy", operationsCsp.replace(
+        "style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'; img-src 'self'"
+      ));
+      res.type("html").send(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>${title} · OrthDatabase</title><link rel="icon" href="/ops/nhsa/assets/english-short-light.svg">
+        <link rel="stylesheet" href="/ops/nhsa/assets/nhsa.css"><script src="/ops/nhsa/assets/catalog-fields.js" defer></script>
+        </head><body><div id="catalog-fields-root" data-page="${path}" data-application-origin="${applicationOrigin?.origin ?? ""}">
+          <p role="status">正在加载${title}…</p></div></body></html>`);
+    });
+  }
+
+  router.all(/^\/(nhsa|udi|associations|master|options)\/data\/([a-z0-9._/-]{1,130})$/, async (req, res) => {
     const [source, path] = [req.params[0], req.params[1]];
     const isNhsa = source === "nhsa";
     const allowed = isNhsa
       ? /^(batches(?:\/[a-f0-9-]{36}(?:\/(?:original|confirm))?)?|records(?:\/[a-f0-9-]{36}\.\d{1,7})?|facets|preflight)$/
+      : source === "master" ? /^(?:products|summaries|matches\/hc_[a-f0-9]{32}(?:\/publish)?)$/
+      : source === "options" ? /^(?:products|specifications\/hc_[a-f0-9]{32}(?:\/(?:publish|original|governed))?)$/
       : source === "associations" ? /^matters(?:\/(?:hc|raw|udi)_[a-f0-9]{32}(?:\/decision)?)?$/
       : /^(batches(?:\/[a-f0-9-]{36}(?:\/(?:original|archive))?)?|records(?:\/[a-f0-9-]{36}\.\d{1,6}(?:\/confirm)?)?|facets|preflight|originals\/[a-f0-9]{64})$/;
     if (!allowed.test(path)) { res.sendStatus(404); return; }
-    const post = path === "preflight" || path.endsWith("/confirm") || path.endsWith("/decision");
+    const post = path === "preflight" || path.endsWith("/confirm") || path.endsWith("/decision") || path.endsWith("/publish");
     const put = path.startsWith("originals/");
     const method = req.method;
     if (post ? method !== "POST" : put ? method !== "PUT" : !["GET", "HEAD"].includes(method)) {
@@ -117,7 +134,8 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
     const authorization = req.get("authorization");
     if (authorization) headers.set("authorization", authorization);
     if (contentType) headers.set("content-type", contentType);
-    const url = new URL(source + "/" + path, api);
+    const upstream = source === "master" || source === "options" ? "catalog-fields" : source;
+    const url = new URL(upstream + "/" + path, api);
     url.search = new URL(req.originalUrl, "http://operations.invalid").search;
     const request: RequestInit & { duplex?: "half" } = {
       headers, method, redirect: "error", signal: AbortSignal.timeout(put || post ? 240_000 : 30_000)

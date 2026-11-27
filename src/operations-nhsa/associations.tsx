@@ -259,7 +259,8 @@ function App() {
       <a href="/ops/nhsa" className="nhsa-brand"><img src="/ops/nhsa/assets/english-short-light.svg" width="84" height="38" alt="Jie Lab" /></a>
       <span>采集治理</span>
       <nav aria-label="运营导航"><a href="/ops/nhsa">医保采集数据</a><a href="/ops/udi">药监 UDI</a>
-        <a href={base} aria-current="page">编码关联审核</a><a href="/ops">价格复核</a></nav>
+        <a href={base} aria-current="page">编码关联审核</a>
+        <a href="/ops/master">分类主数据</a><a href="/ops/options">品规选项</a><a href="/ops">价格复核</a></nav>
     </header>
     <main className="nhsa-main">
       <div className="nhsa-heading"><Typography.Title level={1}>编码关联审核</Typography.Title>

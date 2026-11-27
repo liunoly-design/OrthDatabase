@@ -394,10 +394,22 @@ function ArchiveContent({ data }: { data: WebCatalogArchive }) {
     { key: "procurement", label: "集采档案", children: <ProcurementDossier data={data} /> },
     { key: "udi", label: "UDI 档案", children: <RegistryRecords records={data.authority_records} udi /> },
     { key: "insurance", label: "医保档案", children: <>
+      {data.insurance_classification && <article className="catalog-registry-record" aria-label="已核医保通用分类">
+        <h3>医保通用分类</h3>
+        <DossierFields fields={[
+          { key: "aggregate", label: "20 位汇总编码", children: <code>{data.insurance_classification.aggregate_code}</code> },
+          { key: "class-code", label: "三级分类编码", children: data.insurance_classification.category_code },
+          { key: "name", label: "医保通用名", children: data.insurance_classification.generic_name },
+          { key: "name-code", label: "通用名编号", children: data.insurance_classification.generic_code },
+          { key: "version", label: "分类来源版本", children: data.insurance_classification.version },
+          { key: "path", label: "分类路径", span: "filled", children: data.insurance_classification.path },
+          { key: "source", label: "分类来源", span: "filled", children: <DossierSource source={data.insurance_classification.source} /> }
+        ]} />
+      </article>}
       {!!object.historical_insurance.length && <DossierFields fields={[
         { key: "historical", label: "历史医保编码", children: <IdentifierValues link={object.udi_di.length ? "insurance" : undefined} values={object.historical_insurance} /> }
       ]} />}
-      {(data.authority_records.nhsa.length > 0 || !object.historical_insurance.length) &&
+      {(data.authority_records.nhsa.length > 0 || (!object.historical_insurance.length && !data.insurance_classification)) &&
         <RegistryRecords records={data.authority_records} udi={false} />}
     </> },
     { key: "manufacturer", label: "厂家档案", children: <ManufacturerDossier records={data.enterprise_records} /> },
@@ -418,6 +430,7 @@ function ArchiveContent({ data }: { data: WebCatalogArchive }) {
           ? <InsuranceIdentifiers row={object} /> : null },
         { key: "udi", label: "UDI-DI", children: object.udi_di.length ? <IdentifierValues values={object.udi_di} /> : null },
         { key: "category", label: "分类名称", children: object.category },
+        { key: "insurance-classification", label: "医保通用分类", children: data.insurance_classification?.path },
         { key: "enterprise", label: "企业名称", children: object.enterprise && <EntityLink kind="enterprise" value={object.enterprise} /> },
         { key: "registration", label: "注册证号", children: object.registration.length ? <IdentifierValues link="registration" values={object.registration} /> : null },
         { key: "certificate", label: "注册证产品名称", children: object.certificate_name },

@@ -98,3 +98,20 @@ code { overflow-wrap: anywhere; }
   .association-grid { gap: 10px; }
   .association-item.ant-btn code { font-size: 12px; }
 }
+
+.field-main h2 { margin: 0; font-size: 16px; }
+.field-main h3 { margin: 16px 0 8px; font-size: 15px; }
+.field-filter { display: flex; align-items: end; gap: 12px; margin-bottom: 14px; }
+.field-filter .ant-form-item { flex: 0 1 350px; min-width: 0; margin: 0; }
+.field-batch { display: grid; gap: 6px; max-width: 630px; margin-bottom: 12px; }
+.field-batch .ant-select { width: 100%; min-width: 0; }
+.field-main .ant-alert + .field-filter { margin-top: 12px; }
+.field-actions { margin-top: 12px; }
+.field-notice { margin-bottom: 12px; }
+.field-value { white-space: break-spaces; overflow-wrap: anywhere; }
+.field-main .ant-card-extra { min-width: 0; }
+
+@media (max-width: 540px) {
+  .field-main .ant-alert { flex-wrap: wrap; }
+  .field-main .ant-alert-action { margin-inline-start: 0; }
+}

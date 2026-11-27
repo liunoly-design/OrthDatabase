@@ -93,6 +93,7 @@ function TypeTabs({ kind, view }: { kind: NhsaKind; view: string }) {
     {(Object.keys(labels) as NhsaKind[]).map((type) => <a href={anchor(view, type)} aria-current={kind === type ? "page" : undefined}
       key={type}>{labels[type].tab}</a>)}
     <a href="/ops/udi">药监 · UDI</a>
+    <a href="/ops/master">分类主数据</a><a href="/ops/options">品规选项</a>
   </nav>;
 }
 
@@ -430,6 +431,7 @@ function Detail({ kind, id, back }: { kind: NhsaKind; id: string; back: string }
       {(row) => <>
         <Heading title={row.name ?? "采集记录详情"} description={<><code>{displayed(row.code)}</code> · {row.target}</>}
           actions={<Space wrap><BatchLinks batch={row.batch} inspect page={row.location.page} />
+            {kind === "summary" && <Button href={"/ops/master?source=" + encodeURIComponent(row.id)}>查看分类候选</Button>}
             {kind === "history" && <Button href={"/ops/associations?direction=nhsa&record=" + encodeURIComponent(row.id)}>查看关联审核</Button>}
           </Space>} />
         {md5Notice(row.batch)}

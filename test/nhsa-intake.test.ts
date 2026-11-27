@@ -16,8 +16,9 @@ async function operations(t: import("node:test").TestContext) {
   await db.migrate();
   const { pool } = await db.login("orth_governance");
   const { pool: publisherPool } = await db.login("orth_publisher");
-  const dataDir = await mkdtemp(join(tmpdir(), "orth-nhsa-test-"));
-  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const temp = await mkdtemp(join(tmpdir(), "orth-nhsa-test-"));
+  const dataDir = join(temp, ".attachments");
+  t.after(() => rm(temp, { recursive: true, force: true }));
   const api = createGovernanceApi({ pool, publisherPool, dataDir, operator: { user: "operator", password: "test-secret" } });
   const apiServer = api.listen(0, "127.0.0.1");
   await once(apiServer, "listening");

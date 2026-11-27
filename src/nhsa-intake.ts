@@ -404,7 +404,7 @@ export function createNhsaRouter(pool: Pool, dataDir: string, operator: string) 
     const { rows } = await pool.query<NhsaBatch>(`SELECT ${batchColumns} FROM ${batchTable} WHERE id=$1`, [uuid(req.params.id)]);
     if (!rows[0]) throw new RequestError(404, "采集批次不存在");
     const { kind, sha256, fileName } = rows[0];
-    res.download(attachmentPath(resolve(dataDir), sha256, nhsaMappings[kind].format), fileName, (error) => {
+    res.download(attachmentPath(".", sha256, nhsaMappings[kind].format), fileName, { root: resolve(dataDir) }, (error) => {
       if (error) next(error);
     });
   });

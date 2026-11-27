@@ -1,8 +1,9 @@
 import type { CatalogSpecification } from "../../contracts/catalog-v1.d.ts";
-import type { WebAuthorityRecords } from "../../contracts/catalog-web-v1.d.ts";
+import type { WebAuthorityRecords, WebInsuranceClassification } from "../../contracts/catalog-web-v1.d.ts";
 
 const categoryCode = "C0344011071414501884";
 const classification = "骨、软骨及软组织材料/髋关节置换植入材料/股骨柄/人工关节类/合金/初次/骨水泥型/无涂层/一体式";
+const genericName = "股骨柄（初次/一体式）";
 const company = "天津正天医疗器械有限公司";
 // This published procurement release identifies historical NHSA codes at the specification row.
 export const historicalInsuranceSource = "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx";
@@ -45,6 +46,19 @@ export function findOfficialInsuranceCode(code: string) {
   return row ? insuranceBinding(row) : null;
 }
 
+const recordSource = (row: typeof rows[number]) => ({
+  url: nhsaDetail.href, title: "国家医保局医用耗材库 · 规格型号查看",
+  location: `批次 ${release} · 第 1 页第 ${row.nhsaRow} 行 · ${row.nhsaCode}`
+});
+
+export const officialClassificationBindings = rows.map(row => ({
+  ...insuranceBinding(row), code: row.nhsaCode,
+  classification: {
+    aggregate_code: categoryCode, category_code: categoryCode.slice(0, 7), path: classification,
+    generic_name: genericName, generic_code: null, version: release, source: recordSource(row)
+  } satisfies WebInsuranceClassification
+}));
+
 export function officialArchiveRecords(specification: CatalogSpecification | null): WebAuthorityRecords {
   const records: WebAuthorityRecords = { nhsa: [], nmpa: [] };
   if (!specification || specification.key.namespace !== namespace || specification.model !== model ||
@@ -55,11 +69,10 @@ export function officialArchiveRecords(specification: CatalogSpecification | nul
   if (!matched) return records;
   records.nhsa.push({
     code: matched.nhsaCode, classification_code: categoryCode, classification,
-    insurance_name: "股骨柄（初次/一体式）", product_name: "髋关节假体-股骨柄",
+    insurance_name: genericName, product_name: "髋关节假体-股骨柄",
     company, registration, model: specification.model, specification: matched.specification,
     release_version: release,
-    source: { url: nhsaDetail.href, title: "国家医保局医用耗材库 · 规格型号查看",
-      location: `批次 ${release} · 第 1 页第 ${matched.nhsaRow} 行 · ${matched.nhsaCode}` }
+    source: recordSource(matched)
   });
   return records;
 }

@@ -59,6 +59,7 @@ export interface WebCatalogArchive {
   model: string | null;
   specification: string | null;
   authority_records: WebAuthorityRecords;
+  insurance_classification?: WebInsuranceClassification;
   manufacturer: WebEnterpriseRecord | null;
   enterprise_records: WebEnterpriseRecord[];
 }
@@ -67,6 +68,16 @@ export interface WebEnterpriseRecord {
   name: string;
   role: string | null;
   source: WebSource | null;
+}
+
+export interface WebInsuranceClassification {
+  aggregate_code: string;
+  category_code: string;
+  path: string;
+  generic_name: string;
+  generic_code: string | null;
+  version: string;
+  source: WebSource;
 }
 
 export interface WebNhsaRecord {

@@ -1,3 +1,4 @@
+import { createCatalogFieldRouter } from "./catalog-field-governance.ts";
 import { createCodeAssociationRouter } from "./code-association.ts";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createSpecificationGovernanceRouter } from "./specification-governance.ts";
@@ -47,6 +48,7 @@ export function createGovernanceApi({ pool, publisherPool, dataDir, operator }: 
     }
     next();
   });
+  router.use("/catalog-fields", createCatalogFieldRouter(pool, publisherPool, operator.user));
   router.use("/associations", createCodeAssociationRouter(pool, publisherPool, operator.user));
   router.use("/nhsa", createNhsaRouter(pool, dataDir, operator.user));
   router.use("/udi", createUdiRouter(pool, publisherPool, dataDir, operator.user));
