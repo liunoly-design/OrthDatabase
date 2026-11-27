@@ -1,3 +1,4 @@
+import { importMixedReplay } from "./mixed-replay-worker.ts";
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { saveAttachment } from "./attachments.ts";
@@ -122,10 +123,15 @@ async function replayCatalog(pool: Pool, workbookPath: string, attemptId: string
 }
 
 const workbookPath = process.argv[2];
-if (!workbookPath) throw new Error("用法：node src/start-catalog-worker.ts <supply-complete.xlsx>");
+const [manifest, originals] = process.argv.slice(3);
+if (!workbookPath || (workbookPath === "--mixed-replay" && (!manifest || !originals))) {
+  throw new Error("用法：node src/start-catalog-worker.ts <supply-complete.xlsx> 或 --mixed-replay <manifest.json> <原件目录>");
+}
 const pool = connect("ORTH_WORKER_DATABASE_URL");
 try {
-  console.log(JSON.stringify(await replayCatalog(pool, workbookPath, randomUUID())));
+  const result = workbookPath === "--mixed-replay" ? await importMixedReplay(pool, attachmentRoot(), manifest, originals)
+    : await replayCatalog(pool, workbookPath, randomUUID());
+  console.log(JSON.stringify(result));
 } finally {
   await pool.end();
 }

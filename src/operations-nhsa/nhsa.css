@@ -201,3 +201,6 @@ code { overflow-wrap: anywhere; }
   .file-index-detail .ant-card-body, .file-index-list .ant-card-body, .file-index-register .ant-card-body { padding: 12px; }
   .file-index-detail .ant-card-head, .file-index-list .ant-card-head, .file-index-register .ant-card-head { padding-inline: 12px; }
 }
+
+.replay-filters { margin-bottom: 14px; }
+.replay-filters .ant-form-item { min-width: 0; }

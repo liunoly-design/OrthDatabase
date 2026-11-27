@@ -70,6 +70,18 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
   router.use("/nhsa/assets", express.static(fileURLToPath(new URL("./operations-public/", import.meta.url)), {
     index: false, redirect: false, fallthrough: false
   }));
+  router.get("/replay", async (req, res) => {
+    if (!await requestApi(req, res, "replay")) return;
+    res.set("Content-Security-Policy", operationsCsp.replace("style-src 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline'; img-src 'self'"));
+    res.type("html").send(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>混合来源回放 · OrthDatabase</title><link rel="icon" href="/ops/nhsa/assets/english-short-light.svg">
+      <link rel="stylesheet" href="/ops/nhsa/assets/nhsa.css"><script src="/ops/nhsa/assets/replay.js" defer></script>
+      </head><body><div id="replay-root" data-application-origin="${applicationOrigin?.origin ?? ""}">
+        <p role="status">正在读取混合来源回放…</p></div></body></html>`);
+  });
+
   router.get("/udi", async (req, res) => {
     if (!await requestApi(req, res, "udi")) return;
     res.set("Content-Security-Policy", operationsCsp.replace(
@@ -147,11 +159,12 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
     });
   }
 
-  router.all(/^\/(nhsa|udi|associations|master|options|materials|policies|file-index)\/data\/([a-z0-9._/-]{1,130})$/, async (req, res) => {
+  router.all(/^\/(nhsa|udi|associations|master|options|materials|policies|file-index|replay)\/data\/([a-z0-9._/-]{1,150})$/, async (req, res) => {
     const [source, path] = [req.params[0], req.params[1]];
     const isNhsa = source === "nhsa";
     const allowed = isNhsa
       ? /^(batches(?:\/[a-f0-9-]{36}(?:\/(?:original|confirm))?)?|records(?:\/[a-f0-9-]{36}\.\d{1,7})?|facets|preflight)$/
+      : source === "replay" ? /^batches(?:\/[a-f0-9]{64}(?:\/(?:rows(?:\/\d{1,8})?|originals\/[a-z0-9_-]{1,64}))?)?$/
       : source === "master" ? /^(?:products|summaries|matches\/hc_[a-f0-9]{32}(?:\/publish)?)$/
       : source === "options" ? /^(?:products|specifications\/hc_[a-f0-9]{32}(?:\/(?:publish|original|governed))?)$/
       : source === "file-index" ? /^(?:policy(?:\/[a-f0-9-]{36}(?:\/run)?)?|collected(?:\/[a-f0-9-]{36}(?:\/(?:run|original))?)?)$/
@@ -191,7 +204,7 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
       const value = response.headers.get(name);
       if (value) res.set(name, value);
     }
-    if ((source === "materials" && path.endsWith("/file")) ||
+    if (source === "replay" || (source === "materials" && path.endsWith("/file")) ||
         (source === "file-index" && path.endsWith("/original")) ||
         (source === "policies" && (path.endsWith("/original") || path.includes("/attachments/")))) {
       for (const name of ["content-security-policy", "cross-origin-resource-policy"]) {

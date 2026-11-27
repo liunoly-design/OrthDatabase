@@ -1,3 +1,4 @@
+import { createMixedReplayRouter } from "./mixed-replay-api.ts";
 import { createFileIndexRouter } from "./file-index.ts";
 import { createPolicyIntakeRouter } from "./policy-intake.ts";
 import { createProductMaterialsRouter } from "./product-materials.ts";
@@ -57,6 +58,7 @@ export function createGovernanceApi({ pool, publisherPool, dataDir, operator }: 
   router.use("/materials", createProductMaterialsRouter(pool, publisherPool, operator.user));
   router.use("/catalog-fields", createCatalogFieldRouter(pool, publisherPool, operator.user));
   router.use("/associations", createCodeAssociationRouter(pool, publisherPool, operator.user));
+  router.use("/replay", createMixedReplayRouter(pool, dataDir));
   router.use("/nhsa", createNhsaRouter(pool, dataDir, operator.user));
   router.use("/udi", createUdiRouter(pool, publisherPool, dataDir, operator.user));
   router.use("/catalog-replays", createCatalogGovernanceRouter(pool, publisherPool, operator.user, dataDir));
