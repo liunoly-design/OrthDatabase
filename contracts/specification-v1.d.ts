@@ -1,4 +1,4 @@
-import type { EvidenceReference, PublicPrice, WorkbookEvidence } from "./price-v1.d.ts";
+import type { EvidenceReference, PublicPrice, VerifiedProcurementScope, WorkbookEvidence } from "./price-v1.d.ts";
 
 export type SpecificationIdentifierScheme = "registration_number" | "nhsa_27" | "udi_di" | "platform_component_code";
 
@@ -39,6 +39,7 @@ interface PriceFacts {
   effective_to_basis?: "known" | "open" | "unknown";
   effective_date_text?: string;
   service_fee_basis: string;
+  procurement_scope?: VerifiedProcurementScope;
   evidence: EvidenceReference[];
 }
 
@@ -99,16 +100,36 @@ export interface SpecificationTrace {
   relations: SamePhysicalSpecification[];
 }
 
+export type WithoutEvidence<T> = T extends { evidence: unknown } ? Omit<T, "evidence"> : T;
+export type PublicSpecificationIdentifier = WithoutEvidence<SpecificationIdentifier>;
+export type PublicSpecificationPrice = Omit<SpecificationPriceTrace, "evidence" | "procurement_scope" | "original_identifiers"> & {
+  original_identifiers: PublicSpecificationIdentifier[];
+};
+export type PublicComponentPrice = Omit<ComponentPrice, "evidence" | "procurement_scope">;
+export interface PublicSpecificationTrace {
+  specification: WithoutEvidence<ProductSpecification>;
+  matched_identifiers: PublicSpecificationIdentifier[];
+  identifiers: PublicSpecificationIdentifier[];
+  relations: Omit<SamePhysicalSpecification, "evidence" | "reason">[];
+  prices: PublicSpecificationPrice[];
+  component_prices: PublicComponentPrice[];
+  published_price_links: WithoutEvidence<PublishedPriceLink>[];
+}
 export interface SpecificationLookupResponse {
   contract_version: 1;
   status: "matched" | "ambiguous" | "component_only" | "unverified";
   next_cursor: string | null;
-  matches: SpecificationTrace[];
-  component_matches: SpecificationTrace[];
-  related: SpecificationTrace[];
+  matches: PublicSpecificationTrace[];
+  component_matches: PublicSpecificationTrace[];
+  related: PublicSpecificationTrace[];
 }
 
 export type TracePriceDetail =
   | ({ contract_version: 1; subject_kind: "product_spec"; product_spec_id: string; currency: "CNY" } &
       SpecificationPriceTrace)
   | ({ contract_version: 1; subject_kind: "component"; currency: "CNY" } & ComponentPrice);
+
+export type PublicTracePriceDetail =
+  | ({ contract_version: 1; subject_kind: "product_spec"; product_spec_id: string; currency: "CNY" } &
+      PublicSpecificationPrice)
+  | ({ contract_version: 1; subject_kind: "component"; currency: "CNY" } & PublicComponentPrice);

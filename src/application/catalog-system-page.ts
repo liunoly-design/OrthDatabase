@@ -1,20 +1,20 @@
 import express from "express";
 import type { Pool } from "pg";
 import type {
-  CatalogKey, CatalogList, CatalogPrice, CatalogStatus, CatalogSystemResponse, CatalogSystemSummary
+  CatalogKey, CatalogList, CatalogPrice, CatalogStatus, CatalogSystemSummary
 } from "../../contracts/catalog-v1.d.ts";
-import type { EvidenceReference, WorkbookEvidence } from "../../contracts/price-v1.d.ts";
+import type { PriceSearchResult } from "../../contracts/price-v1.d.ts";
 import { escapeHtml as h } from "../http.ts";
 import { catalogPricePeriod } from "./catalog-period.ts";
 import { publicPage, searchStatus } from "./page.ts";
 import {
-  officialLink, priceExecutionDisclosure, priceSubjectLabels, procurementPricePeriod, publishedPriceEvidence
+  priceExecutionDisclosure, pricePolicyLinks, priceSubjectLabels, procurementPricePeriod
 } from "./price-card.ts";
 import { queryProcurementPriceContexts, readPriceSnapshot, type ProcurementPriceContext } from "./procurement-query.ts";
 import { searchSystemPrices } from "./price-query.ts";
 import {
   catalogSystemStatus, priceSystemFilters, queryCatalogPrice, queryCatalogPricedComponents, queryCatalogSystem,
-  queryCatalogSystems, systemFilters, validCatalogKeyPart
+  queryCatalogSystems, systemFilters, validCatalogKeyPart, type CatalogSystemRead
 } from "./catalog-system-query.ts";
 
 const systemsPath = "/catalog/systems";
@@ -22,18 +22,6 @@ const keyPath = ({ namespace, value }: CatalogKey) => `${encodeURIComponent(name
 
 function catalogPage(title: string, content: string) {
   return publicPage(title, `<h1>${h(title)}</h1>${content}`);
-}
-
-function evidenceLocation(evidence: EvidenceReference) {
-  if ("section" in evidence) return evidence.section;
-  if ("page" in evidence) return `第 ${evidence.page} 页`;
-  const cells = new Set([...(evidence.cells ?? []), ...(evidence.price_cell ? [evidence.price_cell] : [])]);
-  return [evidence.sheet_name, `第 ${evidence.row_number} 行`, [...cells].join("、")].filter(Boolean).join(" · ");
-}
-
-function workbookEvidence(evidence: WorkbookEvidence) {
-  return `<p class="source">${officialLink(evidence.title, evidence.url)} · ${officialLink("发布公告", evidence.notice_url)}</p>
-    <p class="location">${h(evidenceLocation(evidence))}</p>`;
 }
 
 function statusText({ kind, source_text }: CatalogStatus) {
@@ -54,15 +42,9 @@ function systemResults(
   return `${items}${next ? `<p><a href="${h(next)}">下一页系统</a></p>` : ""}`;
 }
 
-function priceEvidence(price: CatalogPrice, execution?: ProcurementPriceContext["execution"]) {
-  return "source" in price ? publishedPriceEvidence(price.source, execution) :
-    price.evidence.map(ref => `<p class="source">${officialLink(ref.title, ref.url)} · ${h(evidenceLocation(ref))}</p>`).join("");
-}
-
 function priceCard(
-  price: CatalogPrice & { superseded_by_price_id?: string | null },
-  context?: ProcurementPriceContext,
-  association?: WorkbookEvidence
+  price: (CatalogPrice | PriceSearchResult) & { superseded_by_price_id?: string | null },
+  context?: ProcurementPriceContext
 ) {
   const nationalAward = price.region === "全国" && price.price_type === "正式中选价";
   const detail = `/prices/${encodeURIComponent(price.price_id)}`;
@@ -83,14 +65,13 @@ function priceCard(
       ${price.unit === null ? "<dt>计价单位</dt><dd>计价单位未披露</dd>" : ""}
     </dl>
     ${nationalAward ? `<p>地方执行日期以当地政策为准。${localLookup ? `<a href="${h(localLookup)}">查看本轮地方执行依据</a>` : ""}</p>` : ""}
-    ${context && "source" in price ? `<p>${h(priceExecutionDisclosure(price, context.execution))}</p>` : ""}
-    ${priceEvidence(price, context?.execution)}
-    ${association ? `<details class="source"><summary>核对系统与报价的关联证据</summary>${workbookEvidence(association)}</details>` : ""}
+    ${context && "source" in price ? `<p>${h(priceExecutionDisclosure(price, context.execution))} ·
+      ${pricePolicyLinks(price.source, context.execution)}</p>` : ""}
   </article>`;
 }
 
 function detailPage(
-  { system, prices }: CatalogSystemResponse, pricedComponents: CatalogKey[],
+  { system, prices }: CatalogSystemRead, pricedComponents: CatalogKey[],
   priceContexts: ReadonlyMap<string, ProcurementPriceContext>
 ) {
   const members = system.members.map(member => {
@@ -101,11 +82,10 @@ function detailPage(
       <p class="location">部件编号 ${h(member.component.value)}</p>
       <p>${h(statusText(member.status))}${member.accessory && !member.role.includes("配件") ? " · 配件" : ""}</p>
       <p>${priced ? "已披露部件价" : "单价未披露"}</p>
-      <details class="source"><summary>核对组成证据</summary>${workbookEvidence(member.evidence)}</details>
     </article>`;
   }).join("");
   const linkedPrices = prices.map(price =>
-    priceCard(price, priceContexts.get(price.price_id), system.price_links.find(link => link.price_id === price.price_id)?.evidence)).join("");
+    priceCard(price, priceContexts.get(price.price_id))).join("");
   return catalogPage(system.name, `
     <p><a href="${systemsPath}">按系统查</a></p>
     <section class="card" aria-label="系统信息">
@@ -118,7 +98,6 @@ function detailPage(
         <dt>采购轮次</dt><dd>${h(system.scope.round_id)}</dd>
         <dt>清单来源</dt><dd>${h([system.scope.source_region, system.scope.source_version].filter(Boolean).join(" · ") || "未披露")}</dd>
       </dl>
-      ${workbookEvidence(system.evidence)}
     </section>
     <section aria-labelledby="composition">
       <h2 id="composition">组成部件</h2>

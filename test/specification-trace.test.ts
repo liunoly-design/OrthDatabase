@@ -88,7 +88,13 @@ async function traceServices(t: TestContext) {
     assert.equal(response.status, 200);
     return response.json();
   };
-  return { publicUrl, governanceUrl, authorization, submit, post, review, publish, approve, lookup, application, database };
+  const origin = async (id: string) => {
+    const response = await fetch(governanceUrl.replace(/specification-candidates\/?$/, "prices/") + id + "/origin",
+      { headers: { authorization } });
+    assert.equal(response.status, 200);
+    return (await response.json()).trace;
+  };
+  return { publicUrl, governanceUrl, authorization, submit, post, review, publish, approve, lookup, origin, application, database };
 }
 
 test("契约演练：复核发布后按旧证查回原价和来源", async (t) => {
@@ -106,7 +112,8 @@ test("契约演练：复核发布后按旧证查回原价和来源", async (t) =
   assert.equal(found.status, "matched");
   assert.equal(found.matches[0].specification.id, old.id);
   assert.deepEqual(found.matches[0].prices[0].original_identifiers[0].certificate, oldVersion.certificate);
-  assert.deepEqual(found.matches[0].prices[0].evidence, contractEvidence);
+  assert.equal("evidence" in found.matches[0].prices[0], false);
+  assert.deepEqual((await api.origin(oldPrice.price_id)).evidence, contractEvidence);
   assert.equal(found.matches[0].prices[0].amount, oldPrice.amount);
 });
 
@@ -153,7 +160,7 @@ test("契约演练：显式展开及撤销同一实物关联，保留两边证�
   const together = await api.lookup("registration_number", oldCertificate, true);
   assert.deepEqual(together.matches, oldDirect.matches);
   assert.equal(together.related[0].specification.id, latest.id);
-  assert.deepEqual(together.related[0].relations[0].evidence, contractEvidence);
+  assert.equal("evidence" in together.related[0].relations[0], false);
   assert.equal(together.related[0].prices[0].region, "乙省");
   const sharedCode = await api.lookup("nhsa_27", nhsaCode, true);
   assert.equal(sharedCode.status, "ambiguous");
@@ -227,8 +234,7 @@ test("真实凭据：湖北旧证提供部件线索，现证、医保码及 UDI-
   assert.equal(stem.specification.specification, "125mm");
   assert.equal(stem.specification.registrant, "天津正天医疗器械有限公司");
   assert.equal(stem.matched_identifiers[0].packaging.quantity, 1);
-  assert.equal(stem.matched_identifiers[0].evidence[0].url,
-    "https://udi.nmpa.gov.cn/showDetailCX.html?deviceRecordKey=13cb40c7-1482-48c6-b89d-fc4d92346250");
+  assert.equal("evidence" in stem.matched_identifiers[0], false);
   assert.equal((await api.lookup("udi_di", "06921814258675")).status, "unverified");
   assert.deepEqual(stem.prices, []);
   const [historical, award] = stem.component_prices;
@@ -241,14 +247,14 @@ test("真实凭据：湖北旧证提供部件线索，现证、医保码及 UDI-
   assert.equal(historical.effective_to_exclusive, "2024-08-01");
   assert.equal(historical.effective_date_text, "2023年8月1日至2024年7月31日");
   assert.deepEqual(historical.source_nhsa_20, { current: "C0344021070101101884", former: "C0344021070100501884" });
-  assert.equal(historical.evidence[0].row_number, 5885);
+  assert.equal((await api.origin(historical.price_id)).evidence[0].row_number, 5885);
   assert.equal((await api.lookup("nhsa_27", "C03440210701005018840000657")).status, "unverified");
   assert.equal(award.amount, "2600.00");
   assert.equal(award.region, "湖北省");
   assert.equal(award.unit, null);
   assert.equal(award.effective_to_basis, "unknown");
-  assert.equal(award.evidence[0].row_number, 9734);
-  assert.ok(award.evidence[0].cells.includes("AA9734"));
+  assert.equal((await api.origin(award.price_id)).evidence[0].row_number, 9734);
+  assert.ok((await api.origin(award.price_id)).evidence[0].cells.includes("AA9734"));
   assert.deepEqual(award.original_registration_numbers, ["国械注准20173130995", "国械注准20173460995"]);
   const fromOldCertificate = former.component_matches.find(({ specification }: typeof stem) => specification.id === specId);
   assert.deepEqual(fromOldCertificate.component_prices, [historical, award]);
@@ -304,10 +310,8 @@ test("真实凭据：国家药监局同一 DI 的历史版本支持旧证及新�
   }
   const former = await api.lookup("registration_number", "国械注准20163460428");
   const newNumber = await api.lookup("registration_number", "国械注准20163130428");
-  assert.equal(former.matches[0].matched_identifiers[0].evidence[0].sha256,
-    "d4016144044e82daf2a3ecf420830ae0b3b9686409bdb05a4e5f14ffa9d19823");
-  assert.equal(newNumber.matches[0].matched_identifiers[0].evidence[0].sha256,
-    "a3828518834194d32f82a74a58d5ef535f0be9e2c59463a75b86b2bc05b7cd69");
+  assert.equal("evidence" in former.matches[0].matched_identifiers[0], false);
+  assert.equal("evidence" in newNumber.matches[0].matched_identifiers[0], false);
 });
 
 test("真实发布回查：品规保留已发布湖南类别价的原 price_id 和证据",
@@ -381,7 +385,8 @@ test("契约演练：同一计价口径拒绝第二价格编号，补充证据�
   const [price] = (await api.lookup("registration_number", oldCertificate)).matches[0].prices;
   assert.equal(price.price_id, "sp_old");
   assert.equal(price.amount, "110.00");
-  assert.deepEqual(price.evidence, [...contractEvidence, supplement]);
+  assert.equal("evidence" in price, false);
+  assert.deepEqual((await api.origin(price.price_id)).evidence, [...contractEvidence, supplement]);
   assert.equal(price.original_identifiers[0].value, oldCertificate);
 });
 

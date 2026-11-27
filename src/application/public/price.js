@@ -36,7 +36,7 @@
   }
 
   try {
-    const response = await fetch(`/api/v1/prices/${pricePath}`);
+    const response = await fetch(`/api/v1/prices/${pricePath}?include_correction=1`);
     if (response.status === 404) {
       showStatus("暂无这条已发布价格，请核对编码。", "info");
       return;
@@ -71,14 +71,20 @@
     setText("effective-period", from + until);
     setText("service-fee", price.service_fee_basis);
     setText("publisher", source.publisher);
-    setText("location", `${source.sheet_name} · 第 ${source.row_number} 行 · ${source.price_cell}`);
     setSourceLink("notice", source.notice_title, source.notice_url);
-    setSourceLink("attachment", source.attachment_title, source.attachment_url);
-    const localAward = source.local_award_reference;
-    if (localAward) {
-      setSourceLink("local-award-link", localAward.title, localAward.url, `page=${localAward.page}`);
-      setText("local-award-location", `PDF第${localAward.page}页序号${localAward.serial_number}`);
-      document.getElementById("local-award-evidence").hidden = false;
+    setText("round", price.round_id || "未披露");
+    if (price.supersedes_price_id || price.superseded_by_price_id) {
+      const previous = document.getElementById("previous-price");
+      const next = document.getElementById("corrected-price");
+      if (price.supersedes_price_id) {
+        previous.href = "/prices/" + encodeURIComponent(price.supersedes_price_id);
+        previous.hidden = false;
+      }
+      if (price.superseded_by_price_id) {
+        next.href = "/prices/" + encodeURIComponent(price.superseded_by_price_id);
+        next.hidden = false;
+        setText("price-business-status", "已被官方更正");
+      }
     }
     if (price.subject_kind === "kit_category" || price.subject_kind === "kit") {
       const systems = document.getElementById("catalog-systems");

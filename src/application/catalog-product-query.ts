@@ -2,9 +2,10 @@ import express from "express";
 import type { Request } from "express";
 import type { Pool } from "pg";
 import type {
-  CatalogKey, CatalogList, CatalogProduct, CatalogProductMatch, CatalogProductResponse, CatalogProductSearchHit, CatalogSpecification
+  CatalogKey, CatalogList, CatalogMember, CatalogPrice, CatalogProduct, CatalogProductMatch, CatalogProductResponse, CatalogProductSearchHit, CatalogSpecification, CatalogSystemSummary, PublicCatalogProductSearchHit
 } from "../../contracts/catalog-v1.d.ts";
 import { pageCsp } from "./page.ts";
+import { catalogQuote, publicCatalogProduct, publicProductMatch, traceQuote, withoutEvidence } from "./price-business.ts";
 import type { SpecificationIdentifier } from "../../contracts/specification-v1.d.ts";
 import {
   catalogProductDetailPage, catalogProductPath, catalogProductSearchPage, catalogProductUnavailablePage
@@ -109,9 +110,16 @@ function productKey({ kind, namespace, value }: Request["params"]) {
   return validKind(kind) && validKeyPart(namespace) && validKeyPart(value) ? { kind, namespace, value } : null;
 }
 
+export type CatalogProductRead = Omit<CatalogProductResponse, "product" | "systems" | "prices" | "component_prices"> & {
+  product: CatalogProduct;
+  systems: { system: CatalogSystemSummary; members: CatalogMember[] }[];
+  prices: CatalogPrice[];
+  component_prices: Extract<CatalogPrice, { subject_kind: "component" }>[];
+};
+
 async function findProduct(pool: Pool, { kind, namespace, value }: CatalogKey & { kind: ProductKind }) {
   const view = kind === "component" ? "catalog_component_v1" : "catalog_specification_v1";
-  const { rows: [detail] } = await pool.query<Omit<CatalogProductResponse, "contract_version">>(`
+  const { rows: [detail] } = await pool.query<Omit<CatalogProductRead, "contract_version">>(`
     SELECT product.snapshot AS product,
       ARRAY(
         SELECT quote.snapshot
@@ -148,7 +156,7 @@ async function findProduct(pool: Pool, { kind, namespace, value }: CatalogKey & 
       )
     WHERE product.namespace = $1 AND product.value = $2
   `, [namespace, value, kind]);
-  return detail ? { contract_version: 1, ...detail } satisfies CatalogProductResponse : null;
+  return detail ? { contract_version: 1, ...detail } satisfies CatalogProductRead : null;
 }
 
 async function listSpecifications(pool: Pool, { namespace, value }: CatalogKey, cursor: ProductPosition | null) {
@@ -176,7 +184,10 @@ export function createCatalogProductRouter(pool: Pool) {
       res.status(400).json({ error: "invalid_catalog_product_search" });
       return;
     }
-    res.json(await searchProducts(pool, filters));
+    const result = await searchProducts(pool, filters);
+    res.json({ ...result, items: result.items.map(({ product, matches }) => ({
+      product: publicCatalogProduct(product), matches: matches.map(publicProductMatch)
+    })) } satisfies CatalogList<PublicCatalogProductSearchHit>);
   });
 
   router.get(`${productApiPath}/:kind/:namespace/:value`, async (req, res) => {
@@ -186,7 +197,11 @@ export function createCatalogProductRouter(pool: Pool) {
       return;
     }
     const detail = await findProduct(pool, key);
-    if (detail) res.json(detail);
+    if (detail) res.json({ ...detail, product: publicCatalogProduct(detail.product),
+      systems: detail.systems.map(({ system, members }) => ({
+        system: withoutEvidence(system), members: members.map(withoutEvidence)
+      })), prices: detail.prices.map(catalogQuote),
+      component_prices: detail.component_prices.map(traceQuote) } satisfies CatalogProductResponse);
     else res.status(404).json({ error: "catalog_product_not_found" });
   });
 
@@ -199,7 +214,7 @@ export function createCatalogProductRouter(pool: Pool) {
       return;
     }
     const specifications = await listSpecifications(pool, key, cursor);
-    if (specifications) res.json(specifications);
+    if (specifications) res.json({ ...specifications, items: specifications.items.map(publicCatalogProduct) });
     else res.status(404).json({ error: "catalog_product_not_found" });
   });
 

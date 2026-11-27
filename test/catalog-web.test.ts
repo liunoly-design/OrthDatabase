@@ -5,6 +5,16 @@ import type { WebCatalogArchive, WebCatalogSearch, WebEntityArchive } from "../c
 import { httpBase } from "./catalog-integration.ts";
 import { review, sample, seedWebCatalog } from "./catalog-web-fixture.ts";
 import { testDatabase } from "./postgres.ts";
+import { once } from "node:events";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createGovernanceApi, governanceApiPath } from "../src/governance-api.ts";
+import { createOperationsWeb } from "../src/operations-web.ts";
+import { sha256 } from "../src/attachments.ts";
+import { utils, write } from "xlsx";
 
 const productCode = "cc20e421-0a13-11ea-99e3-fa163e0a8baf";
 const systemId = "GH0101003129";
@@ -13,10 +23,10 @@ const code = "C03440110714145018840000015";
 const oldSupplyCode = "C03440210701011018840000657";
 const cert = "国械注准20173130995";
 
-async function start(t: TestContext) {
+async function start(t: TestContext, skipPrices: string[] = []) {
   const database = await testDatabase(t);
   await database.migrate();
-  await seedWebCatalog(database.owner);
+  await seedWebCatalog(database.owner, undefined, skipPrices);
   const application = await database.login("orth_application");
   const base = await httpBase(t, createApplicationApp(application.pool));
   async function search(filters: Record<string, string> = {}) {
@@ -31,6 +41,175 @@ async function start(t: TestContext) {
   }
   return { ...database, base, search, archive, appRole: application.pool };
 }
+
+test("国采与湖南、湖北报价各守计价对象，公开详情和运营回查沿用精确编号", async (t) => {
+  const legacyId = "aj_8ccf6bc8657afcaaa14a3a3e901056fc";
+  const { base, archive, search, login } = await start(t, [legacyId]);
+  const [governance, publisher] = await Promise.all([login("orth_governance"), login("orth_publisher")]);
+  const dataDir = await mkdtemp(join(tmpdir(), "orth-price-scope-"));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const componentId = "cp_hb_gh_hd2024_1_9734";
+  const gov = await httpBase(t, createGovernanceApi({ pool: governance.pool, publisherPool: publisher.pool,
+    dataDir, operator: { user: "reviewer", password: "test-password" } })) + governanceApiPath;
+  const headers = { authorization: "Basic " + Buffer.from("reviewer:test-password").toString("base64"),
+    "content-type": "application/json" };
+  await promisify(execFile)(process.execPath, ["src/import-price.ts", "samples/hunan-joint-results.json",
+    "samples/hunan-joint-results.xls"], { env: { ...process.env, ORTH_GOVERNANCE_DATABASE_URL: governance.url,
+    ORTH_DATA_DIR: dataDir } });
+  assert.equal((await fetch(base + "/api/v1/catalog/quotes/" + legacyId)).status, 404);
+  for (const action of ["review", "publish"]) {
+    assert.equal((await fetch(gov + "/candidates/" + legacyId + "/" + action, { method: "POST", headers })).status, 204);
+  }
+  const { object: system } = await archive(systemPath);
+  assert.equal(system.national_price.candidates[0].amount, "5896.00");
+  assert.equal(system.alliance_price, null);
+  assert.deepEqual(system.latest_provincial_price && [
+    system.latest_provincial_price.price_id, system.latest_provincial_price.amount,
+    system.latest_provincial_price.date_basis, system.latest_provincial_price.date
+  ], [legacyId, "5896.00", "effective", "2024-10-15"]);
+  assert.equal(system.highest_provincial_price?.price_id, legacyId);
+  const { object: component } = await archive("/component/gh-hd2024-1/" + productCode);
+  assert.equal(component.national_price.kind, "unverified");
+  assert.deepEqual(component.latest_provincial_price && [
+    component.latest_provincial_price.price_id, component.latest_provincial_price.unit,
+    component.latest_provincial_price.date_basis, component.latest_provincial_price.date
+  ], [componentId, null, "announced", "2024-12-24"]);
+  assert.equal(component.highest_provincial_price, null);
+  const { items: [spec] } = await search({ kind: "products", insurance: "C03440110714145018840000011" });
+  assert.equal(spec.kind, "product_spec");
+  assert.deepEqual([spec.national_price.kind, spec.alliance_price, spec.latest_provincial_price,
+    spec.highest_provincial_price], ["unverified", null, null, null]);
+  const detail = await (await fetch(base + "/api/v1/catalog/quotes/" + componentId)).json();
+  assert.deepEqual([detail.price_id, detail.amount, detail.subject_kind, detail.unit, detail.record_status],
+    [componentId, "2600.00", "component", null, "published"]);
+  assert.deepEqual(detail.objects[0].key, component.key);
+  for (const customer of [system.national_price, system.latest_provincial_price, component.latest_provincial_price, detail,
+    await (await fetch(base + "/api/v1/prices/" + legacyId + "?include_correction=1")).json()]) {
+    assert.doesNotMatch(JSON.stringify(customer), /"evidence"|"original_rows"|"sha256"|"price_cell"|"reviewed_by"|"attachment_url"/);
+  }
+  assert.equal((await fetch(base + "/api/v1/prices/" + legacyId + "/evidence")).status, 404);
+  assert.equal((await fetch(gov + "/prices/" + legacyId + "/origin")).status, 401);
+  const operations = await httpBase(t, createOperationsWeb(new URL(gov + "/")));
+  const componentOrigin = operations + "/ops/prices/" + componentId + "/origin";
+  assert.equal((await fetch(componentOrigin)).status, 401);
+  assert.match(await (await fetch(componentOrigin, { headers })).text(), /AA9734/);
+  const original = await (await fetch(gov + "/prices/" + legacyId + "/origin", { headers })).json();
+  assert.equal(original.history.revisions[0].source.price_cell, "G5");
+  const download = await fetch(gov + original.documents[0].path, { headers });
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), await readFile("samples/hunan-joint-results.xls"));
+});
+
+test("合成审批：联盟报价独立、最新省级区分日期、最高省级拒绝混比", async (t) => {
+  const { base, archive, login } = await start(t);
+  const [governance, publisher] = await Promise.all([login("orth_governance"), login("orth_publisher")]);
+  const dataDir = await mkdtemp(join(tmpdir(), "orth-comparison-test-"));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const gov = await httpBase(t, createGovernanceApi({ pool: governance.pool, publisherPool: publisher.pool,
+    dataDir, operator: { user: "reviewer", password: "test-password" } })) + governanceApiPath;
+  const headers = { authorization: "Basic " + Buffer.from("reviewer:test-password").toString("base64"),
+    "content-type": "application/json" };
+  const post = (path: string, data: unknown = {}) =>
+    fetch(gov + path, { method: "POST", headers, body: JSON.stringify(data) });
+  const release = async (path: string) => {
+    assert.equal((await post(path + "/publish")).status, 409);
+    assert.equal((await post(path + "/review")).status, 204);
+    assert.equal((await post(path + "/publish")).status, 204);
+  };
+
+  const allianceObject = sample.systems.find(system => system.key.value === "GH0101003117")!;
+  const syntheticSource = "https://example.test/synthetic-alliance";
+  const book = utils.book_new();
+  utils.book_append_sheet(book, utils.aoa_to_sheet([
+    [], ["合成验收用联盟中选结果"],
+    ["序号", "产品系统类别", "竞价单元", "", "申报企业", "", "申报产品系统类别"], ["", "", "", "", "", "", "中选价格"],
+    [1, "合金-聚乙烯类髋关节产品系统", "A", "", allianceObject.applicant, "", 6789]
+  ]), "合成结果");
+  const bookBytes = write(book, { type: "buffer", bookType: "biff8" }) as Buffer;
+  const workbook = join(dataDir, "synthetic-alliance.xls");
+  const manifest = join(dataDir, "synthetic-alliance.json");
+  await writeFile(workbook, bookBytes);
+  await writeFile(manifest, JSON.stringify({
+    publisher: "合成验收", notice_title: "合成验收", notice_url: syntheticSource, attachment_title: "合成验收",
+    attachment_url: syntheticSource + ".xls", sha256: sha256(bookBytes), sheet_name: "合成结果", row_number: 5,
+    effective_from: null, service_fee_basis: "含伴随服务费", region: "合成联盟适用地区",
+    procurement_scope: { tier: "alliance", round_id: "SYNTHETIC-ALLIANCE-1", coverage: "类别套价", unit: "元/套",
+      announced_on: "2025-01-01", alliance_name: "合成联盟", category_system: allianceObject.key,
+      basis_evidence: [{ title: "合成适用证据", url: syntheticSource, section: "适用地区及计价口径" }] }
+  }));
+  const { stdout } = await promisify(execFile)(process.execPath, ["src/import-price.ts", manifest, workbook],
+    { env: { ...process.env, ORTH_GOVERNANCE_DATABASE_URL: governance.url, ORTH_DATA_DIR: dataDir } });
+  const { price_id } = JSON.parse(stdout);
+  const alliancePath = "/system/" + allianceObject.key.namespace + "/" + allianceObject.key.value;
+  assert.equal((await archive(alliancePath)).object.alliance_price, null);
+  await release("/candidates/" + price_id);
+  const { object: system } = await archive(alliancePath);
+  assert.equal(system.national_price.kind, "unverified");
+  assert.deepEqual(system.alliance_price && [
+    system.alliance_price.price_id, system.alliance_price.round_id, system.alliance_price.alliance_name,
+    system.alliance_price.amount
+  ], [price_id, "SYNTHETIC-ALLIANCE-1", "合成联盟", "6789.00"]);
+  assert.equal((await archive(systemPath)).object.alliance_price, null);
+  assert.equal((await (await fetch(base + "/api/v1/catalog/quotes/" + price_id)).json()).objects[0].key.value,
+    allianceObject.key.value);
+
+  const previousManifest = JSON.parse(await readFile(manifest, "utf8"));
+  const provincialId = async (day: string) => {
+    const address = "https://example.test/synthetic-province-category/" + day;
+    await writeFile(manifest, JSON.stringify({
+      ...previousManifest, notice_url: address, attachment_url: address + ".xls",
+      procurement_scope: { tier: "provincial", round_id: "SYNTHETIC-PROVINCE-1", coverage: "类别套价", unit: "元/套",
+        announced_on: day, category_system: allianceObject.key,
+        basis_evidence: [{ title: "合成适用证据", url: address, section: "适用地区及计价口径" }] }
+    }));
+    const imported = await promisify(execFile)(process.execPath, ["src/import-price.ts", manifest, workbook],
+      { env: { ...process.env, ORTH_GOVERNANCE_DATABASE_URL: governance.url, ORTH_DATA_DIR: dataDir } });
+    const id = JSON.parse(imported.stdout).price_id as string;
+    await release("/candidates/" + id);
+    return id;
+  };
+  const firstProvince = await provincialId("2025-01-01");
+  const newerProvince = await provincialId("2025-02-01");
+  assert.notEqual(firstProvince, newerProvince);
+  const updated = (await archive(alliancePath)).object;
+  assert.equal(updated.alliance_price?.price_id, price_id);
+  assert.equal(updated.latest_provincial_price?.price_id, newerProvince);
+  assert.equal(updated.price_notes.highest_provincial_price, "multiple");
+
+  const componentPath = "/component/gh-hd2024-1/" + productCode;
+  const publishProvince = async (number: number, amount: string, announced_on: string,
+    effective_from: string | null, unit = "元/件", service_fee_basis = "含伴随服务费", coverage = "独立部件") => {
+    const price = {
+      price_id: "cp_synthetic_" + number, component: { namespace: "gh-hd2024-1", value: productCode },
+      original_registration_numbers: [cert], amount, unit, pack_quantity: 1, price_type: "正式中选价",
+      region: "合成省" + number, round_id: "GH-HD2024-1", hospital_id: null, effective_from, effective_to: null,
+      service_fee_basis, procurement_scope: { tier: "provincial", coverage, announced_on },
+      evidence: [{ title: "合成报价单", url: "https://example.test/synthetic-province/" + number, section: "合成结果" }]
+    };
+    const response = await post("/specification-candidates", { kind: "component_price", price });
+    assert.equal(response.status, 200, await response.clone().text());
+    await release("/specification-candidates/" + (await response.json()).candidate_id);
+  };
+  await publishProvince(1, "3500.00", "2025-02-01", null);
+  let row = (await archive(componentPath)).object;
+  assert.equal(row.latest_provincial_price?.price_id, "cp_synthetic_1");
+  assert.equal(row.latest_provincial_price?.date_basis, "announced");
+  await publishProvince(2, "3200.00", "2025-01-01", "2025-01-15");
+  row = (await archive(componentPath)).object;
+  assert.equal(row.latest_provincial_price?.price_id, "cp_synthetic_2");
+  assert.equal(row.latest_provincial_price?.date_basis, "effective");
+  assert.equal(row.highest_provincial_price?.price_id, "cp_synthetic_1");
+  await publishProvince(5, "7900.00", "2025-02-15", null, "未披露");
+  assert.equal((await archive(componentPath)).object.highest_provincial_price?.price_id, "cp_synthetic_1");
+  await publishProvince(3, "9000.00", "2025-02-20", null, "元/盒");
+  row = (await archive(componentPath)).object;
+  assert.equal(row.highest_provincial_price, null);
+  assert.equal(row.price_notes.highest_provincial_price, "not_comparable");
+  await publishProvince(4, "9900.00", "2025-01-17", "2025-01-15", "元/件", "不含伴随服务费", "不同适用范围");
+  row = (await archive(componentPath)).object;
+  assert.equal(row.latest_provincial_price, null);
+  assert.equal(row.price_notes.latest_provincial_price, "multiple");
+  assert.equal(row.highest_provincial_price, null);
+});
 
 test("公开 Web 首页可进入河南字段查询，系统类别价带原单位与独立档案", async (t) => {
   const { base, search, archive } = await start(t);
@@ -52,7 +231,7 @@ test("公开 Web 首页可进入河南字段查询，系统类别价带原单位
   assert.deepEqual([system.national_price.candidates[0].amount, system.national_price.candidates[0].unit], ["5896.00", "元/套"]);
   const detail = await archive(systemPath);
   assert.equal("events" in detail, false);
-  assert.equal(detail.object.national_price.candidates[0].source.location, "附件中选结果表 · G2");
+  assert.equal(detail.object.national_price.candidates[0].tier, "national");
   assert.equal("association" in detail.object.national_price.candidates[0], false);
   assert.equal((await archive("/system/gh-hd2024-1/GH0101003117")).object.national_price.kind, "unverified");
 });
@@ -151,12 +330,16 @@ test("省级附件借用国家公告也不能进入国采价列", async (t) => {
 test("独立品规从正式追溯视图读取本身报价并保留原对象入口", async (t) => {
   const { archive, owner, base } = await start(t);
   const fixture = sample.specifications[0];
-  const specId = "hb-" + fixture.key.namespace + "-" + fixture.key.value;
+  const specId = fixture.key.value;
   const priceId = "sp_" + "b".repeat(32);
   const award = sample.prices[0];
   assert.ok(award.subject_kind === "kit_category");
   await owner.query("INSERT INTO orth_catalog.product_specification (spec_id,snapshot) VALUES ($1,$2)",
     [specId, { id: specId, name: fixture.name, evidence: [fixture.evidence] }]);
+  const unrelated = { ...fixture, key: { namespace: "duplicate", value: specId },
+    evidence: { ...fixture.evidence, sha256: "d".repeat(64) } };
+  await owner.query(`INSERT INTO orth_catalog.catalog_fact (kind, namespace, value, snapshot, review_id)
+    VALUES ('product_spec', 'duplicate', $1, $2, $3)`, [specId, unrelated, review]);
   await owner.query("INSERT INTO orth_catalog.specification_price (spec_id,price_id,snapshot) VALUES ($1,$2,$3)",
     [specId, priceId, { price_id: priceId, amount: "125.00", price_type: "正式中选价", unit: "元/件",
       region: "全国", round_id: fixture.scope.round_id, hospital_id: null, original_identifier_ids: [], evidence: [{
@@ -168,6 +351,10 @@ test("独立品规从正式追溯视图读取本身报价并保留原对象入�
   assert.equal(detail.object.national_price.kind, "verified");
   assert.deepEqual([quote.subject_kind, quote.price_id, quote.amount, quote.unit], ["product_spec", priceId, "125.00", "元/件"]);
   assert.equal((await fetch(base + "/api/v1/specifications/prices/" + quote.price_id)).status, 200);
+  const result = await fetch(base + "/api/v1/catalog/quotes/" + quote.price_id + "?" +
+    new URLSearchParams({ object_namespace: "duplicate", object_value: specId }));
+  assert.equal(result.status, 200);
+  assert.deepEqual((await result.json()).objects.map(({ key }: { key: typeof fixture.key }) => key), [fixture.key]);
 });
 
 test("已复核的正式国采更正替代列表摘要并保留原始价格入口", async (t) => {
@@ -187,10 +374,15 @@ test("已复核的正式国采更正替代列表摘要并保留原始价格入�
   assert.equal((await owner.query("SELECT orth_catalog.publish_price($1, 'test') AS published", [correctedId])).rows[0].published, true);
   const detail = await archive(systemPath);
   assert.equal(detail.object.national_price.kind, "verified");
-  assert.deepEqual(detail.object.national_price.candidates.map(quote => [quote.price_id, quote.amount, quote.source.url]),
-    [[correctedId, "5940.00", correction.attachment_url]]);
+  assert.deepEqual(detail.object.national_price.candidates.map(quote => [quote.price_id, quote.amount, quote.tier]),
+    [[correctedId, "5940.00", "national"]]);
   const previous = await (await fetch(base + "/api/v1/prices/" + original.price_id)).json();
   assert.equal(previous.amount, "5896.00");
+  const detailById = async (id: string) => (await (await fetch(base + "/api/v1/catalog/quotes/" + id)).json());
+  const old = await detailById(original.price_id);
+  const corrected = await detailById(correctedId);
+  assert.deepEqual([old.amount, old.record_status, old.superseded_by_price_id], ["5896.00", "superseded", correctedId]);
+  assert.deepEqual([corrected.amount, corrected.record_status, corrected.supersedes_price_id], ["5940.00", "published", original.price_id]);
 });
 
 test("客户档案省略跨对象资料和医院型号线索，保留直接核验的厂商字段", async (t) => {

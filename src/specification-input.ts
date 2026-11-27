@@ -1,3 +1,4 @@
+import { parseProcurementScope } from "./procurement-scope.ts";
 import type {
   ComponentPrice, ProductSpecification, SpecificationIdentifier, SpecificationPrice, SpecificationProposal
 } from "../contracts/specification-v1.d.ts";
@@ -103,11 +104,14 @@ function parsePriceFacts(
   if (data.effective_to_basis !== undefined && data.effective_to_basis !== effectiveToBasis) {
     throw new Error("价格截止日期与披露状态不一致");
   }
+  const region = requiredText(data.region, "region");
+  const hospital_id = data.hospital_id === null ? null : requiredText(data.hospital_id, "hospital_id");
+  const procurementScope = parseProcurementScope(data.procurement_scope, region, hospital_id);
   return {
     price_id: priceId, amount, price_type: priceType as SpecificationPrice["price_type"],
     pack_quantity: nullableQuantity(data.pack_quantity, "pack_quantity"),
-    region: requiredText(data.region, "region"),
-    hospital_id: data.hospital_id === null ? null : requiredText(data.hospital_id, "hospital_id"),
+    region, hospital_id,
+    ...(procurementScope ? { procurement_scope: procurementScope } : {}),
     round_id: data.round_id === null ? null : requiredText(data.round_id, "round_id"),
     effective_from, effective_to, effective_to_exclusive, effective_to_basis: effectiveToBasis,
     ...(data.effective_date_text === undefined ? {} : { effective_date_text: requiredText(data.effective_date_text, "effective_date_text") }),

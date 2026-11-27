@@ -77,8 +77,8 @@ export async function checkPublishedCatalog(base: string, unresolved: { priceId:
   let reverse = "";
   await openPage(originalPrice, document => {
     assert.match(document.querySelector("#amount")?.textContent ?? "", /5896\.00 元\/套/);
-    assert.match(document.querySelector("#location")?.textContent ?? "", /G2/);
-    assert.equal(document.querySelector<HTMLAnchorElement>("#attachment")?.href, "https://hc.tjmpc.cn:10128/public/show14438.html");
+    assert.equal(document.querySelector("#location"), null);
+    assert.equal(document.querySelector("#attachment"), null);
     reverse = link(document, anchor => anchor.textContent === "查看已核验的具体系统");
   }, true);
   const reverseResponse = await fetch(base + "/api/v1" + new URL(reverse).pathname);
@@ -93,7 +93,7 @@ export async function checkPublishedCatalog(base: string, unresolved: { priceId:
   let componentUrl = "";
   let accessoryUrl = "";
   await openPage(systemUrl, document => {
-    assert.match(document.body.textContent, /J9734/);
+    assert.doesNotMatch(document.body.textContent, /J9734/);
     componentUrl = link(document, anchor => anchor.href.endsWith("/" + componentCode));
     accessoryUrl = link(document, anchor => anchor.href.endsWith("/" + accessoryCode));
   });
@@ -120,9 +120,9 @@ export async function checkPublishedCatalog(base: string, unresolved: { priceId:
     assert.match(text, /2,600\.00 元/);
     assert.match(text, /计价单位未披露/);
     assert.match(text, /适用期未披露/);
-    assert.match(text, /AA9734/);
+    assert.doesNotMatch(text, /AA9734/);
     assert.match(text, /cp_hb_gh_hd2024_1_9734/);
-    assert.ok(document.querySelector('a[href="https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx"]'));
+    assert.ok(!document.querySelector('a[href="https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx"]'));
     specificationUrl = link(document, anchor => anchor.href.endsWith("/" + specificationCode));
   });
   await openPage(specificationUrl, document => {
@@ -135,10 +135,10 @@ export async function checkPublishedCatalog(base: string, unresolved: { priceId:
   for (const { priceId, cell } of unresolved) {
     const price = await (await fetch(base + "/api/v1/prices/" + priceId)).json();
     assert.equal(price.price_id, priceId);
-    assert.equal(price.source.price_cell, cell);
+    assert.equal("price_cell" in price.source, false);
     await openPage(base + `/catalog/prices/${priceId}/systems`, document => {
       assert.match(document.body.textContent, /暂无已核验的具体系统/);
-      assert.ok(document.body.textContent.includes(cell));
+      assert.ok(!document.body.textContent.includes(cell));
       assert.ok(document.body.textContent.includes(price.amount));
     });
   }

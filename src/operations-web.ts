@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import type { ErrorRequestHandler, Request, Response } from "express";
 import { publishedPriceId, type ReviewCandidate } from "./price-store.ts";
-import { candidatePage, queuePage, sourcesPage, tasksPage, workbenchScript } from "./workbench.ts";
+import { candidatePage, priceOriginPage, queuePage, sourcesPage, tasksPage, workbenchScript } from "./workbench.ts";
 
-const operationsCsp = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+const operationsCsp = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
   const app = express();
@@ -157,6 +157,32 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
   router.get("/", async (req, res) => {
     const response = await requestApi(req, res, "candidates");
     if (response) res.type("html").send(queuePage(await response.json(), true));
+  });
+  const safePriceId = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
+  router.get("/prices", (req, res) => {
+    const priceId = typeof req.query.price_id === "string" ? req.query.price_id.trim() : "";
+    if (safePriceId.test(priceId)) res.redirect(303, "/ops/prices/" + priceId + "/origin");
+    else res.status(400).type("text").send("请核对价格 ID。");
+  });
+  router.get("/prices/:publishedId/origin", async (req, res) => {
+    const { publishedId } = req.params;
+    if (!safePriceId.test(publishedId)) { res.sendStatus(404); return; }
+    const response = await requestApi(req, res, `prices/${publishedId}/origin`);
+    if (response) res.type("html").send(priceOriginPage(await response.json()));
+  });
+  router.get("/catalog-replays/:replayId/sources/supply", async (req, res) => {
+    if (!/^[a-f0-9]{64}$/.test(req.params.replayId)) { res.sendStatus(404); return; }
+    const response = await requestApi(req, res, `catalog-replays/${req.params.replayId}/sources/supply`);
+    if (!response) return;
+    for (const name of ["content-type", "content-disposition"]) {
+      const value = response.headers.get(name);
+      if (value) res.set(name, value);
+    }
+    if (response.body && req.method !== "HEAD") await pipeline(response.body, res);
+    else {
+      await response.body?.cancel();
+      res.end();
+    }
   });
   router.get("/sources", async (req, res) => {
     const response = await requestApi(req, res, "sources");

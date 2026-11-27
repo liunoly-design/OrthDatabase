@@ -13,7 +13,7 @@ import { read, write } from "xlsx";
 import { createApp } from "../src/app.ts";
 import { checkMiniCorrection, checkMiniPricePage, checkMiniPriceSearch } from "./mini-preview.ts";
 import { testDatabase } from "./postgres.ts";
-import { checkWebPricePage } from "./web-price-preview.ts";
+import { checkWebPricePage, publicPriceFixture } from "./web-price-preview.ts";
 
 const operator = { ORTH_OPERATOR_USER: "reviewer", ORTH_OPERATOR_PASSWORD: "test-secret" };
 const authorization = "Basic " + Buffer.from("reviewer:test-secret").toString("base64");
@@ -148,7 +148,7 @@ test("采集 Worker 留下真实信源及任务记录，只有发布后的候选
   assert.equal(response.status, 200);
   const { published_at, ...snapshot } = await response.json();
   assert.ok(published_at);
-  assert.deepEqual(snapshot, JSON.parse(await readFile("samples/hunan-joint-results.published.json", "utf8")));
+  assert.deepEqual(snapshot, publicPriceFixture(JSON.parse(await readFile("samples/hunan-joint-results.published.json", "utf8"))));
 });
 
 test("独立 Worker 使用专属登录导入候选、留档和记录任务", { timeout: 15_000 }, async (t) => {
@@ -279,7 +279,7 @@ test("独立 Worker、运营 Web 和小程序用同一原表完成发布、查�
     ORTH_APPLICATION_API_ORIGIN: app.url
   });
   const price = () => fetch(`${app.url}/api/v1/prices/${priceId}`);
-  const evidence = () => fetch(`${app.url}/api/v1/prices/${priceId}/evidence`);
+  const evidence = () => fetch(`${api.url}${apiPath}/prices/${priceId}/origin`, { headers: { authorization } });
   const search = async () => (await fetch(`${app.url}/api/v1/prices?published_group=A`)).json();
 
   assert.equal((await fetch(web.url + "/ops")).status, 401);
@@ -333,13 +333,13 @@ test("独立 Worker、运营 Web 和小程序用同一原表完成发布、查�
   const { published_at, ...snapshot } = await published.json();
   const expected = JSON.parse(await readFile("samples/hunan-joint-results.published.json", "utf8"));
   assert.ok(published_at);
-  assert.deepEqual(snapshot, expected);
+  assert.deepEqual(snapshot, publicPriceFixture(expected));
   assert.deepEqual((await search()).prices.map(({ price_id, published_group }: {
     price_id: string; published_group: string
   }) => [price_id, published_group]), [[priceId, "A"]]);
   const response = await evidence();
   assert.equal(response.status, 200);
-  const publishedEvidence = await response.json();
+  const publishedEvidence = (await response.json()).history;
   assert.equal(publishedEvidence.price_id, priceId);
   const [revision] = publishedEvidence.revisions;
   assert.equal(revision.source.price_cell, "G5");
@@ -387,8 +387,8 @@ test("独立 Worker、运营 Web 和小程序用同一原表完成发布、查�
   await api.stop();
   const afterShutdown = await price();
   assert.equal(afterShutdown.status, 200);
-  assert.deepEqual(await afterShutdown.json(), { ...expected, published_at });
-  assert.deepEqual(await (await evidence()).json(), publishedEvidence);
+  assert.deepEqual(await afterShutdown.json(), { ...publicPriceFixture(expected), published_at });
+  assert.equal((await fetch(app.url + "/api/v1/prices/" + priceId + "/evidence")).status, 404);
   await checkWebPricePage(app.url, expected);
   await checkMiniPricePage(app.url, priceId);
   await checkMiniPriceSearch(app.url, priceId);
@@ -427,7 +427,9 @@ test("治理 Skill 重跑、追加证据、金额冲突及两种更正可沿公�
     assert.equal((await action(id, "publish")).status, 204);
     assert.equal((await action(id, "publish")).status, 204);
   };
-  const get = (id: string, path = "") => fetch(`${app.url}/api/v1/prices/${id}${path}`);
+  const get = (id: string) => fetch(`${app.url}/api/v1/prices/${id}`);
+  const origin = (id: string) => fetch(`${api.url}${apiPath}/prices/${id}/origin`, { headers: { authorization } });
+  const historyOf = async (id: string) => (await (await origin(id)).json()).history;
   const change = (operation: string, target_price_id: string, target_record_version: number, reason: string) =>
     ({ operation, target_price_id, target_record_version, reason });
 
@@ -435,7 +437,7 @@ test("治理 Skill 重跑、追加证据、金额冲突及两种更正可沿公�
   assert.equal(first.price_id, priceId);
   assert.equal(replay.price_id, priceId);
   assert.notEqual(first.task_id, replay.task_id);
-  assert.equal((await get(priceId, "/evidence")).status, 404);
+  assert.equal((await origin(priceId)).status, 404);
   await publish(priceId);
 
   const evidenceManifest = await prepare("more-evidence", {
@@ -457,7 +459,7 @@ test("治理 Skill 重跑、追加证据、金额冲突及两种更正可沿公�
   assert.equal((await (await fetch(api.url + apiPath + "/candidates/" + extra.candidate_id,
     { headers: { authorization } })).json()).status, "已发布");
   assert.equal((await (await get(priceId)).json()).record_version, 2);
-  assert.deepEqual((await (await get(priceId, "/evidence")).json()).revisions.map(
+  assert.deepEqual((await historyOf(priceId)).revisions.map(
     ({ operation, source }: { operation: string; source: { price_cell: string } }) => [operation, source.price_cell]
   ), [["additional_evidence", "G5"], ["initial", "G5"]]);
 
@@ -517,7 +519,7 @@ test("治理 Skill 重跑、追加证据、金额冲突及两种更正可沿公�
   assert.equal(corrected.supersedes_price_id, priceId);
   assert.equal(corrected.amount, "5901.00");
   assert.equal((await (await get(priceId)).json()).amount, "5896.00");
-  assert.equal((await (await get(priceId, "/evidence")).json()).superseded_by_price_id, official.price_id);
+  assert.equal((await historyOf(priceId)).superseded_by_price_id, official.price_id);
 
   const platformManifest = await prepare("platform-correction", {
     ...revised, notice_url: "https://test.invalid/official-correction",
@@ -530,7 +532,7 @@ test("治理 Skill 重跑、追加证据、金额冲突及两种更正可沿公�
   assert.deepEqual(await (await get(platform.price_id)).json(), {
     ...corrected, record_version: 2, service_fee_basis: "含伴随服务费"
   });
-  const history = (await (await get(platform.price_id, "/evidence")).json()).revisions;
+  const history = (await historyOf(platform.price_id)).revisions;
   assert.deepEqual(history.map((revision: { operation: string; price: { service_fee_basis: string } }) =>
     [revision.operation, revision.price.service_fee_basis]),
   [["platform_correction", "含伴随服务费"], ["official_correction", "测试误录"]]);
@@ -548,7 +550,7 @@ test("治理 Skill 重跑、追加证据、金额冲突及两种更正可沿公�
     change: change("platform_correction", official.price_id, 2, "测试：撤销误录的类别组成")
   }), revisedPath);
   await publish(governanceCorrection.candidate_id);
-  const governanceHistory = await (await get(official.price_id, "/evidence")).json();
+  const governanceHistory = await historyOf(official.price_id);
   assert.equal(governanceHistory.current_governance[0].category_composition, null);
   assert.ok(governanceHistory.revisions[2].governance.category_composition);
   await checkMiniCorrection(app.url, priceId, official.price_id);

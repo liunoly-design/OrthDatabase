@@ -15,7 +15,8 @@ test("PostgreSQL 应用、治理、Worker 和发布登录分别遵循治理区�
   const { pool: publisher } = await database.login("orth_publisher");
 
   assert.equal((await application.query("SELECT price_id FROM orth_catalog.price_v1")).rowCount, 0);
-  assert.equal((await application.query("SELECT price_id FROM orth_catalog.price_evidence_v1")).rowCount, 0);
+  await assert.rejects(application.query("SELECT price_id FROM orth_catalog.price_evidence_v1"), insufficientPrivilege);
+  assert.equal((await governance.query("SELECT price_id FROM orth_catalog.price_evidence_v1")).rowCount, 0);
   await assert.rejects(application.query("SELECT published_by FROM orth_catalog.publication_revision"), insufficientPrivilege);
   await assert.rejects(application.query("DELETE FROM orth_catalog.publication_revision"), insufficientPrivilege);
   assert.equal((await application.query("SELECT price_id FROM orth_catalog.price_search_v1")).rowCount, 0);

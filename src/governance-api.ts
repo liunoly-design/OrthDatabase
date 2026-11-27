@@ -12,6 +12,7 @@ import { createUdiRouter } from "./udi-intake.ts";
 import { createNhsaRouter } from "./nhsa-intake.ts";
 import { listSources, listTasks } from "./collection-store.ts";
 import { getCandidate, listCandidates, publishCandidate, reviewCandidate } from "./price-store.ts";
+import { publishedPriceOrigin } from "./price-origin.ts";
 
 interface GovernanceOptions {
   pool: Pool;
@@ -62,6 +63,11 @@ export function createGovernanceApi({ pool, publisherPool, dataDir, operator }: 
   });
   router.get("/candidates", async (_req, res) => {
     res.json(await listCandidates(pool));
+  });
+  router.get("/prices/:priceId/origin", async (req, res) => {
+    const origin = await publishedPriceOrigin(pool, req.params.priceId);
+    if (origin) res.json(origin);
+    else res.status(404).json({ error: "price_not_found" });
   });
   router.get("/candidates/:priceId", async (req, res) => {
     const candidate = await getCandidate(pool, req.params.priceId);

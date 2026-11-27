@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import type { PublishedPriceSnapshot } from "../contracts/price-v1.d.ts";
 
+export function publicPriceFixture({ source, ...snapshot }: PublishedPriceSnapshot) {
+  return { ...snapshot, source: { publisher: source.publisher, notice_title: source.notice_title, notice_url: source.notice_url } };
+}
+
 export async function checkWebPricePage(base: string, sample: PublishedPriceSnapshot) {
   const home = await fetch(base);
   assert.equal(home.status, 200);
@@ -36,16 +40,16 @@ export async function checkWebPricePage(base: string, sample: PublishedPriceSnap
     };
     await window.eval(await scriptResponse.text());
 
-    assert.deepEqual(requested, [`${base}/api/v1/prices/${sample.price_id}`]);
+    assert.deepEqual(requested, [`${base}/api/v1/prices/${sample.price_id}?include_correction=1`]);
     const text = document.body.textContent;
     assert.match(text, /5896\.00 元\/套/);
     assert.ok(text.includes("湖南省医疗保障局"));
-    assert.match(text, /Sheet1\s*·\s*第 5 行\s*·\s*G5/);
+    assert.doesNotMatch(text, /Sheet1\s*·\s*第 5 行\s*·\s*G5/);
     const visibleLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]"))
       .filter((link) => !link.closest("[hidden]"))
       .map((link) => link.href);
     assert.ok(visibleLinks.includes(sample.source.notice_url));
-    assert.ok(visibleLinks.includes(sample.source.attachment_url));
+    assert.ok(!visibleLinks.includes(sample.source.attachment_url));
   } finally {
     window.close();
   }

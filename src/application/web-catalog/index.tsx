@@ -1,12 +1,12 @@
 import { Alert, Button, Collapse, ConfigProvider, Descriptions, Empty, Form, Input, Pagination, Select, Spin, Table, Tabs, Tag } from "antd";
 import type { DescriptionsProps, TableColumnsType, ThemeConfig } from "antd";
 import zhCN from "antd/locale/zh_CN";
-import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type {
   WebAuthorityRecords, WebCatalogArchive, WebCatalogRow, WebCatalogSearch, WebEntityArchive, WebEntityKind, WebEntityProduct,
-  WebEntityProducts, WebEnterpriseRecord, WebNationalPrice, WebNationalPrices, WebNhsaRecord, WebNmpaRecord, WebObjectKey, WebUdiPackage,
+  WebEntityProducts, WebEnterpriseRecord, WebNhsaRecord, WebNmpaRecord, WebObjectKey, WebPriceDetail, WebQuote, WebSource, WebUdiPackage,
   WebPublicIdentifiers, WebSearchField, WebSearchFields
 } from "../../../contracts/catalog-web-v1.d.ts";
 
@@ -85,7 +85,7 @@ function archiveUrl({ kind, key }: WebObjectKey, tab?: string) {
 }
 const entityUrl = (kind: WebEntityKind, value: string) => recordUrl("/catalog/entities/" + kind + "/" + encodeURIComponent(value));
 const fallback = (value: string | null | undefined) => value?.trim() ? value : "—";
-const money = ({ amount, unit }: WebNationalPrice) => amount.replace(/\B(?=(\d{3})+(?!\d)(?=\.|$))/g, ",") + " " + unit;
+const money = ({ amount, unit }: WebQuote) => amount.replace(/\B(?=(\d{3})+(?!\d)(?=\.|$))/g, ",") + " " + (unit || "元");
 const rowKey = (row: WebObjectKey) => JSON.stringify([row.kind, row.key.namespace, row.key.value]);
 
 type Pageable = Pick<WebEntityProducts, "previous" | "next">;
@@ -121,12 +121,50 @@ function usePublicData<T>(path: string) {
   return { ...state, retry: () => { setState({}); setAttempt(value => value + 1); } };
 }
 
-function PriceCell({ price }: { price: WebNationalPrices }) {
-  const [quote] = price.candidates;
-  if (!quote) return <Tag>{price.kind === "multiple" ? "暂无唯一国采价" : "暂无可核验国采价"}</Tag>;
+const quotePath = "/catalog/quotes/";
+const priceColumns = [
+  ["national_price", "国采中选价"], ["alliance_price", "联盟集采价格"],
+  ["latest_provincial_price", "最新省级价格"], ["highest_provincial_price", "最高省级价格"]
+] as const;
+type PriceColumn = typeof priceColumns[number][0];
+
+function dateLabel({ date_basis, date }: WebQuote) {
+  if (!date) return null;
+  return (date_basis === "effective" ? "执行日 " : "公布日 ") + date;
+}
+
+function quoteUrl(quoteId: string, object: WebObjectKey, column: PriceColumn) {
+  const url = new URL(recordUrl(quotePath + encodeURIComponent(quoteId)), location.origin);
+  url.searchParams.set("object_namespace", object.key.namespace);
+  url.searchParams.set("object_value", object.key.value);
+  if (location.pathname === searchPath) {
+    url.searchParams.set("price_column", column);
+    url.searchParams.set("return_price", quoteId);
+  }
+  return url.pathname + url.search;
+}
+
+function rememberPricePosition(event: MouseEvent<HTMLAnchorElement>) {
+  const viewport = event.currentTarget.closest(".ant-table-content");
+  if (!viewport) return;
+  const url = new URL(event.currentTarget.href);
+  url.searchParams.set("price_x", String(Math.ceil(viewport.scrollLeft)));
+  event.currentTarget.href = url.pathname + url.search;
+}
+
+function PriceCell({ row, column }: { row: WebCatalogRow; column: PriceColumn }) {
+  const quote = column === "national_price" ? row.national_price.candidates[0] : row[column];
+  const note = column === "national_price" ? (row.national_price.kind === "multiple" ? "multiple" : null)
+    : row.price_notes[column];
+  if (!quote) return note ? <Tag>{note === "multiple" ? "多条价格待区分" : "暂无同口径可比价"}</Tag>
+    : <span className="catalog-muted" title="暂无已核验价格">—</span>;
+  const context = [quote.alliance_name ?? (quote.tier === "national" ? null : quote.region),
+    quote.tier === "national" ? null : dateLabel(quote), quote.unit ? null : "计价单位未披露"].filter(Boolean);
   return <div className="catalog-price-cell">
-    <strong>{money(quote)}</strong>
-    {quote.category_price && <Tag>系统类别价</Tag>}
+    <a href={quoteUrl(quote.price_id, row, column)} data-price-id={quote.price_id}
+      data-price-column={column} data-price-object={rowKey(row)} onClick={rememberPricePosition}>{money(quote)}</a>
+    {quote.tier === "national" && quote.category_price && <Tag>系统类别价</Tag>}
+    {context.length > 0 && <span className="catalog-price-context">{context.join(" · ")}</span>}
   </div>;
 }
 
@@ -164,7 +202,7 @@ const identifierColumns = {
 };
 
 const columns: TableColumnsType<WebCatalogRow> = [
-  { title: "系统唯一 ID", key: "system_id", width: 214, render: (_, row) =>
+  { title: "系统唯一 ID", key: "system_id", width: 152, fixed: "left", render: (_, row) =>
     <a className="catalog-mono catalog-field-link" href={archiveUrl(row)}>{row.system_id}</a> },
   identifierColumns.insurance,
   identifierColumns.udi,
@@ -179,20 +217,46 @@ const columns: TableColumnsType<WebCatalogRow> = [
   { title: "企业名称", dataIndex: "enterprise", width: 185, render: (value: string | null) =>
     value ? <EntityLink kind="enterprise" value={value} /> : "—" },
   { title: "厂家编码", dataIndex: "manufacturer_reference", width: 140, render: fallback },
-  { title: "国采中选价", key: "price", width: 149, render: (_, row) =>
-    row.national_price.kind === "unverified" ? "—" : <PriceCell price={row.national_price} /> },
-  { title: "联盟集采价格", dataIndex: "alliance_price", width: 139, render: optionalPrice },
-  { title: "最新省级价格", dataIndex: "latest_provincial_price", width: 139, render: optionalPrice },
-  { title: "最高省级价格", dataIndex: "highest_provincial_price", width: 139, render: optionalPrice }
+  ...priceColumns.map(([column, title]) => ({
+    title, key: column, width: 156, render: (_: unknown, row: WebCatalogRow) => <PriceCell row={row} column={column} />
+  }))
 ];
-
-function optionalPrice(value: WebNationalPrice | null) {
-  return value ? money(value) : "—";
-}
 
 function SearchPage() {
   const result = usePublicData<WebCatalogSearch>("/api/v1" + searchUrl);
   const [form] = Form.useForm<SearchInput>();
+  const table = useRef<HTMLDivElement>(null);
+  const [scroll, setScroll] = useState({ overflow: false, atPrices: false });
+  const hasRows = !!result.data?.items.length;
+  useEffect(() => {
+    const viewport = table.current?.querySelector<HTMLElement>(".ant-table-content");
+    if (!hasRows || !viewport) return;
+    viewport.tabIndex = 0;
+    viewport.setAttribute("aria-label", "查询结果表，可横向滚动");
+    const update = () => {
+      const maximum = viewport.scrollWidth - viewport.clientWidth;
+      setScroll({ overflow: maximum > 8, atPrices: maximum > 8 && viewport.scrollLeft >= maximum - 8 });
+    };
+    const returnX = locationParams.get("price_x");
+    if (returnX && /^\d{1,5}$/.test(returnX)) viewport.scrollLeft = Number(returnX);
+    const focus = Array.from(viewport.querySelectorAll<HTMLAnchorElement>("[data-price-id]")).find(link =>
+      link.dataset.priceId === locationParams.get("return_price") &&
+      link.dataset.priceColumn === locationParams.get("price_column") &&
+      link.dataset.priceObject === locationParams.get("return_object"));
+    if (focus) {
+      focus.focus({ preventScroll: true });
+      focus.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    update();
+    viewport.addEventListener("scroll", update, { passive: true });
+    const resize = new ResizeObserver(update);
+    resize.observe(viewport);
+    return () => { viewport.removeEventListener("scroll", update); resize.disconnect(); };
+  }, [hasRows]);
+  function jumpPrices() {
+    const viewport = table.current?.querySelector<HTMLElement>(".ant-table-content");
+    if (viewport) viewport.scrollLeft = scroll.atPrices ? 0 : viewport.scrollWidth;
+  }
   function submit(fields: SearchInput, selectedKind = kind) {
     const query = new URLSearchParams();
     if (fields.q?.trim()) query.set("q", fields.q.trim());
@@ -244,19 +308,24 @@ function SearchPage() {
     <section className="catalog-results" aria-labelledby="catalog-results-title">
       <header className="catalog-section-head">
         <h2 id="catalog-results-title">查询结果</h2>
-        {result.data && <p className="catalog-muted" role="status">本页 {result.data.items.length} 条</p>}
+        <div className="catalog-results-actions">
+          {result.data && <p className="catalog-muted" role="status">本页 {result.data.items.length} 条</p>}
+          {hasRows && scroll.overflow && <Button onClick={jumpPrices} aria-controls="catalog-results-table"
+            aria-pressed={scroll.atPrices}>{scroll.atPrices ? "返回产品字段" : "定位价格列"}</Button>}
+        </div>
       </header>
       {result.error ? <StateMessage><Alert showIcon type={result.error === 400 ? "warning" : "error"}
         title={result.error === 400 ? "查询条件无效" : "查询暂未完成"}
         description={result.error === 400 ? "清空后可重新提交查询。" : "暂时无法读取目录，请重试。"}
         action={<Button onClick={() => result.error === 400 ? submit({}, "all") : result.retry()}>
           {result.error === 400 ? "清空条件" : "重试"}</Button>} /></StateMessage>
-        : <div className="catalog-panel catalog-table" aria-label="耗材查询结果表" role="region" tabIndex={0}>
+        : <div ref={table} id="catalog-results-table" className="catalog-panel catalog-table" aria-label="耗材查询结果表" role="region">
           <Table<WebCatalogRow> rowKey={rowKey}
             columns={columns} dataSource={result.data?.items ?? []} loading={!result.data}
             pagination={false} scroll={{ x: "max-content" }} locale={{ emptyText: result.data ? <Empty description="没有匹配的产品">
               <Button onClick={() => submit({})}>清空条件</Button>
             </Empty> : <span role="status">正在查询目录…</span> }} />
+          {hasRows && <p className="catalog-price-note">省级最高价按已收录的同对象、同口径价格计算。</p>}
           {result.data && (result.data.previous || result.data.next || currentPage > 1) &&
             <div className="catalog-pager">
               {(searchState.has("page") || !result.data.previous) && <span className="catalog-muted">第 {currentPage} 页</span>}
@@ -301,21 +370,14 @@ function DossierFields({ fields }: { fields: NonNullable<DescriptionsProps["item
     items={fields.filter(({ children }) => children !== null && children !== undefined && children !== "")} />;
 }
 
-function DossierSource({ source }: { source: WebNationalPrice["source"] }) {
+function DossierSource({ source }: { source: WebSource }) {
   return <SourceLink url={source.url}>{source.title}{source.location && ` · ${source.location}`}</SourceLink>;
 }
 
-function ProcurementDossier({ data }: { data: WebCatalogArchive }) {
-  const price = data.object.national_price;
-  const [quote] = price.candidates;
-  if (!quote) return price.kind === "multiple" ? <Tag>暂无唯一国采价</Tag> : <EmptyDossier />;
-  return <DossierFields fields={[
-    { key: "price", label: "国采中选价", children: <PriceCell price={price} /> },
-    { key: "level", label: "发布层级", children: <Tag color="blue">国家</Tag> },
-    { key: "round", label: "国采批次", children: quote.round_id },
-    { key: "subject", label: "计价对象", children: quote.subject },
-    { key: "source", label: "来源", span: "filled", children: <DossierSource source={quote.source} /> }
-  ]} />;
+function ProcurementDossier({ data: { object } }: { data: WebCatalogArchive }) {
+  return <DossierFields fields={priceColumns.map(([column, label]) => ({
+    key: column, label, children: <PriceCell row={object} column={column} />
+  }))} />;
 }
 
 function RegistryRecords({ records, udi }: { records: WebAuthorityRecords; udi: boolean }) {
@@ -536,10 +598,79 @@ function EntityArchivePage() {
   </>;
 }
 
+const priceTiers = { national: "国家", alliance: "联盟", provincial: "省级" };
+const priceSubjects = { kit_category: "产品系统类别", kit: "具体产品系统", component: "部件", product_spec: "品规" };
+
+function QuotePage() {
+  const selected = new URLSearchParams();
+  for (const key of ["object_namespace", "object_value"]) {
+    const value = locationParams.get(key);
+    if (value) selected.set(key, value);
+  }
+  const result = usePublicData<WebPriceDetail>(pathWith("/api/v1" + location.pathname, selected));
+  const quote = result.data;
+  const preferred = quote?.objects.find(({ key }) => key.namespace === selected.get("object_namespace") &&
+    key.value === selected.get("object_value"));
+  const [back, ...earlier] = returnTrail(locationParams);
+  const backUrl = new URL(back ?? searchUrl, location.origin);
+  for (const ancestor of earlier) backUrl.searchParams.append("return_to", ancestor);
+  const column = locationParams.get("price_column");
+  if (!back && column && preferred && quote) {
+    backUrl.searchParams.set("price_column", column);
+    backUrl.searchParams.set("return_price", locationParams.get("return_price") ?? quote.price_id);
+    backUrl.searchParams.set("return_object", rowKey(preferred));
+    const saved = locationParams.get("price_x");
+    if (saved) backUrl.searchParams.set("price_x", saved);
+  }
+  const quoteLink = (id: string) => pathWith(quotePath + encodeURIComponent(id), locationParams);
+  const objects = preferred ? [preferred] : quote?.objects ?? [];
+  return <>
+    <nav className="catalog-return" aria-label="当前位置">
+      <a href={backUrl.pathname + backUrl.search}>{back ? "← 返回上一级档案" : "← 返回查询结果"}</a>
+      <span>价格详情</span>
+    </nav>
+    {quote ? <section className="catalog-panel catalog-identity catalog-quote-detail">
+      <div className="catalog-title-label"><Tag color="blue">{quote.price_type}</Tag>
+        {quote.tier && <Tag>{priceTiers[quote.tier]}</Tag>}
+        <Tag>{quote.record_status === "superseded" ? "已被官方更正" : "已发布"}</Tag>
+      </div>
+      <h1>{quote.subject}</h1>
+      <p className="catalog-quote-amount">{money(quote)}</p>
+      <DossierFields fields={[
+        { key: "id", label: "价格 ID", children: <code>{quote.price_id}</code> },
+        { key: "subject", label: "计价对象", children: priceSubjects[quote.subject_kind] },
+        { key: "applicant", label: "申报企业", children: quote.applicant },
+        { key: "round", label: "采购轮次", children: quote.round_id || "未披露" },
+        { key: "coverage", label: "计价范围", children: quote.coverage },
+        { key: "unit", label: "原计价单位", children: quote.unit ?? "计价单位未披露" },
+        { key: "region", label: "适用地区", children: quote.region },
+        { key: "alliance", label: "联盟", children: quote.alliance_name },
+        { key: "announcement", label: "公布日", children: quote.announced_on },
+        { key: "execution", label: "执行期", children: quote.effective_date_text ||
+          (quote.effective_from ? [quote.effective_from, quote.effective_to].filter(Boolean).join(" 至 ") : "执行起日未核实") },
+        { key: "fee", label: "伴随服务费", children: quote.service_fee_basis || "未披露" },
+        { key: "pack", label: "包装数量", children: quote.pack_quantity }
+      ]} />
+      {objects.length > 0 && <div className="catalog-quote-objects"><h2>计价对象档案</h2>
+        <ul>{objects.map(object => <li key={rowKey(object)}>
+          <a href={archiveUrl(object, "procurement")}>{object.name} · {object.key.value}</a>
+        </li>)}</ul>
+      </div>}
+      {(quote.supersedes_price_id || quote.superseded_by_price_id) && <div className="catalog-actions catalog-quote-objects">
+        {quote.supersedes_price_id && <a href={quoteLink(quote.supersedes_price_id)}>查看更正前价格</a>}
+        {quote.superseded_by_price_id && <a href={quoteLink(quote.superseded_by_price_id)}>查看正式更正版</a>}
+      </div>}
+    </section> : result.error === 404
+      ? <StateMessage><Empty description="暂无这条已发布价格" /></StateMessage>
+      : <ArchiveState error={result.error} retry={result.retry} />}
+  </>;
+}
+
 const mount = document.getElementById("catalog-web");
 if (mount) createRoot(mount).render(
   <ConfigProvider locale={zhCN} button={{ autoInsertSpace: false }} theme={theme} csp={{ nonce: mount.dataset.styleNonce }}>
     {location.pathname.startsWith("/catalog/entities/") ? <EntityArchivePage /> :
-      location.pathname.startsWith("/catalog/archive/") ? <ArchivePage /> : <SearchPage />}
+      location.pathname.startsWith("/catalog/archive/") ? <ArchivePage /> :
+      location.pathname.startsWith(quotePath) ? <QuotePage /> : <SearchPage />}
   </ConfigProvider>
 );

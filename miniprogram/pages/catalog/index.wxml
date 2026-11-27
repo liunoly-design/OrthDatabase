@@ -55,14 +55,12 @@
       <view>{{system.applicant}} · {{system.key.value}}</view>
       <view class="muted">{{statusLabels[system.status.kind]}}（原文 {{system.status.source_text || '未标注'}}）</view>
       <view class="muted">{{system.scope.source_region}} · {{system.scope.round_id}} · {{system.scope.source_version}}</view>
-      <template is="workbook" data="{{ref: system.evidence}}" />
     </view>
     <view class="section-title">官方披露组成</view>
     <view wx:if="{{!system.members.length}}" class="state state-info">暂无已核验的系统组成。</view>
     <view wx:for="{{system.members}}" wx:key="itemKey" class="card">
       <view class="title">{{item.role}}</view>
       <view class="muted">{{statusLabels[item.status.kind]}}（原文 {{item.status.source_text || '未标注'}}）<text wx:if="{{item.accessory}}"> · 配件</text></view>
-      <template is="workbook" data="{{ref: item.evidence}}" />
       <button size="mini" id="member-{{item.component.value}}" data-kind="component" data-namespace="{{item.component.namespace}}" data-value="{{item.component.value}}" bindtap="openProduct">查看部件与品规</button>
     </view>
     <view class="section-title">系统报价</view>
@@ -76,7 +74,6 @@
       <view class="muted">{{statusLabels[product.status.kind]}}（原文 {{product.status.source_text || '未标注'}}）</view>
       <view class="muted">{{product.scope.source_region}} · {{product.scope.round_id}} · {{product.scope.source_version}}</view>
       <view wx:if="{{product.model || product.specification}}">型号规格 {{product.model}} {{product.specification}}</view>
-      <template is="workbook" data="{{ref: product.evidence}}" />
       <button wx:if="{{product.component}}" class="secondary" size="mini" data-kind="component" data-namespace="{{product.component.namespace}}" data-value="{{product.component.value}}" bindtap="openProduct">查看所属部件</button>
     </view>
     <view class="section-title">{{productLabels[product.kind]}}报价</view>
@@ -94,7 +91,6 @@
     <view wx:if="{{!productSystems.length}}" class="state state-info">暂无已核验的具体系统。</view>
     <view wx:for="{{productSystems}}" wx:key="itemKey" class="card">
       <view>{{item.system.name}} · {{item.system.key.value}}</view>
-      <template wx:for="{{item.members}}" wx:for-item="member" wx:key="itemKey" is="workbook" data="{{ref: member.evidence}}" />
       <button size="mini" data-namespace="{{item.system.key.namespace}}" data-value="{{item.system.key.value}}" bindtap="openSystem">查看系统</button>
     </view>
 
@@ -110,18 +106,6 @@
   <button wx:if="{{nextCursor}}" size="mini" disabled="{{loading}}" bindtap="more">加载更多</button>
 </view>
 
-<template name="workbook">
-  <view class="source">
-    <view>{{ref.title}}</view>
-    <view class="muted">{{ref.sheet_name}} · 第 {{ref.row_number}} 行<text wx:if="{{ref.price_cell}}"> · {{ref.price_cell}}</text></view>
-    <view class="muted" wx:if="{{ref.cells.length}}"><text wx:for="{{ref.cells}}" wx:for-item="cell" wx:key="*this">{{cell}} </text></view>
-    <view class="actions">
-      <button size="mini" data-url="{{ref.url}}" bindtap="copySource">复制原表链接</button>
-      <button wx:if="{{ref.notice_url}}" size="mini" data-url="{{ref.notice_url}}" bindtap="copySource">复制公告链接</button>
-    </view>
-  </view>
-</template>
-
 <template name="quote">
   <view class="card">
     <view class="muted">{{quote.subject}}计价 · {{quote.type}}</view>
@@ -129,18 +113,6 @@
     <view wx:if="{{!quote.unit}}">计价单位未披露</view>
     <view>{{quote.region}} · {{quote.period}}</view>
     <view class="muted">价格编码 {{quote.id}}</view>
-    <button wx:if="{{quote.hasPricePage}}" size="mini" data-price-id="{{quote.id}}" bindtap="openPrice">查看原价与出处</button>
-    <view wx:for="{{quote.sources}}" wx:key="location" class="source">
-      <view>{{item.title}}</view>
-      <view class="muted">{{item.location}}</view>
-      <view class="actions">
-        <button size="mini" data-url="{{item.url}}" bindtap="copySource">复制价格来源链接</button>
-        <button wx:if="{{item.notice}}" size="mini" data-url="{{item.notice}}" bindtap="copySource">复制公告链接</button>
-      </view>
-    </view>
-    <view wx:if="{{quote.relation}}" class="source">
-      <view>报价关联依据</view>
-      <template is="workbook" data="{{ref: quote.relation}}" />
-    </view>
+    <button wx:if="{{quote.hasPricePage}}" size="mini" data-price-id="{{quote.id}}" bindtap="openPrice">查看原价</button>
   </view>
 </template>

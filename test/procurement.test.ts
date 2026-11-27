@@ -150,26 +150,23 @@ test("两地金额由真实原件导入、复核和发布，各自按执行日�
   assert.equal(fujian.region, "福建省");
   assert.equal(fujian.effective_from, "2024-10-12");
   assert.equal(fujian.source.notice_url, officialFujianNotice);
-  assert.equal(fujian.source.attachment_url, officialNationalAward);
-  assert.equal(fujian.source.price_cell, "G2");
   assert.equal(fujian.execution.price_disclosure, "referenced");
-  const award = fujianEvents.find(({ event_id }) => event_id === fujian.execution.evidence.referenced_award_event_id);
+  const policy = fujianEvents.find(({ event_id }) => event_id === fujian.execution.event_id);
+  assert.ok(policy);
+  const award = fujianEvents.find(({ event_id }) => event_id === policy.evidence.referenced_award_event_id);
   assert.equal(award?.event_type, "official_award");
-  assert.equal(award?.source.url, fujian.source.attachment_url);
-  assert.match(fujian.execution.evidence.attachments?.[0].location ?? "", /附件 PDF 中选清单/);
-  assert.equal(fujian.source.local_award_reference?.page, 1);
-  assert.equal(fujian.source.local_award_reference?.serial_number, 1);
-  assert.equal(fujian.source.local_award_reference?.applicant, fujian.applicant);
-  assert.equal(fujian.execution.evidence.execution_date_location, "第二节中选结果及执行时间");
+  assert.equal(award?.source.url, officialNationalAward);
+  assert.match(policy.evidence.attachments?.[0].location ?? "", /附件 PDF 中选清单/);
+  assert.equal(policy.evidence.execution_date_location, "第二节中选结果及执行时间");
+  assert.doesNotMatch(JSON.stringify(fujian), /attachment_url|price_cell|local_award_reference|"evidence"/);
 
-  const { prices: [hunan] } = await query({ date: "2024-10-15", region: "湖南省" });
+  const { prices: [hunan], events: hunanEvents } = await query({ date: "2024-10-15", region: "湖南省" });
   assert.ok(hunan);
   assert.equal(hunan.price_id, hunanId);
   assert.equal(hunan.source.notice_url, officialHunanNotice);
-  assert.equal(hunan.source.price_cell, "G5");
   assert.equal(hunan.effective_from, "2024-10-15");
   assert.equal(hunan.execution.price_disclosure, "disclosed");
-  assert.equal(hunan.execution.evidence.execution_date_location, "第二节采购周期与协议采购量");
+  assert.equal(hunanEvents.find(event => event.event_id === hunan.execution.event_id)?.evidence.execution_date_location, "第二节采购周期与协议采购量");
 
   for (const price of [fujian, hunan]) {
     assert.deepEqual([price.product_system, price.applicant, price.amount, price.unit, price.service_fee_basis,
@@ -191,8 +188,8 @@ test("两地金额由真实原件导入、复核和发布，各自按执行日�
   const html = await page.text();
   assert.equal(page.status, 200);
   assert.match(html, /5896\.00 元\/套/);
-  assert.match(html, /PDF第1页序号1/);
-  assert.match(html, /P020240918628974592265\.pdf#page=1"/);
+  assert.doesNotMatch(html, /PDF第1页序号1/);
+  assert.match(html, /P020240918628974592265\.pdf"/);
   assert.doesNotMatch(html, /#page=1#/);
   assert.match(html, /show14438\.html/);
   assert.doesNotMatch(html, /湖南省医疗保障局/);
@@ -211,12 +208,11 @@ test("两地金额由真实原件导入、复核和发布，各自按执行日�
   assert.match(fujianCard.textContent ?? "", /福建省[\s\S]*执行期\s*自 2024-10-12 执行/);
   assert.match(hunanCard.textContent ?? "", /湖南省[\s\S]*执行期\s*自 2024-10-15 执行/);
   assert.match(fujianCard.textContent ?? "", /按引用的国家正式中选价执行/);
-  assert.ok(fujianCard.querySelector(`a[href="${officialFujianNotice}"]`));
-  assert.ok(fujianCard.querySelector(`a[href="${officialNationalAward}"]`));
-  assert.ok(fujianCard.querySelector('a[href$="P020240918628974592265.pdf#page=1"]'));
+  assert.ok(!fujianCard.querySelector(`a[href="${officialNationalAward}"]`));
+  assert.ok(!fujianCard.querySelector('a[href$="P020240918628974592265.pdf#page=1"]'));
   assert.ok(hunanCard.querySelector(`a[href="${officialHunanNotice}"]`));
-  assert.match(fujianCard.textContent ?? "", /G2/);
-  assert.match(hunanCard.textContent ?? "", /G5/);
+  assert.doesNotMatch(fujianCard.textContent ?? "", /G2/);
+  assert.doesNotMatch(hunanCard.textContent ?? "", /G5/);
   assert.doesNotMatch(hunanCard.textContent ?? "", /福建省|2024-10-12/);
   assert.match(html, /计价对象<\/dt>\s*<dd>产品系统类别/);
 
@@ -230,7 +226,8 @@ test("两地金额由真实原件导入、复核和发布，各自按执行日�
   await localDetail.eval(await (await fetch(detailScript.src)).text());
   assert.equal(localDetail.document.querySelector("#region")?.textContent, "福建省");
   assert.equal(localDetail.document.querySelector("#subject-kind")?.textContent, "产品系统类别");
-  assert.ok(localDetail.document.querySelector('#local-award-link[href$="P020240918628974592265.pdf#page=1"]'));
+  assert.equal(localDetail.document.querySelector("#local-award-link"), null);
+  assert.equal(localDetail.document.querySelector<HTMLAnchorElement>("#notice")?.href, officialFujianNotice);
   assert.ok(localDetail.document.querySelector("#national-execution[hidden]"));
   const regionPolicy = localDetail.document.querySelector<HTMLAnchorElement>("#regional-policy:not([hidden]) a");
   assert.ok(regionPolicy);

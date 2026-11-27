@@ -221,10 +221,6 @@ Page({
     if (this.data.price) this.copySource(this.data.price.source.notice_url);
   },
 
-  copyAttachment() {
-    if (this.data.price) this.copySource(this.data.price.source.attachment_url);
-  },
-
   /** @param {string} url */
   copySource(url) {
     wx.setClipboardData({

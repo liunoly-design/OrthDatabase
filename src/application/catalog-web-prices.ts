@@ -1,8 +1,9 @@
 import type { PoolClient } from "pg";
-import type { CatalogPrice, CatalogSystem } from "../../contracts/catalog-v1.d.ts";
-import type { EvidenceReference } from "../../contracts/price-v1.d.ts";
+import type { CatalogKey, CatalogPrice, CatalogSystem } from "../../contracts/catalog-v1.d.ts";
+import type { EvidenceReference, VerifiedProcurementScope } from "../../contracts/price-v1.d.ts";
+import { supplySource, supplyScope } from "../catalog-sources.ts";
 import type { ProcurementEvent } from "../../contracts/procurement-v1.d.ts";
-import type { WebNationalPrice, WebNationalPrices, WebObjectKind, WebSource } from "../../contracts/catalog-web-v1.d.ts";
+import type { WebNationalPrice, WebCatalogRow, WebNationalPrices, WebObjectKind, WebPriceDetail, WebQuote } from "../../contracts/catalog-web-v1.d.ts";
 
 type Db = Pick<PoolClient, "query">;
 const nationalAwardPublisher = "国家组织高值医用耗材联合采购办公室";
@@ -42,7 +43,7 @@ function validHttps(raw: string) {
   }
 }
 
-function amountEvidence(price: CatalogPrice, award: ProcurementEvent, officialPredecessor?: CatalogPrice): WebSource | undefined {
+function amountEvidence(price: CatalogPrice, award: ProcurementEvent, officialPredecessor?: CatalogPrice): boolean {
   if ("source" in price) {
     const source = price.source;
     const acceptedAttachment = award.evidence.attachments?.some(attachment =>
@@ -53,9 +54,9 @@ function amountEvidence(price: CatalogPrice, award: ProcurementEvent, officialPr
     if (source.publisher === award.source.publisher && (originalNotice || reviewedCorrection) &&
         validHttps(source.notice_url) && validHttps(source.attachment_url) &&
         /^[a-f0-9]{64}$/.test(source.sha256) && source.sheet_name && source.price_cell) {
-      return { title: source.attachment_title, url: source.attachment_url, location: `${source.sheet_name} · ${source.price_cell}` };
+      return true;
     }
-    return;
+    return false;
   }
   for (const reference of price.evidence) {
     const location = evidenceLocation(reference);
@@ -63,8 +64,9 @@ function amountEvidence(price: CatalogPrice, award: ProcurementEvent, officialPr
     const inAward = reference.url === award.source.url;
     const inAttachment = award.evidence.attachments?.some(source =>
       source.url === reference.url && !!source.sha256 && reference.sha256 === source.sha256);
-    if ((inAward || inAttachment) && validHttps(reference.url)) return { title: reference.title, url: reference.url, location };
+    if ((inAward || inAttachment) && validHttps(reference.url)) return true;
   }
+  return false;
 }
 
 interface CurrentPrice {
@@ -75,13 +77,13 @@ interface CurrentPrice {
 }
 
 function nationalCandidates(subject: PriceSubject, available: CurrentPrice[], awards: ProcurementEvent[],
-  tracePrices: Map<string, [specId: string, priceIds: string[]]>): WebNationalPrice[] {
+  tracePrices: Map<string, [specId: string, priceIds: string[]]>) {
   const { kind, namespace, value, snapshot } = subject;
   const trace = kind === "product_spec" ? tracePrices.get(JSON.stringify([namespace, value])) : undefined;
   const ids = new Set([...(snapshot.price_ids ?? []), ...(trace?.[1] ?? [])]);
   const candidates = available.flatMap(({ linked_id, snapshot: price, original, official_correction }) => {
     if (!price.round_id || price.round_id !== snapshot.scope.round_id || price.region !== "全国" ||
-        price.hospital_id !== null || price.price_type !== "正式中选价" || !price.unit?.trim() ||
+        price.hospital_id !== null || price.price_type !== "正式中选价" || !disclosed(price.unit) ||
         !/^\d+(?:\.\d{1,2})?$/.test(price.amount) || Number(price.amount) <= 0) return [];
     const link = snapshot.price_links?.find(item => item.price_id === linked_id);
     let priceSubject: string;
@@ -100,15 +102,17 @@ function nationalCandidates(subject: PriceSubject, available: CurrentPrice[], aw
     for (const award of awards) {
       if (award.round_id !== price.round_id) continue;
       const source = amountEvidence(price, award, official_correction ? original : undefined);
-      if (source) return [{
-        price_id: price.price_id, amount: price.amount, unit: price.unit, round_id: price.round_id,
-        subject: priceSubject, subject_kind: price.subject_kind, category_price: price.subject_kind === "kit_category",
-        source
-      }];
+      if (source) {
+        const quote: WebNationalPrice = {
+          ...quoteSummary(price, priceSubject, "national", official_correction ? null : award.announced_on),
+          unit: price.unit, round_id: price.round_id, tier: "national"
+        };
+        return [{ quote, linked_id, price }];
+      }
     }
     return [];
   });
-  return [...new Map(candidates.map(quote => [quote.price_id, quote])).values()];
+  return [...new Map(candidates.map(candidate => [candidate.quote.price_id, candidate])).values()];
 }
 
 async function tracePriceReferences(db: Db, objects: PriceSubject[]) {
@@ -137,7 +141,7 @@ async function tracePriceReferences(db: Db, objects: PriceSubject[]) {
   }));
 }
 
-export async function nationalPrices(db: Db, objects: PriceSubject[], awards: ProcurementEvent[]) {
+export async function catalogPrices(db: Db, objects: PriceSubject[], awards: ProcurementEvent[]) {
   const tracePrices = await tracePriceReferences(db, objects);
   const ids = new Set(objects.flatMap(({ snapshot }) =>
     [...(snapshot.price_links?.map(link => link.price_id) ?? []), ...(snapshot.price_ids ?? [])]));
@@ -151,21 +155,247 @@ export async function nationalPrices(db: Db, objects: PriceSubject[], awards: Pr
       FROM version JOIN orth_catalog.price_v1 AS revised ON revised.supersedes_price_id = version.price_id
     )
     SELECT linked_id, snapshot, original, CASE WHEN linked_id <> price_id THEN EXISTS (
-      SELECT 1 FROM orth_catalog.price_evidence_v1 AS history
-      CROSS JOIN LATERAL jsonb_array_elements(history.revisions) AS revision
-      WHERE history.price_id = version.price_id AND revision->>'operation' = 'official_correction'
-        AND revision->'source' = version.snapshot->'source'
+      SELECT 1 FROM orth_catalog.official_price_correction_v1 AS correction
+      WHERE correction.price_id = version.price_id
     ) ELSE false END AS official_correction
     FROM version
     WHERE NOT EXISTS (SELECT 1 FROM orth_catalog.price_v1 WHERE supersedes_price_id = version.price_id)
     ORDER BY linked_id
   `, [[...ids]])).rows : [];
-  return objects.map(object => {
-    const candidates = nationalCandidates(object, prices, awards, tracePrices);
+  const national = objects.map(object => nationalCandidates(object, prices, awards, tracePrices));
+  const regional = await regionalCategoryPrices(db, objects, national.flat().map(candidate => candidate.price));
+  const knownNotices = await regionalNotices(db, [...prices, ...regional].map(price => price.original));
+  return objects.map((object, index) => {
+    const candidates = national[index];
+    const scopes = regionalCandidates(object, candidates, [...prices, ...regional], knownNotices, tracePrices);
     const choice: WebNationalPrices = {
       kind: candidates.length === 1 ? "verified" : candidates.length > 1 ? "multiple" : "unverified",
-      candidates: candidates.length === 1 ? candidates : []
+      candidates: candidates.length === 1 ? candidates.map(({ quote }) => quote) : []
     };
-    return choice;
+    return { national_price: choice, ...priceSlots(scopes) };
   });
+}
+
+type Scope = VerifiedProcurementScope & { inherited_category?: true };
+
+function disclosed(value: string | null | undefined): value is string {
+  return !!value?.trim() && !/未知|未披露|未说明|未单列|未核|不详|待确认|未给出|^[-—/]+$/.test(value.trim());
+}
+
+function quoteSummary(price: CatalogPrice, subject: string, tier: WebQuote["tier"],
+  announced: string | null, allianceName: string | null = null, replaced = false): WebQuote {
+  return {
+    price_id: price.price_id, amount: price.amount, unit: disclosed(price.unit) ? price.unit : null, round_id: price.round_id,
+    subject, subject_kind: price.subject_kind, category_price: price.subject_kind === "kit_category",
+    tier, region: price.region, alliance_name: allianceName,
+    date_basis: price.effective_from ? "effective" : announced ? "announced" : null,
+    date: price.effective_from ?? announced, record_status: replaced ? "superseded" : "published"
+  };
+}
+
+async function regionalNotices(db: Db, candidates: CatalogPrice[]) {
+  const urls = [...new Set(candidates.flatMap(price => "source" in price && price.region !== "全国" ? [price.source.notice_url] : []))];
+  if (!urls.length) return [];
+  return (await db.query<ProcurementEvent>(`
+    SELECT * FROM orth_catalog.procurement_event_v1
+    WHERE event_type = 'local_execution' AND price_disclosure = 'disclosed' AND source->>'url' = ANY($1::text[])
+  `, [urls])).rows;
+}
+
+function reviewedScope(price: CatalogPrice, notices: ProcurementEvent[]): Scope | undefined {
+  if (price.hospital_id !== null || price.region === "全国") return;
+  if ("source" in price) {
+    if (price.source.procurement_scope) return price.source.procurement_scope;
+    const notice = notices.find(event => event.round_id === price.round_id && event.region === price.region &&
+      event.source.url === price.source.notice_url && event.source.publisher === price.source.publisher &&
+      event.effective_from === price.effective_from && event.evidence.attachments?.some(attachment =>
+        attachment.url === price.source.attachment_url && attachment.sha256 === price.source.sha256));
+    if (notice) return { tier: "provincial", coverage: "产品系统类别中选套价", announced_on: notice.announced_on, inherited_category: true };
+    return;
+  }
+  if (price.procurement_scope) return price.procurement_scope;
+  if (price.subject_kind === "component" && price.region === supplyScope.source_region && price.round_id === supplyScope.round_id &&
+      price.evidence.some(reference => "price_cell" in reference && !!reference.price_cell &&
+        reference.url === supplySource.url && reference.sha256 === supplySource.sha256)) {
+    return { tier: "provincial", coverage: "供应清单中的独立部件报价", announced_on: "2024-12-24" };
+  }
+}
+
+async function regionalCategoryPrices(db: Db, objects: PriceSubject[], anchors: CatalogPrice[]) {
+  const categories = [...new Set(anchors.flatMap(price => price.subject_kind === "kit_category" ?
+    [JSON.stringify({ product_system: price.product_system, applicant: price.applicant })] : []))];
+  const systemKeys = objects.filter(object => object.kind === "system").map(({ namespace, value }) => ({ namespace, value }));
+  if (!systemKeys.length) return [];
+  const { rows } = await db.query<CurrentPrice>(`
+    WITH RECURSIVE series AS (
+      SELECT price.price_id AS linked_id, price.price_id, to_jsonb(price) - 'published_at' AS snapshot,
+             to_jsonb(price) - 'published_at' AS original
+      FROM orth_catalog.price_v1 AS price
+      WHERE price.subject_kind = 'kit_category' AND price.region <> '全国' AND price.supersedes_price_id IS NULL
+        AND (EXISTS (SELECT 1 FROM jsonb_to_recordset($1) AS category(product_system text, applicant text)
+                     WHERE (price.product_system, price.applicant) = (category.product_system, category.applicant))
+          OR price.source#>'{procurement_scope,category_system}' IN (SELECT key FROM jsonb_array_elements($2) AS system(key)))
+      UNION ALL
+      SELECT series.linked_id, price.price_id, to_jsonb(price) - 'published_at', original
+      FROM series JOIN orth_catalog.price_v1 AS price ON price.supersedes_price_id = series.price_id
+    )
+    SELECT linked_id, snapshot, original, (linked_id <> price_id AND EXISTS (
+      SELECT 1 FROM orth_catalog.official_price_correction_v1 AS correction WHERE correction.price_id = series.price_id
+    )) AS official_correction
+    FROM series WHERE NOT EXISTS (SELECT 1 FROM orth_catalog.price_v1 WHERE supersedes_price_id = series.price_id)
+  `, ["[" + categories.join(",") + "]", JSON.stringify(systemKeys)]);
+  return rows;
+}
+
+function matchesCategory(price: CatalogPrice, scope: Scope,
+  anchor: ReturnType<typeof nationalCandidates>[number]) {
+  return price.subject_kind === "kit_category" && anchor.price.subject_kind === "kit_category" &&
+    price.product_system === anchor.price.product_system && price.applicant === anchor.price.applicant &&
+    (scope.category_anchor_id === anchor.linked_id || scope.category_anchor_id === anchor.price.price_id ||
+      scope.inherited_category === true && price.round_id === anchor.price.round_id);
+}
+
+type ScopedQuote = { quote: WebQuote; price: CatalogPrice; scope: Scope };
+
+function regionalCandidates(subject: PriceSubject, national: ReturnType<typeof nationalCandidates>,
+  available: CurrentPrice[], notices: ProcurementEvent[], traces: Awaited<ReturnType<typeof tracePriceReferences>>) {
+  const { kind, namespace, value, snapshot } = subject;
+  const trace = traces.get(JSON.stringify([namespace, value]));
+  const ids = new Set([...(snapshot.price_ids ?? []), ...(trace?.[1] ?? [])]);
+  const candidates = available.flatMap(({ linked_id, snapshot: price, original, official_correction }): ScopedQuote[] => {
+    const ownScope = reviewedScope(price, notices);
+    const scope = ownScope ?? (official_correction ? reviewedScope(original, notices) : undefined);
+    if (!scope || price.hospital_id !== null || !price.round_id || !/^\d+(?:\.\d{1,2})?$/.test(price.amount) ||
+        Number(price.amount) <= 0) return [];
+    if (kind === "system") {
+      const direct = scope.category_system?.namespace === namespace && scope.category_system.value === value &&
+        price.subject_kind === "kit_category" && price.applicant === snapshot.applicant;
+      if (!direct && !national.some(anchor => matchesCategory(price, scope, anchor))) return [];
+    } else if (!ids.has(linked_id) || (kind === "component"
+      ? price.subject_kind !== "component" || price.component.namespace !== namespace || price.component.value !== value
+      : kind !== "product_spec" || price.subject_kind !== "product_spec" ||
+        (price.product_spec_id !== value && price.product_spec_id !== trace?.[0]))) return [];
+    const subjectName = "product_system" in price ? price.product_system : kind === "component" ? "部件" : "品规";
+    return [{ quote: quoteSummary(price, subjectName, scope.tier, ownScope?.announced_on ?? null, scope.alliance_name),
+      price, scope }];
+  });
+  return [...new Map(candidates.map(candidate => [candidate.quote.price_id, candidate])).values()];
+}
+
+type PriceSlots = Pick<WebCatalogRow,
+  "alliance_price" | "latest_provincial_price" | "highest_provincial_price" | "price_notes">;
+export const emptyRegionalPrices: PriceSlots = {
+  alliance_price: null, latest_provincial_price: null, highest_provincial_price: null, price_notes: {}
+};
+
+function newest(candidates: ScopedQuote[]) {
+  const effective = candidates.filter(({ quote }) => quote.date_basis === "effective");
+  const comparable = effective.length ? effective : candidates.filter(({ quote }) => quote.date_basis === "announced");
+  if (!comparable.length) return candidates.length === 1 ? candidates : [];
+  const date = comparable.map(({ quote }) => quote.date!).sort().at(-1);
+  return comparable.filter(({ quote }) => quote.date === date);
+}
+
+function priceSlots(candidates: ScopedQuote[]): PriceSlots {
+  const alliance = candidates.filter(({ scope }) => scope.tier === "alliance");
+  const provinces = candidates.filter(({ scope }) => scope.tier === "provincial");
+  const recent = newest(provinces);
+  const comparable = provinces.filter(({ quote, price, scope }) => quote.unit && disclosed(scope.coverage) &&
+    disclosed(price.service_fee_basis));
+  const definitions = new Set(comparable.map(({ price, scope }) =>
+    JSON.stringify([scope.coverage, price.unit, price.pack_quantity ?? null, price.price_type, price.service_fee_basis])));
+  const max = comparable.reduce((best, { price }) => Math.max(best, Number(price.amount)), 0);
+  const highest = definitions.size === 1 ? comparable.filter(({ price }) => Number(price.amount) === max) : [];
+  const price_notes: PriceSlots["price_notes"] = {};
+  // Keep concurrent alliance quotes and tied prices as explicit ambiguity.
+  if (alliance.length > 1) price_notes.alliance_price = "multiple";
+  if (provinces.length && recent.length !== 1) price_notes.latest_provincial_price = "multiple";
+  if (provinces.length && highest.length !== 1) {
+    price_notes.highest_provincial_price = highest.length > 1 ? "multiple" : "not_comparable";
+  }
+  return {
+    alliance_price: alliance.length === 1 ? alliance[0].quote : null,
+    latest_provincial_price: recent.length === 1 ? recent[0].quote : null,
+    highest_provincial_price: highest.length === 1 ? highest[0].quote : null,
+    price_notes
+  };
+}
+
+export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: CatalogKey): Promise<WebPriceDetail | null> {
+  const { rows: [data] } = await db.query<{
+    snapshot: CatalogPrice; predecessor: CatalogPrice | null; official_correction: boolean;
+    superseded_by_price_id: string | null; related_ids: string[];
+  }>(`
+    WITH RECURSIVE trail AS (
+      SELECT price_id, snapshot FROM orth_catalog.catalog_price_v1 WHERE price_id = $1
+      UNION ALL
+      SELECT prior.price_id, prior.snapshot FROM trail
+      JOIN orth_catalog.catalog_price_v1 AS prior ON prior.price_id = trail.snapshot->>'supersedes_price_id'
+    )
+    SELECT exact.snapshot, (SELECT snapshot FROM trail WHERE snapshot->>'supersedes_price_id' IS NULL AND price_id <> $1) AS predecessor,
+           (SELECT price_id FROM orth_catalog.price_v1 WHERE supersedes_price_id = $1) AS superseded_by_price_id,
+           ARRAY(SELECT price_id FROM trail) AS related_ids,
+           EXISTS (SELECT 1 FROM orth_catalog.official_price_correction_v1 WHERE price_id = $1) AS official_correction
+    FROM trail AS exact WHERE exact.price_id = $1
+  `, [priceId]);
+  if (!data) return null;
+  const { snapshot: price, predecessor, official_correction, related_ids, superseded_by_price_id } = data;
+  const notices = await regionalNotices(db, predecessor ? [price, predecessor] : [price]);
+  const ownScope = reviewedScope(price, notices);
+  const scope = ownScope ?? (official_correction && predecessor ? reviewedScope(predecessor, notices) : undefined);
+  const awards = price.region === "全国" && price.round_id ? await catalogAwards(db, [price.round_id]) : [];
+  const award = awards.find(event => amountEvidence(price, event, official_correction ? predecessor ?? undefined : undefined));
+  const { rows: objects } = await db.query<WebPriceDetail["objects"][number]>(`
+    WITH linked_systems AS (
+      SELECT system.namespace, system.value, system.snapshot
+      FROM orth_catalog.catalog_system_price_v1 AS link
+      JOIN orth_catalog.catalog_system_v1 AS system USING (namespace, value)
+      JOIN orth_catalog.price_v1 AS anchor ON anchor.price_id = link.price_id
+      WHERE link.evidence ? 'price_cell' AND system.snapshot#>>'{status,kind}' = 'awarded'
+        AND (link.price_id = ANY($1::text[]) OR (
+          (link.price_id = $14 OR ($2::boolean AND anchor.round_id = $3))
+          AND anchor.region = '全国' AND anchor.price_type = '正式中选价'
+          AND anchor.subject_kind = 'kit_category' AND anchor.product_system = $4 AND anchor.applicant = $5
+        ))
+    ), objects AS (
+      SELECT 'system'::text AS kind, namespace, value, snapshot FROM linked_systems
+      UNION ALL
+      SELECT 'system', namespace, value, snapshot FROM orth_catalog.catalog_system_v1
+      WHERE (namespace, value) = ($11, $12) AND snapshot->>'applicant' = $5
+      UNION ALL
+      SELECT 'component', namespace, value, snapshot FROM orth_catalog.catalog_component_v1
+      WHERE (namespace, value) = ($6, $7)
+      UNION ALL
+      SELECT 'product_spec', spec.namespace, spec.value, spec.snapshot FROM orth_catalog.catalog_specification_v1 AS spec
+      WHERE (spec.value = $8 AND spec.snapshot->'price_ids' ? $13) OR EXISTS (
+        SELECT 1 FROM orth_catalog.product_specification_v1 AS trace
+        WHERE trace.spec_id = $8 AND trace.spec_id IN (spec.value, 'hb-' || spec.namespace || '-' || spec.value)
+          AND trace.snapshot->'evidence' @> jsonb_build_array(jsonb_build_object(
+            'sha256', spec.snapshot#>>'{evidence,sha256}', 'sheet_name', spec.snapshot#>>'{evidence,sheet_name}',
+            'row_number', spec.snapshot#>'{evidence,row_number}'))
+      )
+    )
+    SELECT DISTINCT kind, jsonb_build_object('namespace', namespace, 'value', value) AS key, snapshot->>'name' AS name,
+           coalesce((namespace, value) = ($9, $10), false) AS preferred
+    FROM objects ORDER BY preferred DESC, kind, key LIMIT 50
+  `, [related_ids, scope?.inherited_category === true,
+    price.round_id, "product_system" in price ? price.product_system : null, "applicant" in price ? price.applicant : null,
+    price.subject_kind === "component" ? price.component.namespace : null,
+    price.subject_kind === "component" ? price.component.value : null,
+    price.subject_kind === "product_spec" ? price.product_spec_id : null, preferred?.namespace ?? null, preferred?.value ?? null,
+    scope?.category_system?.namespace ?? null, scope?.category_system?.value ?? null, priceId, scope?.category_anchor_id ?? null]);
+  const subject = "product_system" in price ? price.product_system : objects[0]?.name ??
+    (price.subject_kind === "component" ? "部件" : "品规");
+  const announced = ownScope?.announced_on ?? (predecessor ? null : award?.announced_on) ?? null;
+  return {
+    ...quoteSummary(price, subject, award ? "national" : scope?.tier ?? null, announced, scope?.alliance_name,
+      superseded_by_price_id !== null),
+    price_type: price.price_type, applicant: "applicant" in price ? price.applicant : null,
+    effective_from: price.effective_from, effective_to: price.effective_to,
+    effective_date_text: "effective_date_text" in price ? price.effective_date_text ?? null : null,
+    announced_on: announced, service_fee_basis: price.service_fee_basis, pack_quantity: price.pack_quantity,
+    coverage: scope?.coverage ?? null, record_version: "record_version" in price ? price.record_version : 1,
+    supersedes_price_id: "supersedes_price_id" in price ? price.supersedes_price_id : null, superseded_by_price_id,
+    objects: objects.map(({ kind, key, name }) => ({ kind, key, name }))
+  };
 }

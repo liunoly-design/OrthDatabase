@@ -20,6 +20,19 @@ export interface PriceSource {
   sheet_name: string;
   row_number: number;
   price_cell: string;
+  procurement_scope?: VerifiedProcurementScope;
+}
+
+export interface VerifiedProcurementScope {
+  tier: "alliance" | "provincial";
+  // Reviewed scope of the amount, independent of the jurisdiction name.
+  coverage: string;
+  announced_on: string | null;
+  alliance_name?: string;
+  round_id?: string;
+  category_anchor_id?: string;
+  category_system?: { namespace: string; value: string };
+  basis_evidence?: EvidenceReference[];
 }
 
 type PricedSubject =
@@ -49,7 +62,8 @@ export type PublishedPriceSnapshot = PricedSubject & {
   source: PriceSource;
 };
 
-export type PublicPrice = PublishedPriceSnapshot & {
+export type PublicPrice = PricedSubject & Omit<PublishedPriceSnapshot, "source" | keyof PricedSubject> & {
+  source: Pick<PriceSource, "publisher" | "notice_title" | "notice_url">;
   published_at: string;
 };
 
@@ -121,7 +135,7 @@ export interface GovernanceEvidence {
 
 export type PublicationOperation = "initial" | "additional_evidence" | "official_correction" | "platform_correction";
 
-export interface PublicPriceEvidence {
+export interface PriceOriginHistory {
   contract_version: 1;
   price_id: string;
   superseded_by_price_id: string | null;

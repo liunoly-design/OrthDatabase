@@ -1,5 +1,5 @@
 import type { CatalogPrice } from "../../contracts/catalog-v1.d.ts";
-import type { PriceSource, PublishedPriceSnapshot } from "../../contracts/price-v1.d.ts";
+import type { PublicPrice } from "../../contracts/price-v1.d.ts";
 import type { ProcurementEvent, ProcurementSource } from "../../contracts/procurement-v1.d.ts";
 import { escapeHtml as h } from "../http.ts";
 
@@ -32,7 +32,8 @@ export function procurementPricePeriod(from: string | null, to: string | null) {
 }
 
 export function priceExecutionDisclosure(
-  price: Pick<PublishedPriceSnapshot, "source" | "supersedes_price_id">, execution: ProcurementEvent
+  price: Pick<PublicPrice, "source" | "supersedes_price_id">,
+  execution: { source: Pick<ProcurementSource, "url">; price_disclosure: ProcurementEvent["price_disclosure"] }
 ) {
   if (price.supersedes_price_id || price.source.notice_url !== execution.source.url) {
     return "沿用地方执行政策，金额以本条原件为准";
@@ -40,18 +41,9 @@ export function priceExecutionDisclosure(
   return procurementDisclosureLabels[execution.price_disclosure];
 }
 
-export function publishedPriceEvidence(source: PriceSource, execution?: ProcurementEvent) {
-  const localAward = source.local_award_reference;
-  const localAwardUrl = localAward && URL.parse(localAward.url);
-  if (localAwardUrl && localAward) localAwardUrl.hash = `page=${localAward.page}`;
-  const separateNotice = source.notice_url !== (execution?.source.url ?? source.attachment_url);
-  return `<ul class="source">
-    ${execution ? `<li>地方执行公告 · ${h(execution.source.publisher)} · ${procurementSourceLink(execution.source)}</li>` : ""}
-    ${separateNotice ? `<li>${execution ? "价格记录公告 · " : ""}${h(source.publisher)} · ${officialLink(source.notice_title, source.notice_url)}</li>` : ""}
-    ${localAward ? `<li>地方中选清单 · ${officialLink(localAward.title, localAwardUrl?.href ?? "")} · PDF第${h(localAward.page)}页序号${h(localAward.serial_number)}</li>` : ""}
-    <li>金额原件 · ${!execution && !separateNotice ? `${h(source.publisher)} · ` : ""}
-      ${officialLink(source.attachment_title, source.attachment_url)} ·
-      ${h(source.sheet_name)} · 第 ${h(source.row_number)} 行 · ${h(source.price_cell)}</li>
-    ${execution?.evidence.pricing_unit_source ? `<li>计价依据 · ${procurementSourceLink(execution.evidence.pricing_unit_source)}</li>` : ""}
-  </ul>`;
+export function pricePolicyLinks(source: PublicPrice["source"], execution: { source: Pick<ProcurementSource, "url"> }) {
+  const notice = officialLink("地方执行公告", execution.source.url);
+  return source.notice_url !== execution.source.url
+    ? notice + " · " + officialLink("价格记录公告", source.notice_url)
+    : notice;
 }

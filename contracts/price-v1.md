@@ -1,6 +1,6 @@
 # 价格发布契约 v1
 
-采集治理系统复核后发布价格。数据应用系统使用应用运行角色读取 PostgreSQL 视图 `orth_catalog.price_v1`。免登录的 `GET /api/v1/prices/{price_id}` 返回同形 JSON。未导入、待复核、已复核未发布的编码均返回 `404` 和 `{"error":"price_not_found"}`。事务提交后才返回 `200`。当前导入器支持人工关节接续采购的产品系统中选价附件。响应字段类型见 [price-v1.d.ts](price-v1.d.ts)。
+采集治理系统复核后发布价格。数据应用系统使用应用运行角色读取 PostgreSQL 视图 `orth_catalog.price_v1`。免登录的 `GET /api/v1/prices/{price_id}` 返回业务投影。未导入、待复核、已复核未发布的编码均返回 `404` 和 `{"error":"price_not_found"}`。事务提交后才返回 `200`。导入器识别人工关节接续采购的产品系统中选价附件及具有相同列布局的已核地区或联盟类别结果。响应字段类型见 [price-v1.d.ts](price-v1.d.ts)。
 
 ## 标识与计价
 
@@ -19,7 +19,7 @@
 | --- | --- |
 | `region`、`hospital_id` | 湖南省执行口径来自当地执行通知。`hospital_id: null` 表示这条记录没有单独指定某一家医院。具体机构范围和条件以通知正文为准。 |
 | `effective_from`、`effective_to` | 价格适用日期以公元 0001 至 9999 年的 `YYYY-MM-DD` 传递。起日含、止日不含。日期未核实时为 `null`。样本于 `2024-10-15` 开始执行。通知描述三年采购周期和年度签约，价格记录的确切结束日留空。 |
-| `source` | `publisher`、`notice_title`、`notice_url` 指向执行公告及其发文方；`attachment_title`、`attachment_url` 指向正式中选原表；`sha256` 锁定附件字节版本；`sheet_name`、`row_number`、`price_cell` 定位 Excel 明细行和计价格。行号从 1 开始。 |
+| `source` | 公开字段为 `publisher`、`notice_title`、`notice_url`。运营原价回查保留原表、指纹、表名、行号和价格格。 |
 
 `source.attachment_format: "html"` 表示官方公告内嵌的结果表。该格式的 `sha256` 校验原网页中结果表元素的原始 UTF-8 字节。`sheet_name` 为网页附件表名，`row_number` 从表头所在的第 1 行计算，`price_cell` 以列字母和行号定位。既有工作簿继续省略该字段。`source.local_award_reference` 可指向地方附件的中选资格行，包含 PDF 页码、附件序号、对应企业和产品系统类别及附件 SHA-256。地方执行和国家金额出处也可通过 [政策与执行价查询契约](procurement-v1.md) 联查。
 
@@ -29,9 +29,9 @@
 - `contract_version: 1` 标识响应契约版本，与数据库视图及 API 的 `v1` 对应。每条价格事实的 `record_version` 从 1 起算。`published_at` 是系统首次发布时间，以带毫秒的 UTC ISO 8601 字符串传递。迁移和重复发布保留首次发布时间。
 - `supersedes_price_id: null` 表示样本无前序价格。官方调价或实质更正应产生新价格编码，并指向上一条价格。同一价格事实增加已核验的证据时沿用价格编码，通过记录版本区分。平台误录纠错也沿用该价格编码，并在版本历史保留旧的误录快照。官方更正后的新价格仍从版本 1 开始，原编码可查。
 
-## 已发布证据与版本历史
+## 运营原价与版本回查
 
-免登录的 `GET /api/v1/prices/{price_id}/evidence` 与只读视图 `orth_catalog.price_evidence_v1` 同形，返回下列字段。原价格详情的字段与结构沿用 v1。尚未发布的价格编码在两个接口都返回 `404`。
+运营通过 Basic 认证访问 `GET /api/governance/v1/prices/{price_id}/origin` 或在 `/ops` 粘贴价格 ID。接口按原 ID 返回获准查阅的 `history`、候选和下载入口。部件及品规返回原报价、原件定位和已留档原件。尚未发布的 ID 返回 `404`。
 
 | 字段 | 含义 |
 | --- | --- |
@@ -60,7 +60,13 @@
 | `product_system` | 按名称精确查询同一产品系统类别的套价。 |
 | `after` | 加载下一页时传入上次返回的 `next_cursor`，其余查询条件保持一致。 |
 
-不同条件取交集。响应的 `prices` 按 `price_id` 升序返回至多 30 项，每项沿用详情字段并补充 `published_group`（未公布时为 `null`）和 `superseded_by_price_id`（无正式后继时为 `null`）。小程序详情请求可用 `?include_correction=1` 取得同一后继字段，旧分享仍打开原价格。默认详情响应沿用原 v1 字段。`filters` 给出全站已发布记录的五类标签值，即使当前条件命中为空也返回。包装内数量的 `null` 可选，未知的轮次和分组不生成标签。`next_cursor` 为 `null` 时已到末页。已知参数的格式无效时返回 `400` 和 `{"error":"invalid_price_search"}`。
+不同条件取交集。响应的 `prices` 按 `price_id` 升序返回至多 30 项，每项沿用详情字段并补充 `published_group`（未公布时为 `null`）和 `superseded_by_price_id`（无正式后继时为 `null`）。小程序详情请求可用 `?include_correction=1` 取得同一后继字段，旧分享仍打开原价格。默认详情保留原 ID 和价格业务字段。`filters` 给出全站已发布记录的五类标签值，即使当前条件命中为空也返回。包装内数量的 `null` 可选，未知的轮次和分组不生成标签。`next_cursor` 为 `null` 时已到末页。已知参数的格式无效时返回 `400` 和 `{"error":"invalid_price_search"}`。
+
+## 客户目录四类价格
+
+`GET /api/v1/catalog/quotes/{price_id}` 直接查询这条正式报价。可选的 `object_namespace`、`object_value` 将已核关联对象排在前面。国采、联盟、省级在同一计价对象分别计算。最新省级优先按核验执行日排序，缺少执行日时用已核公布日；并列有歧义时保留状态。最高按已收录的同对象、同范围、同原单位、同包装和同费用口径比较。未知单位或费用的报价可独立查询。当前及历史价格互链，旧 ID 保留旧金额。
+
+联盟或省级类别工作簿的导入清单可附 `procurement_scope`，包括 `tier`、`round_id`、`coverage`、`announced_on`、`unit`、`basis_evidence`，以及 `category_anchor_id` 或 `category_system`。联盟还需 `alliance_name`。当前类别适配器只支持原单位已核为元/套的中选表。独立部件或品规的采购层级随其治理候选复核。来源原件仍按 SHA-256 留档并走原复核发布流程。
 
 ## 共享回归样本
 

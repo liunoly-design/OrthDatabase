@@ -19,7 +19,7 @@
 - `events` 按公告公开日降序返回。节点包括申报 `submission`、正式中选 `official_award`、年度续签 `annual_renewal`、地方执行 `local_execution`、产品信息维护 `product_information_maintenance`、产品信息及企业关系确认 `product_information_confirmation`、产品信息公示 `product_information_notice`。年度续签保留原轮次标识。
 - `announced_on` 是公告公开日。`effective_from` 和 `effective_to` 是相应节点的起止日，例如申报日、年度协议量周期或地方执行期。截止到某日结束的公开时间按排他止日传递。由官方周期与执行起日推算的止日在 `evidence.execution_end_basis` 说明依据。
 - `price_disclosure` 描述该节点的公开证据。 `disclosed` 表示该政策来源及附件披露金额，`referenced` 表示当地采用引用的正式结果，`not_disclosed` 表示该阶段公告未披露正式中选价，`not_stated` 表示文件未说明价格披露情况。每条事件带发布方、原文链接和段落定位。
-- `prices` 复用 v1 的正式价格记录与搜索字段。 `execution` 带该条价格独立的地区、执行日、公告出处和适用范围。价格的 `source` 带金额出处及原表坐标。地方引用国家结果时，可同时核对 `execution.evidence.referenced_award_event_id`、地方执行原文和国家金额原表。`source.local_award_reference` 按该价格的企业和产品系统类别提供地方资格附件的具体页码与序号。
+- `prices` 复用价格业务字段。嵌套 `execution` 提供地区、执行期、公告和适用范围。公开政策的原文及附件通过同一响应的 `events` 查询，报价的原表定位与审核证据通过运营原价回查。
 - `applicable_to` 是本查询已知的最早排他止日，依据价格记录、同一地方执行政策的止日或正式更正链中最早的后继生效日。价格自身的 `effective_to` 沿用 v1 价格契约。两者均可为空。更正追溯到某条价格的起日或更早时，该条价格无适用日期，仍可通过原编码核对其历史记录。当前数据覆盖以发布区记录为准。
 
 迁移 `007-procurement-events.sql` 发布已核查的政策节点。价格继续通过采集、复核和发布入库。首次关联核对采购轮次、地区、生效起日和地方执行公告 URL。引用国家结果的地方价格须匹配所引用的正式结果出处。正式更正如有自己的地方执行依据，优先使用该依据。地区和轮次相同且起日在原执行期内的后继价格，可沿已发布的更正关系继承原地方执行依据。金额和新日期的更正出处仍由该价格记录单独提供。

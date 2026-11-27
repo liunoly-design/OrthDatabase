@@ -38,6 +38,8 @@ export interface ProcurementEvent {
 export interface ProcurementResponse {
   contract_version: 1;
   events: ProcurementEvent[];
-  prices: (PriceSearchResult & { execution: ProcurementEvent; applicable_to: string | null })[];
+  prices: (PriceSearchResult & { execution: Omit<ProcurementEvent, "evidence" | "source"> & {
+    source: Omit<ProcurementEvent["source"], "location" | "sha256"> };
+    applicable_to: string | null })[];
   next_price_cursor: string | null;
 }

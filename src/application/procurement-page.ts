@@ -2,7 +2,7 @@ import type { ProcurementEvent, ProcurementResponse } from "../../contracts/proc
 import { escapeHtml as h } from "../http.ts";
 import { siteHeader } from "./page.ts";
 import {
-  priceExecutionDisclosure, priceSubjectLabels, procurementDisclosureLabels, procurementPricePeriod, procurementSourceLink, publishedPriceEvidence
+  priceExecutionDisclosure, pricePolicyLinks, priceSubjectLabels, procurementDisclosureLabels, procurementPricePeriod, procurementSourceLink
 } from "./price-card.ts";
 import type { ProcurementFilters } from "./procurement-query.ts";
 
@@ -35,7 +35,7 @@ function eventCard(event: ProcurementEvent) {
 }
 
 function priceCard(price: ProcurementResponse["prices"][number]) {
-  const { execution, source } = price;
+  const { execution } = price;
   return `<article class="card">
     <h3><a href="/prices/${encodeURIComponent(price.price_id)}">${h(price.product_system)}</a></h3>
     <p>${h(price.applicant)}</p>
@@ -48,8 +48,7 @@ function priceCard(price: ProcurementResponse["prices"][number]) {
       <dt>执行期</dt><dd>${h(procurementPricePeriod(price.effective_from, price.applicable_to))}</dd>
       <dt>伴随服务费</dt><dd>${h(price.service_fee_basis)}</dd>
     </dl>
-    <p>${h(priceExecutionDisclosure(price, execution))}</p>
-    ${publishedPriceEvidence(source, execution)}
+    <p>${h(priceExecutionDisclosure(price, execution))} · ${pricePolicyLinks(price.source, execution)}</p>
   </article>`;
 }
 

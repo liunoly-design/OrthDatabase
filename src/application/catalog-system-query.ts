@@ -1,5 +1,6 @@
 import express from "express";
 import type { Pool } from "pg";
+import { catalogQuote, withoutEvidence } from "./price-business.ts";
 import type {
   CatalogKey, CatalogList, CatalogPrice, CatalogStatus, CatalogSystem, CatalogSystemResponse, CatalogSystemSummary
 } from "../../contracts/catalog-v1.d.ts";
@@ -97,7 +98,10 @@ export async function queryCatalogSystems(
   return systemPage(rows);
 }
 
-export async function queryCatalogSystem(pool: Pick<Pool, "query">, { namespace, value }: CatalogKey): Promise<CatalogSystemResponse | null> {
+export type CatalogSystemRead = Omit<CatalogSystemResponse, "system" | "prices"> & {
+  system: CatalogSystem; prices: CatalogPrice[];
+};
+export async function queryCatalogSystem(pool: Pick<Pool, "query">, { namespace, value }: CatalogKey): Promise<CatalogSystemRead | null> {
   const { rows: [detail] } = await pool.query<{ system: CatalogSystem; prices: CatalogPrice[] }>(`
     SELECT system.snapshot AS system, ARRAY(
       SELECT price.snapshot
@@ -144,7 +148,8 @@ export function createCatalogSystemQueryRouter(pool: Pool) {
       res.status(400).json({ error: "invalid_catalog_system_search" });
       return;
     }
-    res.json(await queryCatalogSystems(pool, filters));
+    const result = await queryCatalogSystems(pool, filters);
+    res.json({ ...result, items: result.items.map(withoutEvidence) });
   });
   router.get("/systems/:namespace/:value", async (req, res) => {
     const { namespace, value } = req.params;
@@ -154,7 +159,9 @@ export function createCatalogSystemQueryRouter(pool: Pool) {
     }
     const detail = await queryCatalogSystem(pool, { namespace, value });
     if (!detail) res.status(404).json({ error: "catalog_system_not_found" });
-    else res.json(detail);
+    else res.json({ ...detail, system: { ...withoutEvidence(detail.system), members: detail.system.members.map(withoutEvidence),
+      price_links: detail.system.price_links.map(({ price_id }) => ({ price_id })) },
+      prices: detail.prices.map(catalogQuote) } satisfies CatalogSystemResponse);
   });
   router.get("/prices/:priceId/systems", async (req, res) => {
     const filters = priceSystemFilters(req.query);
@@ -167,7 +174,8 @@ export function createCatalogSystemQueryRouter(pool: Pool) {
       res.status(404).json({ error: "price_not_found" });
       return;
     }
-    res.json(await queryCatalogSystems(pool, filters, priceId));
+    const result = await queryCatalogSystems(pool, filters, priceId);
+    res.json({ ...result, items: result.items.map(withoutEvidence) });
   });
   return router;
 }

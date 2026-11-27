@@ -1,8 +1,7 @@
 import type {
-  CatalogKey, CatalogList, CatalogPrice, CatalogProduct, CatalogProductResponse, CatalogProductSearchHit,
+  CatalogKey, CatalogList, CatalogPrice, CatalogProduct, CatalogProductSearchHit,
   CatalogSpecification, CatalogStatus
 } from "../../contracts/catalog-v1.d.ts";
-import type { EvidenceReference, WorkbookEvidence } from "../../contracts/price-v1.d.ts";
 import type { SpecificationIdentifier } from "../../contracts/specification-v1.d.ts";
 import { escapeHtml as h } from "../http.ts";
 import { catalogPricePeriod } from "./catalog-period.ts";
@@ -33,30 +32,6 @@ function detailPath(kind: CatalogProduct["kind"], key: CatalogKey) {
   return `${catalogProductPath}/${kind}/${keyPath(key)}`;
 }
 
-function sourceLink(url: string, title: string) {
-  try {
-    const link = new URL(url);
-    if (link.protocol === "https:" && !link.username && !link.password) {
-      return `<a href="${h(link.href)}">${h(title)}</a>`;
-    }
-  } catch {
-    // The evidence title and location remain readable.
-  }
-  return h(title);
-}
-
-function evidence(ref: EvidenceReference | WorkbookEvidence) {
-  const location = "sheet_name" in ref ? [ref.sheet_name, `第 ${ref.row_number} 行`,
-    ...new Set([...(ref.price_cell ? [ref.price_cell] : []), ...ref.cells])].join(" · ") :
-    "page" in ref ? `第 ${ref.page} 页` : ref.section;
-  const notice = "notice_url" in ref ? ` · ${sourceLink(ref.notice_url, "公告")}` : "";
-  return `${sourceLink(ref.url, ref.title)}${notice} <span class="location">${h(location)}</span>`;
-}
-
-function evidenceList(references: readonly EvidenceReference[]) {
-  return references.length ? `<ul>${references.map((ref) => `<li>${evidence(ref)}</li>`).join("")}</ul>` : "";
-}
-
 function statusText({ kind, source_text }: CatalogStatus) {
   const label = statuses[kind];
   return source_text && source_text !== label ? `${label}（原文 ${source_text}）` : label;
@@ -65,7 +40,7 @@ function statusText({ kind, source_text }: CatalogStatus) {
 function identifierLine(identifier: SpecificationIdentifier) {
   const viaComponent = "via_component" in identifier ? "（经部件核验）" : "";
   return `<li>${schemes[identifier.scheme]}${viaComponent} <code>${h(identifier.value)}</code>
-    ${evidenceList(identifier.evidence)}</li>`;
+    </li>`;
 }
 
 function productCard(product: CatalogProduct, matches: CatalogProductSearchHit["matches"] = []) {
@@ -80,7 +55,6 @@ function productCard(product: CatalogProduct, matches: CatalogProductSearchHit["
     ${model ? `<p>${h(model)}</p>` : ""}
     ${matchLabels.length ? `<p>${matchLabels.join(" · ")}</p>` : ""}
     ${identifiers.length ? `<ul>${identifiers.join("")}</ul>` : ""}
-    <p class="source">${evidence(product.evidence)}</p>
   </article>`;
 }
 
@@ -115,21 +89,12 @@ export function catalogProductSearchPage(
     </section>` : `<p class="state state-error" role="alert">查询参数无效，请检查输入。</p>`}`);
 }
 
-function priceEvidence(price: CatalogPrice) {
-  if ("evidence" in price) return evidenceList(price.evidence);
-  const { source } = price;
-  return `<p class="source">${evidence({
-    title: source.attachment_title, url: source.attachment_url, notice_url: source.notice_url, sha256: source.sha256,
-    sheet_name: source.sheet_name, row_number: source.row_number, cells: [source.price_cell]
-  })}</p>`;
-}
-
 function priceCard(price: CatalogPrice, componentPath?: string) {
   const { price_id, subject_kind, amount, unit, price_type, region, hospital_id, round_id, pack_quantity,
     service_fee_basis } = price;
   const encodedId = encodeURIComponent(price_id);
   const amountText = Number(amount).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const pricePath = "source" in price ? `/prices/${encodedId}` : `/api/v1/specifications/prices/${encodedId}`;
+  const pricePath = "source" in price ? `/prices/${encodedId}` : `/catalog/quotes/${encodedId}`;
   return `<article class="card" id="price-${h(price_id)}">
     <h3>${subject_kind === "component" ? "部件计价" : "品规计价"} · ${h(price_type)}</h3>
     <p class="amount">${h(amountText)} 元</p>
@@ -144,11 +109,10 @@ function priceCard(price: CatalogPrice, componentPath?: string) {
       <dt>价格唯一编码</dt><dd><a href="${pricePath}">${h(price_id)}</a></dd>
     </dl>
     ${componentPath ? `<p><a href="${componentPath}#price-${encodedId}">查看所关联部件的报价</a></p>` : ""}
-    ${priceEvidence(price)}
   </article>`;
 }
 
-export function catalogProductDetailPage(detail: CatalogProductResponse, specifications?: CatalogList<CatalogSpecification>) {
+export function catalogProductDetailPage(detail: import("./catalog-product-query.ts").CatalogProductRead, specifications?: CatalogList<CatalogSpecification>) {
   const { product, prices, component_prices, systems } = detail;
   const { kind, key, name, status, scope } = product;
   const componentPath = kind === "product_spec" && product.component ? detailPath("component", product.component) : undefined;
@@ -168,7 +132,6 @@ export function catalogProductDetailPage(detail: CatalogProductResponse, specifi
         ${kind === "product_spec" && product.specification ? `<dt>规格</dt><dd>${h(product.specification)}</dd>` : ""}
         ${componentPath ? `<dt>所属部件</dt><dd><a href="${componentPath}">查看部件及其来源</a></dd>` : ""}
       </dl>
-      <p class="source">${evidence(product.evidence)}</p>
       ${product.identifiers.length ? `<details><summary>已核验编码与依据</summary>
         <ul>${product.identifiers.map(identifierLine).join("")}</ul></details>` : ""}
     </article>
@@ -187,7 +150,7 @@ export function catalogProductDetailPage(detail: CatalogProductResponse, specifi
         <h3><a href="/catalog/systems/${keyPath(system.key)}">${h(system.name)} · ${h(system.key.value)}</a></h3>
         <p>系统状态 ${h(statusText(system.status))}</p>
         <ul>${members.map((member) => `<li>${h(member.role)} · ${h(statusText(member.status))}
-          ${member.accessory ? " · 配件" : ""}<br>${evidence(member.evidence)}</li>`).join("")}</ul>
+          ${member.accessory ? " · 配件" : ""}</li>`).join("")}</ul>
       </article>`).join("") || "<p>暂无已核验的具体系统。</p>"}
     </section>
     ${specifications ? `<section aria-labelledby="product-specifications">

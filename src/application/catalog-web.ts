@@ -7,6 +7,7 @@ import { pageCsp, siteHeader } from "./page.ts";
 import { validCatalogKeyPart } from "./catalog-system-query.ts";
 import { isWebObjectKind, parseEntityPage, parseWebFilters, searchWebCatalog, webCatalogArchive, webEntityArchive } from "./catalog-web-query.ts";
 import { readPriceSnapshot } from "./procurement-query.ts";
+import { catalogQuoteDetail } from "./catalog-web-prices.ts";
 
 const entityTitles = {
   enterprise: "厂家档案", registration: "注册证档案", insurance: "医保编码详情"
@@ -46,6 +47,20 @@ function webShell(res: Response, title: string) {
 export function createWebCatalogRouter(pool: Pool) {
   const router = express.Router();
   router.get("/catalog/search", (_req, res) => { webShell(res, "骨科耗材查询"); });
+  router.get("/catalog/quotes/:priceId", (_req, res) => { webShell(res, "价格详情"); });
+  router.get("/api/v1/catalog/quotes/:priceId", async (req, res) => {
+    const { priceId } = req.params;
+    const { object_namespace, object_value } = req.query;
+    if (!validCatalogKeyPart(priceId)) {
+      res.status(400).json({ error: "invalid_price_id" });
+      return;
+    }
+    const preferred = validCatalogKeyPart(object_namespace) && validCatalogKeyPart(object_value)
+      ? { namespace: object_namespace, value: object_value } : undefined;
+    const result = await readPriceSnapshot(pool, db => catalogQuoteDetail(db, priceId, preferred));
+    if (result) res.json(result);
+    else res.status(404).json({ error: "price_not_found" });
+  });
   router.get("/catalog/archive/:kind/:namespace/:value", (req, res) => {
     const { kind, namespace, value } = req.params;
     if (!isWebObjectKind(kind) || !validCatalogKeyPart(namespace) || !validCatalogKeyPart(value)) {

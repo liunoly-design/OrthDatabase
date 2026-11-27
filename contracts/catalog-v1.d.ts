@@ -1,5 +1,5 @@
-import type { PublishedPriceSnapshot, WorkbookEvidence } from "./price-v1.d.ts";
-import type { SpecificationIdentifier, TracePriceDetail } from "./specification-v1.d.ts";
+import type { PublicPrice, PublishedPriceSnapshot, WorkbookEvidence } from "./price-v1.d.ts";
+import type { PublicTracePriceDetail, SpecificationIdentifier, TracePriceDetail, WithoutEvidence } from "./specification-v1.d.ts";
 
 export interface CatalogKey {
   namespace: string;
@@ -75,7 +75,18 @@ type CatalogSpecificationPrice = Omit<Extract<TracePriceDetail, { subject_kind: 
 
 export type CatalogPrice = PublishedPriceSnapshot | CatalogSpecificationPrice |
   Extract<TracePriceDetail, { subject_kind: "component" }>;
+type PublicCatalogCategoryPrice = Omit<PublicPrice, "published_at">;
+type PublicCatalogSpecificationPrice = Omit<Extract<PublicTracePriceDetail, { subject_kind: "product_spec" }>, "unit"> & {
+  unit: string | null;
+};
+type PublicCatalogComponentPrice = Extract<PublicTracePriceDetail, { subject_kind: "component" }>;
+export type PublicCatalogPrice = PublicCatalogCategoryPrice | PublicCatalogSpecificationPrice | PublicCatalogComponentPrice;
 export type CatalogProduct = CatalogComponent | CatalogSpecification;
+type PublicProduct<T extends CatalogProduct> = T extends CatalogProduct
+  ? Omit<T, "evidence" | "identifiers"> & { identifiers: WithoutEvidence<T["identifiers"][number]>[] } : never;
+export type PublicCatalogProduct = PublicProduct<CatalogProduct>;
+export type PublicCatalogSystemSummary = WithoutEvidence<CatalogSystemSummary>;
+export type PublicCatalogMember = WithoutEvidence<CatalogMember>;
 export type CatalogProductMatch =
   | { kind: "name" | "catalog_code" }
   | { kind: "identifier"; identifier: SpecificationIdentifier };
@@ -91,18 +102,24 @@ export interface CatalogList<Item> {
   next_cursor: string | null;
 }
 
+export interface PublicCatalogProductSearchHit {
+  product: PublicCatalogProduct;
+  matches: ({ kind: "name" | "catalog_code" } |
+    { kind: "identifier"; identifier: WithoutEvidence<SpecificationIdentifier> })[];
+}
+
 export interface CatalogSystemResponse {
   contract_version: 1;
-  system: CatalogSystem;
-  prices: CatalogPrice[];
+  system: PublicCatalogSystemSummary & { members: PublicCatalogMember[]; price_links: { price_id: string }[] };
+  prices: PublicCatalogPrice[];
 }
 
 export interface CatalogProductResponse {
   contract_version: 1;
-  product: CatalogProduct;
-  systems: { system: CatalogSystemSummary; members: CatalogMember[] }[];
-  prices: CatalogPrice[];
-  component_prices: Extract<CatalogPrice, { subject_kind: "component" }>[];
+  product: PublicCatalogProduct;
+  systems: { system: PublicCatalogSystemSummary; members: PublicCatalogMember[] }[];
+  prices: PublicCatalogPrice[];
+  component_prices: PublicCatalogComponentPrice[];
 }
 
 export interface CatalogPublishedData {

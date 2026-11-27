@@ -5,12 +5,10 @@ import { test } from "node:test";
 import { JSDOM } from "jsdom";
 import type { TestContext } from "node:test";
 import type {
-  CatalogFixture, CatalogList, CatalogPrice, CatalogProductMatch, CatalogProductResponse, CatalogProductSearchHit,
+  CatalogFixture, CatalogList, CatalogPrice, PublicCatalogProductSearchHit, CatalogProductResponse,
   CatalogSpecification
 } from "../contracts/catalog-v1.d.ts";
-import { createCatalogProductRouter } from "../src/application/catalog-product-query.ts";
-import { createSpecificationQueryRouter } from "../src/application/specification-query.ts";
-import { createHttpApp, handleHttpError } from "../src/http.ts";
+import { createApplicationApp } from "../src/application/app.ts";
 import { testDatabase } from "./postgres.ts";
 
 const fixture: CatalogFixture = JSON.parse(
@@ -47,10 +45,7 @@ async function serveCatalog(t: TestContext, data = fixture) {
     FROM orth_catalog.catalog_price_v1 WHERE snapshot->>'subject_kind' = 'component'
   `);
   const { pool } = await db.login("orth_application");
-  const app = createHttpApp();
-  app.use(createCatalogProductRouter(pool));
-  app.use("/api/v1/specifications", createSpecificationQueryRouter(pool));
-  app.use(handleHttpError);
+  const app = createApplicationApp(pool);
   const server = app.listen(0, "127.0.0.1");
   t.after(() => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
   await once(server, "listening");
@@ -67,7 +62,7 @@ async function serveCatalog(t: TestContext, data = fixture) {
 
 test("目录产品搜索区分部件和品规，并回传已核验的命中标识及来源", async (t) => {
   const { json } = await serveCatalog(t);
-  const search = (q: string) => json<CatalogList<CatalogProductSearchHit>>(
+  const search = (q: string) => json<CatalogList<PublicCatalogProductSearchHit>>(
     products + "?" + new URLSearchParams({ q })
   );
   const named = await search("股骨柄");
@@ -84,24 +79,25 @@ test("目录产品搜索区分部件和品规，并回传已核验的命中标�
   const byRegistration = await search("国械注准20173460995");
   const registration = byRegistration.items.find(({ product }) =>
     product.key.value === componentCode && product.key.namespace === namespace);
-  const registrationMatch = registration?.matches.find((match): match is Extract<CatalogProductMatch, { kind: "identifier" }> =>
+  const registrationMatch = registration?.matches.find((match): match is Extract<PublicCatalogProductSearchHit["matches"][number], { kind: "identifier" }> =>
     match.kind === "identifier");
-  assert.partialDeepStrictEqual(registrationMatch?.identifier.evidence[0], { sheet_name: "产品表" });
+  assert.equal(registrationMatch?.identifier.scheme, "registration_number");
+  assert.ok(registrationMatch && !("evidence" in registrationMatch.identifier));
 
   for (const [value, scheme] of [["C03440210701011018840000657", "nhsa_27"], ["06921814268520", "udi_di"]]) {
     const found = await search(value);
     assert.equal(found.items.length, 1);
     const { product, matches: [match] } = found.items[0];
     assert.equal(product.kind, "product_spec");
-    assert.equal(product.evidence.sheet_name, "规格型号表");
+    assert.equal("evidence" in product, false);
     assert.equal(match.kind, "identifier");
     assert.equal(match.identifier.scheme, scheme);
     assert.equal(match.identifier.value, value);
-    assert.ok(match.identifier.evidence.length);
+    assert.equal("evidence" in match.identifier, false);
   }
 
   assert.deepEqual((await search("%")).items, []);
-  const filtered = await json<CatalogList<CatalogProductSearchHit>>(
+  const filtered = await json<CatalogList<PublicCatalogProductSearchHit>>(
     `${products}?kind=product_spec&namespace=${namespace}`
   );
   assert.equal(filtered.items.length, 5);
@@ -113,7 +109,7 @@ test("湖北部件报价可从已核验品规回查，深圳独立报价没有�
   const detail = (kind: string, scope: string, code: string) =>
     json<CatalogProductResponse>(`${products}/${kind}/${scope}/${code}`);
   const component = await detail("component", namespace, componentCode);
-  assert.equal(component.product.evidence.sheet_name, "产品表");
+  assert.equal("evidence" in component.product, false);
   assert.equal(component.component_prices.length, 0);
   assert.equal(component.prices.length, 1);
   const price = component.prices[0];
@@ -123,15 +119,15 @@ test("湖北部件报价可从已核验品规回查，深圳独立报价没有�
   assert.equal(price.unit, null);
   assert.equal(price.effective_from, null);
   assert.equal(price.effective_to, null);
-  assert.partialDeepStrictEqual(price.evidence[0], { sheet_name: "系统表", price_cell: "AA9734" });
+  assert.equal("evidence" in price, false);
   const relation = component.systems.find(({ system }) => system.key.value === "GH0101003129");
   assert.equal(relation?.system.scope.source_version, "20241115");
-  assert.ok(relation?.members.some(({ role, evidence }) => role.includes("股骨柄") && evidence.cells.includes("L9734")));
+  assert.ok(relation?.members.some(({ role }) => role.includes("股骨柄")));
 
   const specification = await detail("product_spec", namespace, specificationCode);
   assert.equal(specification.product.kind, "product_spec");
   assert.equal(specification.product.component?.value, componentCode);
-  assert.equal(specification.product.evidence.sheet_name, "规格型号表");
+  assert.equal("evidence" in specification.product, false);
   assert.deepEqual(specification.prices, []);
   assert.deepEqual(specification.component_prices, [price]);
   assert.deepEqual(specification.systems, component.systems);
@@ -142,7 +138,7 @@ test("湖北部件报价可从已核验品规回查，深圳独立报价没有�
   const independent = unlinked.prices[0];
   assert.equal(independent.subject_kind, "component");
   assert.equal(independent.price_id, "cp_sz_gh_hd2021_1_5885");
-  assert.partialDeepStrictEqual(independent.evidence[0], { price_cell: "S5885" });
+  assert.equal("evidence" in independent, false);
   assert.equal(independent.effective_from, "2023-08-01");
   assert.equal((await get(`${products}/component/unknown/${componentCode}`)).status, 404);
   assert.equal((await get(`${products}/kit/${namespace}/${componentCode}`)).status, 400);
@@ -171,7 +167,7 @@ test("产品和部件品规稳定续页，坏游标、重复筛选和未知部�
     "7d1cc992-da96-11e9-953f-fa163e0a8baf", "7d1cd76c-da96-11e9-953f-fa163e0a8baf",
     ...extra.map(({ key }) => key.value)
   ];
-  assert.deepEqual(await readPages<CatalogProductSearchHit>(products, { kind: "product_spec", namespace, q: "股骨柄" },
+  assert.deepEqual(await readPages<PublicCatalogProductSearchHit>(products, { kind: "product_spec", namespace, q: "股骨柄" },
     ({ product }) => product.key.value), expectedSpecs);
 
   const specifications = (scope: string, code: string) => `${products}/component/${scope}/${code}/specifications`;
@@ -209,28 +205,29 @@ test("Web 产品页展示计价层级和缺失项，并能沿组成、品规及�
   const component = await documentAt(stem);
   const quote = component.getElementById("price-" + quoteId);
   assert.ok(quote);
-  for (const label of ["2,600.00 元", "部件计价", "计价单位未披露", "适用期未披露", "系统表", "AA9734"]) {
+  for (const label of ["2,600.00 元", "部件计价", "计价单位未披露", "适用期未披露"]) {
     assert.ok(quote.textContent?.includes(label), label);
   }
-  assert.ok(quote.querySelector(`a[href="${workbook}"]`));
-  const priceLink = quote.querySelector(`a[href="/api/v1/specifications/prices/${quoteId}"]`);
+  assert.ok(!quote.querySelector(`a[href="${workbook}"]`));
+  const priceLink = quote.querySelector(`a[href="/catalog/quotes/${quoteId}"]`);
   assert.ok(priceLink);
-  const price = await json<{ price_id: string; amount: string }>(priceLink.getAttribute("href")!);
+  const price = await json<{ price_id: string; amount: string }>("/api/v1" + priceLink.getAttribute("href")!);
   assert.equal(price.price_id, quoteId);
   assert.equal(price.amount, "2600.00");
   assert.ok(component.querySelector(`a[href="${specification}"]`));
   const systemLink = component.querySelector('a[href="/catalog/systems/gh-hd2024-1/GH0101003129"]');
   assert.ok(systemLink);
-  assert.match(systemLink.closest("article")?.textContent ?? "", /系统表[\s\S]*L9734/);
+  assert.doesNotMatch(systemLink.closest("article")?.textContent ?? "", /系统表|L9734/);
 
   const spec = await documentAt(specification);
   assert.match(spec.querySelector("#direct-prices")?.textContent ?? "", /单价未披露/);
   assert.ok(spec.querySelector(`a[href="${stem}#price-${quoteId}"]`));
-  assert.match(spec.getElementById("price-" + quoteId)?.textContent ?? "", /部件计价[\s\S]*AA9734/);
+  assert.match(spec.getElementById("price-" + quoteId)?.textContent ?? "", /部件计价/);
+  assert.doesNotMatch(spec.getElementById("price-" + quoteId)?.textContent ?? "", /AA9734/);
 
   const standalone = await documentAt(`${lookup}/component/gh-hd2021-1/${componentCode}`);
   assert.match(standalone.body.textContent ?? "", /暂无已核验的具体系统/);
-  assert.match(standalone.getElementById("price-cp_sz_gh_hd2021_1_5885")?.textContent ?? "", /S5885/);
+  assert.doesNotMatch(standalone.getElementById("price-cp_sz_gh_hd2021_1_5885")?.textContent ?? "", /S5885/);
 
   const onlyKit = await documentAt(`${lookup}/component/${namespace}/0e2a4ca3-da00-11e9-953f-fa163e0a8baf`);
   assert.match(onlyKit.querySelector("#direct-prices")?.textContent ?? "", /单价未披露/);
@@ -266,7 +263,8 @@ test("独立品规报价保留自己的计价口径，部件价和套价不会�
   });
   const specificationPath = `/product_spec/${namespace}/${sample.key.value}`;
   const detail = await json<CatalogProductResponse>(products + specificationPath);
-  assert.deepEqual(detail.prices, [hospitalPrice, price, openPrice]);
+  assert.deepEqual(detail.prices.map(item => item.price_id), [hospitalPrice.price_id, price.price_id, openPrice.price_id]);
+  assert.doesNotMatch(JSON.stringify(detail.prices), /"evidence"|"attachment_url"|"price_cell"/);
   assert.deepEqual(detail.component_prices, []);
   assert.deepEqual(detail.systems, []);
 

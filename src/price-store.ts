@@ -76,8 +76,9 @@ export async function addCandidate(client: PoolClient, candidate: Candidate) {
       SELECT pg_advisory_xact_lock(hashtextextended(json_build_array($1::text, $2::text, $3::text, $4::integer)::text, 2))
     `, [source.notice_url, source.attachment_url, source.sheet_name, source.row_number]);
     await client.query(`
-      SELECT pg_advisory_xact_lock(hashtextextended(json_build_array($1::text, $2::text, $3::text, $4::text, $5::text)::text, 0))
-    `, [product_system, applicant, region, effective_from, service_fee_basis]);
+      SELECT pg_advisory_xact_lock(hashtextextended(json_build_array($1::text, $2::text, $3::text, $4::text, $5::text,
+        orth_governance.price_scope_identity($6::jsonb, $4::text IS NULL))::text, 0))
+    `, [product_system, applicant, region, effective_from, service_fee_basis, source]);
   }
   const { rows: [existing] } = await client.query<{
     candidate_id: string; price_id: string; amount: string; source: Candidate["source"]; replay: boolean | null;
@@ -92,7 +93,10 @@ export async function addCandidate(client: PoolClient, candidate: Candidate) {
     FROM orth_governance.import_candidate
     WHERE price_id = $1 OR ($11::jsonb IS NULL AND
       (change_request IS NULL OR change_request->>'operation' = 'official_correction') AND (
-        (product_system, applicant, region, service_fee_basis) = ($3, $4, $5, $7) AND effective_from IS NOT DISTINCT FROM $6
+        (product_system, applicant, region, service_fee_basis) = ($3, $4, $5, $7)
+        AND effective_from IS NOT DISTINCT FROM $6
+        AND orth_governance.price_scope_identity(source, effective_from IS NULL) =
+            orth_governance.price_scope_identity($8, $6::date IS NULL)
         OR (source->>'notice_url', source->>'attachment_url', source->>'sheet_name', source->>'row_number')
          = ($8->>'notice_url', $8->>'attachment_url', $8->>'sheet_name', $8->>'row_number')
       ))

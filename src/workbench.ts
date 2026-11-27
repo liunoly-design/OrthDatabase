@@ -2,12 +2,13 @@ import { escapeHtml as h } from "./http.ts";
 import type { EvidenceReference } from "../contracts/price-v1.d.ts";
 import type { CollectionSource, CollectionTask } from "./collection-store.ts";
 import { publishedPriceId, type CandidateSummary, type ReviewCandidate } from "./price-store.ts";
+import type { publishedPriceOrigin } from "./price-origin.ts";
 
 function page(title: string, contents: string) {
   return `<!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${h(title)} · 骨科集采</title>
+  <title>${h(title)} · 骨科集采</title>
 <style>
   body { margin: 2rem auto; padding: 0 1rem; max-width: 68rem; font: 16px/1.6 system-ui; color: #18262a }
   nav ul { display: flex; flex-wrap: wrap; gap: 1.25rem; list-style: none; padding: 0 }
@@ -18,6 +19,7 @@ function page(title: string, contents: string) {
   mark { background: #ffe59b; padding: .125rem .25rem }
   button { padding: .6rem 1rem; font: inherit; cursor: pointer }
   code { overflow-wrap: anywhere }
+  pre { overflow: auto; padding: 1rem; border: 1px solid #aebcbd }
 </style></head><body><main><h1>${h(title)}</h1>${contents}</main></body></html>`;
 }
 
@@ -68,8 +70,24 @@ export function tasksPage(tasks: CollectionTask[]) {
 export function queuePage(candidates: CandidateSummary[], showNavigation = false) {
   const rows = candidates.map((row) => `<li><a href="/ops/candidates/${h(row.price_id)}">${h(row.product_system)}
      · ${h(row.applicant)}</a> · ${h(row.status)}<br><code>${h(row.price_id)}</code></li>`).join("");
-  return page("价格复核", (showNavigation ? operationsNav("/ops") : "") +
+  return page("价格复核", (showNavigation ? operationsNav("/ops") + `<form action="/ops/prices" method="get">
+    <label>已发布价格 ID <input name="price_id" required maxlength="130"></label>
+    <button type="submit">回查原价</button></form>` : "") +
     (rows ? `<ul>${rows}</ul>` : "<p>暂无已导入的价格候选。</p>"));
+}
+
+export function priceOriginPage(origin: NonNullable<Awaited<ReturnType<typeof publishedPriceOrigin>>>) {
+  const documents = origin.documents.map(({ title, path }) =>
+    `<li><a download href="/ops${h(path)}">${h(title)}</a></li>`).join("");
+  const candidates = "candidates" in origin ? origin.candidates?.flatMap(candidate => candidate ? [
+    `<li><a href="/ops/candidates/${h(candidate.price_id)}">查阅复核记录 ${h(candidate.price_id)}</a>
+      · ${h(candidate.source.sheet_name)} · ${h(candidate.source.price_cell)}</li>`
+  ] : []).join("") : "";
+  const trace = "trace" in origin && origin.trace ? evidenceLinks(origin.trace.evidence) : "";
+  return page("价格原表回查", operationsNav("/ops") +
+    `<p>价格 ID <code>${h(origin.price_id)}</code></p><ul>${documents}${candidates ?? ""}</ul>` +
+    (trace ? `<p>${trace}</p>` : "") +
+    (origin.original_rows.length ? `<h2>原表行</h2><pre>${h(JSON.stringify(origin.original_rows, null, 2))}</pre>` : ""));
 }
 
 function evidenceLinks(evidence: EvidenceReference[]) {
@@ -120,8 +138,8 @@ export function candidatePage(
     }).join("")}</tr>`).join("");
   const nextAction = status === "待复核" ? "review" : "publish";
   const actionArea = status === "已发布"
-    ? (publicPriceUrl ? `<p><a href="${h(publicPriceUrl)}">查看公开 API 结果</a>
-        · <a href="${h(publicPriceUrl + "/evidence")}">查看公开证据与历史</a></p>` : "")
+    ? `<p><a href="/ops/prices/${h(publishedPriceId(candidate))}/origin">查看原价与版本</a>
+        ${publicPriceUrl ? ` · <a href="${h(publicPriceUrl)}">查看公开 API 结果</a>` : ""}</p>`
     : `<button type="button" disabled data-endpoint="/ops/candidates/${h(priceId)}/${nextAction}">${nextAction === "review" ? "确认复核" : "发布价格"}</button>
        <p id="result" role="status"></p><script src="/ops/workbench.js" defer></script>`;
 
@@ -130,6 +148,13 @@ export function candidatePage(
     <p><strong>${h(candidate.amount)} ${h(candidate.unit)}</strong> · ${h(candidate.applicant)} · ${h(status)}</p>
     <p>${h(candidate.region)} · ${candidate.effective_from ? `自 ${h(candidate.effective_from)} 执行` : "生效日期待核实"}
       · ${h(candidate.service_fee_basis)}</p>
+    ${source.procurement_scope ? `<h2>拟发布的计价口径</h2><p>
+      ${source.procurement_scope.tier === "alliance" ? h(source.procurement_scope.alliance_name ?? "联盟") : "省级"} ·
+      ${h(source.procurement_scope.round_id ?? "")} · ${h(source.procurement_scope.coverage)} ·
+      ${source.procurement_scope.announced_on ? "公布日 " + h(source.procurement_scope.announced_on) : "公布日未披露"}
+      </p><p>关联对象 ${h(source.procurement_scope.category_anchor_id ??
+        [source.procurement_scope.category_system?.namespace, source.procurement_scope.category_system?.value].join(" / "))}</p>
+      <p>${evidenceLinks(source.procurement_scope.basis_evidence ?? [])}</p>` : ""}
     <p>价格编码 <code>${h(publishedPriceId(candidate))}</code>
       ${change ? ` · 候选编码 <code>${h(priceId)}</code>` : ""}</p>
     ${change ? `<p><strong>${changeLabel[change.operation]}</strong> · ${candidate.target_candidate_id

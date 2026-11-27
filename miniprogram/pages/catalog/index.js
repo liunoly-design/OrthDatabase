@@ -1,13 +1,12 @@
 /** @typedef {import("../../../contracts/catalog-v1").CatalogKey} CatalogKey */
 /** @typedef {import("../../../contracts/catalog-v1").CatalogList<CatalogSystemSummary>} SystemList */
-/** @typedef {import("../../../contracts/catalog-v1").CatalogSystemSummary} CatalogSystemSummary */
+/** @typedef {import("../../../contracts/catalog-v1").PublicCatalogSystemSummary} CatalogSystemSummary */
 /** @typedef {import("../../../contracts/catalog-v1").CatalogSystemResponse} SystemResponse */
 /** @typedef {import("../../../contracts/catalog-v1").CatalogProductResponse} ProductResponse */
-/** @typedef {import("../../../contracts/catalog-v1").CatalogProductSearchHit} ProductHit */
-/** @typedef {import("../../../contracts/catalog-v1").CatalogSpecification} Specification */
+/** @typedef {import("../../../contracts/catalog-v1").PublicCatalogProductSearchHit} ProductHit */
+/** @typedef {import("../../../contracts/catalog-v1").PublicCatalogProduct} Specification */
 /** @typedef {import("../../../contracts/catalog-v1").CatalogList<Specification>} SpecificationList */
-/** @typedef {import("../../../contracts/catalog-v1").CatalogPrice} CatalogPrice */
-/** @typedef {import("../../../contracts/price-v1").EvidenceReference} EvidenceReference */
+/** @typedef {import("../../../contracts/catalog-v1").PublicCatalogPrice} CatalogPrice */
 /** @template T @typedef {T & {itemKey: string}} Keyed */
 /** @typedef {SystemResponse["system"]["members"][number]} Member */
 /** @typedef {Pick<ProductResponse["systems"][number], "system"> & {members: Keyed<Member>[]}} ProductSystem */
@@ -60,16 +59,8 @@ function requestCatalog(endpoint) {
   });
 }
 
-/** @param {EvidenceReference} ref */
-function evidence(ref) {
-  const location = "sheet_name" in ref
-    ? [ref.sheet_name, `第 ${ref.row_number} 行`, ...new Set([...(ref.price_cell ? [ref.price_cell] : []), ...ref.cells])].join(" · ")
-    : "page" in ref ? `第 ${ref.page} 页` : ref.section;
-  return { title: ref.title, url: ref.url, notice: "notice_url" in ref ? ref.notice_url : "", location };
-}
-
-/** @param {CatalogPrice} price @param {import("../../../contracts/price-v1").WorkbookEvidence} [relation] */
-function quote(price, relation) {
+/** @param {CatalogPrice} price */
+function quote(price) {
   const { price_id: id, amount, unit, price_type: type, region, effective_from: from, effective_to: to } = price;
   const open = "effective_to_basis" in price && price.effective_to_basis === "open";
   const until = "effective_to_exclusive" in price && price.effective_to_exclusive || to;
@@ -77,19 +68,14 @@ function quote(price, relation) {
     : open ? "持续有效" : "截止日期未披露";
   const period = "effective_date_text" in price && price.effective_date_text ||
     (from || until || open ? `${from ? "自 " + from + " 起" : "起始日期未披露"} · ${endText}` : "适用期未披露");
-  const sources = "source" in price ? [{
-    title: price.source.attachment_title,
-    url: price.source.attachment_url,
-    notice: price.source.notice_url,
-    location: `${price.source.sheet_name} · 第 ${price.source.row_number} 行 · ${price.source.price_cell}`
-  }] : price.evidence.map(evidence);
-  return { id, amount, unit, type, region, period, sources, relation, subject: priceSubjects[price.subject_kind],
+  return { id, amount, unit, type, region, period, subject: priceSubjects[price.subject_kind],
     hasPricePage: "source" in price };
+
 }
 
 /** @param {Member[]} members */
 function keyedMembers(members) {
-  return members.map(member => ({ ...member, itemKey: String(member.evidence.row_number) }));
+  return members.map((member, index) => ({ ...member, itemKey: keyPath(member.component) + "/" + index }));
 }
 
 Page({
@@ -185,7 +171,7 @@ Page({
           const members = keyedMembers(detail.system.members);
           this.setData({
             system: { ...detail.system, members },
-            quotes: detail.prices.map(price => quote(price, detail.system.price_links.find(link => link.price_id === price.price_id)?.evidence))
+            quotes: detail.prices.map(quote)
           });
         }
         else this.setData({ empty: "暂无这条已发布系统。" });
@@ -257,12 +243,5 @@ Page({
   /** @param {WechatMiniprogram.TouchEvent} event */
   openPrice(event) {
     navigate(pricePath + "?" + queryString({ price_id: event.currentTarget.dataset.priceId }));
-  },
-
-  /** @param {WechatMiniprogram.TouchEvent} event */
-  copySource(event) {
-    const { url } = event.currentTarget.dataset;
-    if (typeof url !== "string" || !url.startsWith("https://")) return;
-    wx.setClipboardData({ data: url, fail: () => wx.showToast({ title: "复制失败，请重试", icon: "none" }) });
   }
 });

@@ -1,7 +1,7 @@
 import express from "express";
 import type { Pool } from "pg";
 import type {
-  PriceSearchFilters, PriceSearchResponse, PublicPriceEvidence, PublicPriceWithCorrection
+  PriceSearchFilters, PriceSearchResponse, PublicPriceWithCorrection
 } from "../../contracts/price-v1.d.ts";
 
 const exactFilters = [
@@ -50,10 +50,15 @@ const filterOptions = publishedFilters.map((key) => {
 
 type PriceSearch = NonNullable<ReturnType<typeof searchConditions>>;
 
+const noticeJson = (alias: string) => `jsonb_build_object(
+  'publisher', ${alias}.source->>'publisher', 'notice_title', ${alias}.source->>'notice_title',
+  'notice_url', ${alias}.source->>'notice_url')`;
+
 function matchingPricesQuery(search: PriceSearch, systemsOnly = false) {
   return `
     SELECT COALESCE(jsonb_agg(to_jsonb(result) - 'product_alias' ||
-      jsonb_build_object('superseded_by_price_id', replacement.price_id) ORDER BY result.price_id), '[]') AS prices
+      jsonb_build_object('superseded_by_price_id', replacement.price_id, 'source', ${noticeJson("result")})
+      ORDER BY result.price_id), '[]') AS prices
     FROM (
       SELECT * FROM orth_catalog.price_search_v1
       WHERE ${search.where}${systemsOnly ? " AND subject_kind IN ('kit_category', 'kit')" : ""}
@@ -94,25 +99,19 @@ export function createPriceQueryRouter(pool: Pool) {
     `, search.values);
     res.json({ ...pricePage(prices), filters } satisfies PriceSearchResponse);
   });
-  router.get("/:priceId/evidence", async (req, res) => {
-    const { rows: [evidence] } = await pool.query<PublicPriceEvidence>(
-      "SELECT * FROM orth_catalog.price_evidence_v1 WHERE price_id = $1", [req.params.priceId]
-    );
-    if (!evidence) res.status(404).json({ error: "price_not_found" });
-    else res.json(evidence);
-  });
   router.get("/:priceId", async (req, res) => {
-    const { rows: [price] } = await pool.query<PublicPriceWithCorrection>(`
-      SELECT price.*, replacement.price_id AS superseded_by_price_id
+    const { rows: [row] } = await pool.query<{ snapshot: PublicPriceWithCorrection }>(`
+      SELECT to_jsonb(price) || jsonb_build_object('source', ${noticeJson("price")},
+        'superseded_by_price_id', replacement.price_id) AS snapshot
       FROM orth_catalog.price_v1 AS price
       LEFT JOIN orth_catalog.price_v1 AS replacement ON replacement.supersedes_price_id = price.price_id
       WHERE price.price_id = $1
     `, [req.params.priceId]);
-    if (!price) {
+    if (!row) {
       res.status(404).json({ error: "price_not_found" });
       return;
     }
-    const { superseded_by_price_id, ...snapshot } = price;
+    const { superseded_by_price_id, ...snapshot } = row.snapshot;
     res.json(req.query.include_correction === "1" ? { ...snapshot, superseded_by_price_id } : snapshot);
   });
   return router;

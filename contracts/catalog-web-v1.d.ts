@@ -11,16 +11,22 @@ export interface WebSource {
   title: string;
   location: string;
 }
-export interface WebNationalPrice {
+export interface WebQuote {
   price_id: string;
   amount: string;
-  unit: string;
-  round_id: string;
+  unit: string | null;
+  round_id: string | null;
   subject: string;
   subject_kind: CatalogPrice["subject_kind"];
   category_price: boolean;
-  source: WebSource;
+  tier: "national" | "alliance" | "provincial" | null;
+  region: string;
+  alliance_name: string | null;
+  date_basis: "effective" | "announced" | null;
+  date: string | null;
+  record_status: "published" | "superseded";
 }
+export type WebNationalPrice = WebQuote & { unit: string; round_id: string; tier: "national" };
 export interface WebNationalPrices {
   kind: "verified" | "multiple" | "unverified";
   candidates: WebNationalPrice[];
@@ -42,11 +48,27 @@ export interface WebCatalogRow extends WebObjectKey, WebPublicIdentifiers {
   enterprise_role: string | null;
   certificate_name: string | null;
   national_price: WebNationalPrices;
-  alliance_price: WebNationalPrice | null;
-  latest_provincial_price: WebNationalPrice | null;
-  highest_provincial_price: WebNationalPrice | null;
+  alliance_price: WebQuote | null;
+  latest_provincial_price: WebQuote | null;
+  highest_provincial_price: WebQuote | null;
+  price_notes: Partial<Record<"alliance_price" | "latest_provincial_price" | "highest_provincial_price", "multiple" | "not_comparable">>;
 }
 
+export interface WebPriceDetail extends WebQuote {
+  price_type: CatalogPrice["price_type"];
+  applicant: string | null;
+  effective_from: string | null;
+  effective_to: string | null;
+  effective_date_text: string | null;
+  announced_on: string | null;
+  service_fee_basis: string;
+  pack_quantity: number | null;
+  coverage: string | null;
+  record_version: number;
+  supersedes_price_id: string | null;
+  superseded_by_price_id: string | null;
+  objects: (WebObjectKey & { name: string })[];
+}
 export interface WebCatalogSearch {
   items: WebCatalogRow[];
   categories: string[];

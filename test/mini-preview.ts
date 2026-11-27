@@ -119,7 +119,6 @@ async function createPreview(base: string, document: Document) {
 }
 
 const noticeUrl = "https://ybj.hunan.gov.cn/ybj/first113541/firstF/f3113607/202409/t20240919_33458275.html";
-const attachmentUrl = "https://ybj.hunan.gov.cn/ybj/first113541/firstF/f3113607/202409/33458275/files/0ac80457057341528553dae98aee88b0.xls";
 
 export async function checkMiniPricePage(base: string, priceId: string) {
   await withMiniPreview(base, async ({ open, settle, copied, requested }) => {
@@ -127,16 +126,15 @@ export async function checkMiniPricePage(base: string, priceId: string) {
     const text = view.dom?.textContent ?? "";
     assert.match(text, /5896\.00 元\/套/);
     assert.match(text, /湖南省医疗保障局/);
-    assert.match(text, /Sheet1\s*·\s*第 5 行\s*·\s*G5/);
+    assert.doesNotMatch(text, /Sheet1\s*·\s*第 5 行\s*·\s*G5/);
     assert.ok(view.querySelector("#share-price"), "已发布价格应提供小程序分享入口");
     assert.equal(share(), `/${route}?price_id=${priceId}`);
     const notice = view.querySelector("#copy-notice");
-    const attachment = view.querySelector("#copy-attachment");
-    assert.ok(notice && attachment);
+    assert.equal(view.querySelector("#copy-attachment"), undefined);
+    assert.ok(notice);
     notice.dispatchEvent("tap");
-    attachment.dispatchEvent("tap");
     await settle();
-    assert.deepEqual(copied, [noticeUrl, attachmentUrl]);
+    assert.deepEqual(copied, [noticeUrl]);
 
     const missing = await open(`/${route}?price_id=missing-contract-id`);
     assert.equal(requested(), `${base}/api/v1/prices/missing-contract-id?include_correction=1`);
@@ -206,8 +204,8 @@ export async function checkMiniPriceSearch(base: string, priceId: string) {
     assert.ok(recipientText.includes(priceId));
     assert.match(recipientText, /5896\.00 元\/套/);
     assert.match(recipientText, /湖南省医疗保障局/);
-    assert.match(recipientText, /Sheet1\s*·\s*第 5 行\s*·\s*G5/);
-    for (const [selector, url] of [["#copy-notice", noticeUrl], ["#copy-attachment", attachmentUrl]]) {
+    assert.doesNotMatch(recipientText, /Sheet1\s*·\s*第 5 行\s*·\s*G5/);
+    for (const [selector, url] of [["#copy-notice", noticeUrl]]) {
       const button = recipient.view.querySelector(selector);
       assert.ok(button);
       button.dispatchEvent("tap");
@@ -316,7 +314,7 @@ export async function checkMiniCatalogPages(base: string, capture?: (name: strin
 
     const price = await open(navigation()!);
     assert.match(price.view.dom?.textContent ?? "", /5896\.00 元\/套/);
-    assert.match(price.view.dom?.textContent ?? "", /G2/);
+    assert.doesNotMatch(price.view.dom?.textContent ?? "", /G2/);
     const related = price.view.querySelector("#catalog-systems");
     assert.ok(related);
     related.dispatchEvent("tap");
@@ -328,9 +326,9 @@ export async function checkMiniCatalogPages(base: string, capture?: (name: strin
     reverse.querySelector("#system-GH0101003129")!.dispatchEvent("tap");
     await settle();
     const system = (await open(navigation()!)).view;
-    assert.match(system.dom?.textContent ?? "", /第 9734 行/);
-    assert.match(system.dom?.textContent ?? "", /产品系统类别计价[\s\S]*G2/);
-    assert.match(system.dom?.textContent ?? "", /报价关联依据[\s\S]*J9734/);
+    assert.doesNotMatch(system.dom?.textContent ?? "", /第 9734 行/);
+    assert.match(system.dom?.textContent ?? "", /产品系统类别计价/);
+    assert.doesNotMatch(system.dom?.textContent ?? "", /报价关联依据[\s\S]*J9734/);
     capture?.("mini-system-composition", system.dom!.outerHTML);
     system.querySelector("#member-" + accessory)!.dispatchEvent("tap");
     await settle();
@@ -358,13 +356,14 @@ export async function checkMiniCatalogPages(base: string, capture?: (name: strin
     assert.match(text, /2600\.00 元/);
     assert.match(text, /计价单位未披露/);
     assert.match(text, /适用期未披露/);
-    assert.match(text, /AA9734/);
+    assert.doesNotMatch(text, /AA9734/);
     capture?.("mini-product-price", detail.dom!.outerHTML);
     detail.querySelector("#spec-" + spec)!.dispatchEvent("tap");
     await settle();
     const specification = (await open(navigation()!)).view;
     assert.match(specification.dom?.textContent ?? "", /GB-6 125mm/);
-    assert.match(specification.dom?.textContent ?? "", /所属部件报价[\s\S]*AA9734/);
+    assert.match(specification.dom?.textContent ?? "", /所属部件报价/);
+    assert.doesNotMatch(specification.dom?.textContent ?? "", /AA9734/);
 
     const missing = (await open(catalog + "?mode=systems&namespace=gh-hd2024-1")).view;
     missing.querySelector("#catalog-search")!.dispatchEvent("submit", { detail: { value: { q: "不存在的系统" } } });

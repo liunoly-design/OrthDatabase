@@ -27,7 +27,7 @@ export const sourceRows: SourceRow[] = [
       Q: "国械注准20173130995" } }
 ];
 
-export async function seedWebCatalog(owner: Pool, rows = sourceRows) {
+export async function seedWebCatalog(owner: Pool, rows = sourceRows, skipPrices: string[] = []) {
   await owner.query(`
     INSERT INTO orth_governance.catalog_replay (replay_id, parser_version, evidence_version, scope, supply_source, award_source)
     VALUES ($1, 'joint-catalog-xlsx/1', $1, '{}', jsonb_build_object('sha256', $1::text), '{}')
@@ -56,6 +56,7 @@ export async function seedWebCatalog(owner: Pool, rows = sourceRows) {
   `, [replay, JSON.stringify(rows)]);
 
   for (const price of sample.prices) {
+    if (skipPrices.includes(price.price_id)) continue;
     if (price.subject_kind === "kit_category") {
       await owner.query(`
         INSERT INTO orth_governance.import_candidate

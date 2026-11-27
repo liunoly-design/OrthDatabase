@@ -7,7 +7,7 @@ import type {
   WebNationalPrices, WebNmpaRecord, WebObjectKind, WebPublicIdentifiers, WebSearchFields, WebSource
 } from "../../contracts/catalog-web-v1.d.ts";
 import { validCatalogKeyPart } from "./catalog-system-query.ts";
-import { catalogAwards, nationalPrices } from "./catalog-web-prices.ts";
+import { catalogAwards, catalogPrices, emptyRegionalPrices } from "./catalog-web-prices.ts";
 import { findOfficialCompanyProducts, findOfficialInsuranceCode, historicalInsuranceSource, officialArchiveRecords, officialInsuranceBindings } from "./catalog-web-authority.ts";
 
 type Db = Pick<PoolClient, "query">;
@@ -151,6 +151,7 @@ const udiProjection = `
 `;
 const objects = [...objectSources.map(([kind, view]) => objectProjection(kind, view)), udiProjection].join(" UNION ALL ");
 const missingNationalPrice: WebNationalPrices = { kind: "unverified", candidates: [] };
+const missingPrices = { national_price: missingNationalPrice, ...emptyRegionalPrices };
 
 function directRegistrations(snapshot: ObjectSnapshot) {
   return "identifiers" in snapshot ? snapshot.identifiers.filter(id =>
@@ -191,7 +192,7 @@ function catalogName(row: ObjectRow) {
   return suffix && name.endsWith(suffix) && name.length > suffix.length ? name.slice(0, -suffix.length) : name;
 }
 
-function webRow(row: ObjectRow, price: WebNationalPrices,
+function webRow(row: ObjectRow, prices: typeof missingPrices,
   authority = authorityOf(row), enterpriseFilter?: string): WebCatalogRow {
   const { kind, namespace, value, category, enterprise, enterprise_role, certificate_name } = row;
   const matching = enterpriseFilter ? enterpriseRecords(row, authority)
@@ -201,8 +202,7 @@ function webRow(row: ObjectRow, price: WebNationalPrices,
     kind, key: { namespace, value }, system_id: row.system_id, name: catalogName(row),
     specification: row.specification, manufacturer_reference: row.udi?.manufacturer_reference ?? null, category,
     enterprise: shown?.name ?? enterprise, enterprise_role: shown?.role ?? enterprise_role,
-    certificate_name, ...publicIdentifiers(row, authority), national_price: price,
-    alliance_price: null, latest_provincial_price: null, highest_provincial_price: null
+    certificate_name, ...publicIdentifiers(row, authority), ...prices
   };
 }
 
@@ -338,7 +338,7 @@ export async function searchWebCatalog(db: Db, filters: WebFilters): Promise<Web
     { join: searchJoin, priority });
   const legacy = selected.filter(row => row.kind !== "udi");
   const awards = await catalogAwards(db, [...new Set(legacy.map(row => row.snapshot.scope.round_id))]);
-  const prices = await nationalPrices(db, legacy, awards);
+  const prices = await catalogPrices(db, legacy, awards);
   const pricesById = new Map(legacy.map((row, index) => [row.system_id, prices[index]]));
   const { rows: categories } = await db.query<{ category: string }>(`
     SELECT DISTINCT category FROM (
@@ -351,7 +351,7 @@ export async function searchWebCatalog(db: Db, filters: WebFilters): Promise<Web
     ) AS published WHERE category IS NOT NULL AND category <> '' ORDER BY category
   `, [kind]);
   return {
-    items: selected.map(row => webRow(row, pricesById.get(row.system_id) ?? missingNationalPrice, undefined, fields.enterprise)),
+    items: selected.map(row => webRow(row, pricesById.get(row.system_id) ?? missingPrices, undefined, fields.enterprise)),
     categories: categories.map(({ category }) => category),
     previous, next
   };
@@ -384,8 +384,8 @@ export async function webCatalogArchive(db: Db, kind: WebObjectKind, namespace: 
   `, [namespace, value, kind]);
   if (!object) return null;
   const { snapshot } = object;
-  const [price] = object.kind === "udi" ? [missingNationalPrice]
-    : await nationalPrices(db, [object], await catalogAwards(db, [snapshot.scope.round_id]));
+  const [price] = object.kind === "udi" ? [missingPrices]
+    : await catalogPrices(db, [object], await catalogAwards(db, [snapshot.scope.round_id]));
   const specification = specificationOf(object);
   const authority = authorityOf(object);
   const enterprises = enterpriseRecords(object, authority);

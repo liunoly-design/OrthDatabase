@@ -15,6 +15,8 @@ export const pricePage = publicPage("公开价格查询", `
         <dl>
           <dt>价格编码</dt><dd id="original-price-code"></dd>
           <dt>计价对象</dt><dd id="subject-kind"></dd>
+          <dt>采购轮次</dt><dd id="round"></dd>
+          <dt>价格状态</dt><dd id="price-business-status">已发布</dd>
           <dt id="region-label">适用地区</dt><dd id="region"></dd>
           <dt>价格记录适用期</dt><dd id="effective-period"></dd>
           <dt>伴随服务费</dt><dd id="service-fee"></dd>
@@ -23,17 +25,12 @@ export const pricePage = publicPage("公开价格查询", `
           <a id="local-execution-link" hidden>查看本轮地方执行依据</a>
         </p>
         <p id="regional-policy" hidden><a>查看该地区的政策与执行价</a></p>
+        <p><a id="previous-price" hidden>查看更正前价格</a> <a id="corrected-price" hidden>查看正式更正版</a></p>
         <p id="catalog-systems" hidden><a>查看已核验的具体系统</a></p>
       </section>
       <section class="card">
-        <h2>官方出处</h2>
+        <h2>官方公告</h2>
         <p id="publisher"></p>
         <p class="source"><a id="notice" target="_blank" rel="noopener noreferrer" hidden></a></p>
-        <p class="source"><a id="attachment" target="_blank" rel="noopener noreferrer" hidden></a></p>
-        <p class="location" id="location"></p>
-        <p class="source" id="local-award-evidence" hidden>地方中选清单 ·
-          <a id="local-award-link" target="_blank" rel="noopener noreferrer" hidden></a>
-          <span class="location" id="local-award-location"></span>
-        </p>
       </section>
     </article>`, "price.js");

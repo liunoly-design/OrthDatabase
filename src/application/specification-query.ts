@@ -1,10 +1,11 @@
 import express from "express";
 import type { Pool } from "pg";
 import type {
-  ComponentPrice, SpecificationIdentifier, SpecificationLookupResponse, SpecificationPrice,
-  SpecificationPriceTrace, SpecificationTrace, TracePriceDetail
+  ComponentPrice, PublicTracePriceDetail, SpecificationIdentifier, SpecificationLookupResponse, SpecificationPrice,
+  SpecificationPriceTrace, SpecificationTrace
 } from "../../contracts/specification-v1.d.ts";
 import { parseIdentifierKey } from "../specification-input.ts";
+import { specificationQuote, traceQuote, withoutEvidence } from "./price-business.ts";
 
 interface TraceRow extends Omit<SpecificationTrace, "prices"> {
   prices: SpecificationPrice[];
@@ -111,7 +112,16 @@ export function createSpecificationQueryRouter(pool: Pool) {
     }
     const last = results[pageSize - 1];
     const next_cursor = results.length > pageSize ? `${last.match_kind}:${last.specification.id}` : null;
-    res.json({ contract_version: 1, status, matches, component_matches, related, next_cursor } satisfies SpecificationLookupResponse);
+    const publicTrace = ({ specification, matched_identifiers, identifiers, relations,
+      prices, component_prices, published_price_links }: SpecificationTrace) => ({
+      specification: withoutEvidence(specification), matched_identifiers: matched_identifiers.map(withoutEvidence),
+      identifiers: identifiers.map(withoutEvidence), relations: relations.map(({ id, left_spec_id, right_spec_id }) => ({ id, left_spec_id, right_spec_id })),
+      prices: prices.map(specificationQuote),
+      component_prices: component_prices.map(traceQuote),
+      published_price_links: published_price_links.map(link => link.relationship === "category_award_example" ? withoutEvidence(link) : link)
+    });
+    res.json({ contract_version: 1, status, next_cursor, matches: matches.map(publicTrace),
+      component_matches: component_matches.map(publicTrace), related: related.map(publicTrace) } satisfies SpecificationLookupResponse);
   });
   router.get("/prices/:priceId", async (req, res) => {
     const { rows: [row] } = await pool.query<{
@@ -125,7 +135,7 @@ export function createSpecificationQueryRouter(pool: Pool) {
     `, [req.params.priceId]);
     if (row) {
       res.json({ contract_version: 1, subject_kind: "product_spec", product_spec_id: row.spec_id, currency: "CNY",
-        ...presentPrice(row.price, row.identifiers) } satisfies TracePriceDetail);
+        ...specificationQuote(presentPrice(row.price, row.identifiers)) } satisfies PublicTracePriceDetail);
       return;
     }
     const { rows: [component] } = await pool.query<{ snapshot: ComponentPrice }>(
@@ -133,7 +143,7 @@ export function createSpecificationQueryRouter(pool: Pool) {
     );
     if (component) {
       res.json({ contract_version: 1, subject_kind: "component", currency: "CNY",
-        ...component.snapshot } satisfies TracePriceDetail);
+        ...traceQuote(component.snapshot) } satisfies PublicTracePriceDetail);
     } else {
       res.status(404).json({ error: "price_not_found" });
     }

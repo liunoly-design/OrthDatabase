@@ -1,4 +1,5 @@
 import { createSpecificationQueryRouter } from "./application/specification-query.ts";
+import { resolve } from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import express from "express";
 import { createHttpApp, handleHttpError } from "./http.ts";
@@ -70,7 +71,7 @@ function governanceRouter({ pool, publisherPool, dataDir, operator }: Governance
       res.sendStatus(404);
       return;
     }
-    res.download(attachmentPath(dataDir, file.digest, file.format), file.title + "." + file.format);
+    res.download(attachmentPath(".", file.digest, file.format), file.title + "." + file.format, { root: resolve(dataDir) });
   });
 
   router.post("/candidates/:priceId/review", async (req, res) => {

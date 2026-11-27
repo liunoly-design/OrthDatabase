@@ -4,6 +4,7 @@ import { httpsUrl, object, parseChangeRequest, parseDate, parseGovernanceEvidenc
 import { parseSupplyManifest, extractSupplyEvidence } from "./supply-evidence.ts";
 import type { PriceSource } from "../contracts/price-v1.d.ts";
 import type { Candidate } from "./price-store.ts";
+import { parseProcurementScope } from "./procurement-scope.ts";
 
 function parseLocalAwardReference(input: unknown): PriceSource["local_award_reference"] {
   if (input === undefined) return undefined;
@@ -39,6 +40,8 @@ export function parseImportManifest(input: unknown) {
   }
 
   const localAward = parseLocalAwardReference(manifest.local_award_reference);
+  const region = text("region");
+  const procurementScope = parseProcurementScope(manifest.procurement_scope, region, null, true);
   const source: PriceSource = {
     publisher: text("publisher"),
     notice_title: text("notice_title"),
@@ -50,7 +53,8 @@ export function parseImportManifest(input: unknown) {
     sha256: text("sha256"),
     sheet_name: text("sheet_name"),
     row_number: rowNumber,
-    price_cell: `G${rowNumber}`
+    price_cell: `G${rowNumber}`,
+    ...(procurementScope ? { procurement_scope: procurementScope } : {})
   };
   if (!/^[a-f0-9]{64}$/.test(source.sha256)) throw new Error("sha256 必须是 64 位小写十六进制摘要");
   return {
@@ -58,7 +62,7 @@ export function parseImportManifest(input: unknown) {
     governance: parseGovernanceEvidence(manifest.governance),
     change: parseChangeRequest(manifest.change),
     supply: parseSupplyManifest(manifest.supply),
-    region: text("region"),
+    region,
     effective_from: effectiveFrom,
     service_fee_basis: text("service_fee_basis")
   };
@@ -88,8 +92,8 @@ function readResults(source: PriceSource, attachment: Buffer): { sheet: WorkShee
     }
   } else {
     const sheet = read(attachment, { type: "buffer", sheets: source.sheet_name, cellHTML: false }).Sheets[source.sheet_name];
-    if (sheet?.A2?.v === "国家组织人工关节集中带量采购协议期满接续中选结果" &&
-        sheet.B3?.v === "产品系统类别" && sheet.E3?.v === "申报企业" &&
+    if ((sheet?.A2?.v === "国家组织人工关节集中带量采购协议期满接续中选结果" || source.procurement_scope) &&
+        sheet?.B3?.v === "产品系统类别" && sheet.E3?.v === "申报企业" &&
         sheet.G3?.v === "申报产品系统类别" && sheet.G4?.v === "中选价格") {
       return { sheet, headerRows: [2, 3, 4] };
     }
@@ -169,7 +173,8 @@ function candidateFromResults(
   const sourcePriceId = "aj_" + sha256(JSON.stringify(identity)).slice(0, 32);
   const candidateId = change
     ? "aj_" + sha256(JSON.stringify([sourcePriceId, change.operation, change.target_price_id,
-      change.target_record_version, details, region, effective_from, service_fee_basis])).slice(0, 32)
+      change.target_record_version, details, region, effective_from, service_fee_basis,
+      ...(source.procurement_scope ? [source.procurement_scope] : [])])).slice(0, 32)
     : sourcePriceId;
   return {
     price_id: candidateId, source_price_id: sourcePriceId,

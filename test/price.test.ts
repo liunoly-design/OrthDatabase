@@ -11,7 +11,7 @@ import type { PriceSearchResponse } from "../contracts/price-v1.d.ts";
 import { createApp } from "../src/app.ts";
 import { checkMiniPricePage, checkMiniPriceSearch, checkMiniSpecFollowup } from "./mini-preview.ts";
 import { testDatabase } from "./postgres.ts";
-import { checkWebPricePage } from "./web-price-preview.ts";
+import { checkWebPricePage, publicPriceFixture } from "./web-price-preview.ts";
 
 const exec = promisify(execFile);
 
@@ -133,7 +133,7 @@ test("复核湖南正式中选原表并发布后，才可用 price_id 查到套�
   assert.equal(published.status, 200);
   const { published_at, ...snapshot } = await published.json();
   assert.match(published_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-  assert.deepEqual(snapshot, expected);
+  assert.deepEqual(snapshot, publicPriceFixture(expected));
   const { rows } = await readPublishedPrice();
   assert.deepEqual(rows, [{ ...expected, published_at }]);
 
@@ -144,7 +144,7 @@ test("复核湖南正式中选原表并发布后，才可用 price_id 查到套�
       const { published_group, superseded_by_price_id, ...result } = prices[0];
       assert.equal(published_group, "A");
       assert.equal(superseded_by_price_id, null);
-      assert.deepEqual(result, { ...expected, published_at });
+      assert.deepEqual(result, { ...publicPriceFixture(expected), published_at });
     }
     assert.deepEqual((await search({ q: "%" })).prices, []);
   });
@@ -170,10 +170,10 @@ test("复核湖南正式中选原表并发布后，才可用 price_id 查到套�
       round_id: ["GH-HD2024-1"], published_group: ["A"], price_type: ["正式中选价"],
       pack_quantity: [null], unit: ["元/套"]
     });
-    assert.deepEqual(prices.map(({ applicant, amount, published_group, source }) =>
-      [applicant, amount, published_group, source.price_cell]).sort(), [
-      ["天津正天医疗器械有限公司", "5896.00", "A", "G5"],
-      ["嘉思特医疗器材（天津）股份有限公司", "5907.00", "A", "G6"]
+    assert.deepEqual(prices.map(({ applicant, amount, published_group }) =>
+      [applicant, amount, published_group]).sort(), [
+      ["天津正天医疗器械有限公司", "5896.00", "A"],
+      ["嘉思特医疗器材（天津）股份有限公司", "5907.00", "A"]
     ].sort());
     assert.deepEqual(prices.map(({ price_id }) => price_id).sort(), [price_id, second].sort());
     for (const mismatched of [
@@ -203,14 +203,14 @@ test("复核湖南正式中选原表并发布后，才可用 price_id 查到套�
     assert.deepEqual(JSON.parse(stdout), { price_id });
     const response = await price();
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ...expected, published_at });
+    assert.deepEqual(await response.json(), { ...publicPriceFixture(expected), published_at });
   });
 
   await t.test("治理服务停止后，独立应用 API 与小程序仍可打开最后发布的价格", async () => {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     const response = await price();
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ...expected, published_at });
+    assert.deepEqual(await response.json(), { ...publicPriceFixture(expected), published_at });
     assert.equal((await fetch(`${applicationBase}/ops`)).status, 404);
     await checkMiniPricePage(applicationBase, price_id);
   });

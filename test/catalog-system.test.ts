@@ -93,8 +93,9 @@ test("天津正天原类别价按原编码反查八个具体系统", async (t) =
   const detail = await fetch(`${base}/api/v1${systemPath}`);
   assert.equal(detail.status, 200);
   const { system, prices }: CatalogSystemResponse = await detail.json();
-  assert.equal(system.price_links[0].evidence.price_cell, "J9734");
-  assert.deepEqual(prices, [fixture.prices[0]]);
+  assert.deepEqual(system.price_links, [{ price_id: awardId }]);
+  assert.deepEqual(prices.map(item => item.price_id), [awardId]);
+  assert.doesNotMatch(JSON.stringify(prices), /"sha256"|"price_cell"|"attachment_url"/);
 });
 
 test("套价查询结果卡区分国采中选结果与地方执行价，直接给出价格口径和原件", async (t) => {
@@ -112,8 +113,7 @@ test("套价查询结果卡区分国采中选结果与地方执行价，直接�
   assert.match(text, /全国（国采中选结果）/);
   assert.match(text, /地方执行日期以当地政策为准/);
   assert.match(text, /适用期未披露/);
-  assert.match(text, /G2/);
-  assert.ok(card.querySelector('a[href="https://hc.tjmpc.cn:10128/public/show14438.html"]'));
+  assert.doesNotMatch(text, /G2/);
   assert.ok(card.querySelector('a[href="/procurement?round_id=GH-HD2024-1"]'));
 });
 
@@ -141,7 +141,7 @@ test("从原价格页打开目录系统，逐级看到组成标签、证据与�
   t.after(() => list.defaultView?.close());
   assert.match(list.body.textContent, /5896\.00 元\/套/);
   assert.match(list.body.textContent, /计价对象\s*产品系统类别/);
-  assert.match(list.body.textContent, /G2/);
+  assert.doesNotMatch(list.body.textContent, /G2/);
   assert.ok(list.querySelector(`a[href="/prices/${awardId}"]`));
   assert.deepEqual(Array.from(list.querySelectorAll("a[href*='/catalog/systems/']")).map(link => link.getAttribute("href")?.split("/").at(-1)), systemCodes);
 
@@ -154,14 +154,14 @@ test("从原价格页打开目录系统，逐级看到组成标签、证据与�
   t.after(() => system.defaultView?.close());
   assert.match(system.body.textContent, /Glory柄XPE金聚全髋/);
   assert.match(system.body.textContent, /20241115/);
-  assert.match(system.body.textContent, /系统表[^\d]*第 9734 行/);
-  assert.match(system.body.textContent, /J9734/);
+  assert.doesNotMatch(system.body.textContent, /系统表[^\d]*第 9734 行/);
+  assert.doesNotMatch(system.body.textContent, /J9734/);
   const femoralStem = system.querySelector('a[href="/catalog/products/component/gh-hd2024-1/cc20e421-0a13-11ea-99e3-fa163e0a8baf"]');
   assert.equal(femoralStem?.textContent, "股骨柄");
   const stem = femoralStem.closest("article");
   assert.match(stem?.textContent ?? "", /已披露部件价/);
-  assert.match(stem?.textContent ?? "", /K9734/);
-  assert.ok(stem?.querySelector('a[href="https://hbyxjzcg.cn/work/show25003.html"]'));
+  assert.doesNotMatch(stem?.textContent ?? "", /K9734/);
+  assert.ok(!stem?.querySelector('a[href="https://hbyxjzcg.cn/work/show25003.html"]'));
   const [, namespace, value] = femoralStem.getAttribute("href")!.split("/").slice(-3);
   const component = fixture.components.find(entry => entry.key.namespace === namespace && entry.key.value === value);
   assert.equal(component?.evidence.sheet_name, "产品表");
@@ -176,7 +176,7 @@ test("从原价格页打开目录系统，逐级看到组成标签、证据与�
   assert.match(accessoryText, /非招标范围内部件/);
   assert.match(accessoryText, /部件编号 a235dd48-d9fa-11e9-953f-fa163e0a8baf/);
   assert.match(accessoryText, /单价未披露/);
-  assert.match(accessoryText, /K9738/);
+  assert.doesNotMatch(accessoryText, /K9738/);
 });
 
 test("系统名称按字面查、编码按原值查，未中选系统仍可打开", async (t) => {
@@ -230,13 +230,12 @@ test("暂无系统的原价保留金额、计价对象和官方证据", async (t
   const { document } = window;
   assert.match(document.body.textContent, /5900\.00 元\/套/);
   assert.match(document.body.textContent, /产品系统类别/);
-  assert.match(document.body.textContent, /G24/);
+  assert.doesNotMatch(document.body.textContent, /G24/);
   assert.match(document.body.textContent, /暂无已核验的具体系统/);
   assert.match(document.body.textContent, /适用期未披露/);
   const original = document.querySelector<HTMLAnchorElement>(`a[href="/prices/${unmatchedId}"]`);
   assert.ok(original);
   assert.equal((await fetch(original.href)).status, 200);
-  assert.ok(document.querySelector('a[href="https://hc.tjmpc.cn:10128/public/show14438.html"]'));
   assert.equal((await fetch(`${base}/api/v1${path}?after=br0ken`)).status, 400);
   assert.equal((await fetch(`${base}/api/v1/catalog/prices/unknown/systems`)).status, 404);
 
