@@ -31,14 +31,19 @@ export function procurementPricePeriod(from: string | null, to: string | null) {
   return `自 ${from} 执行${to ? ` · 截至 ${to}（不含当日）` : ""}`;
 }
 
+export function priceExecutionDisclosure(source: PriceSource, execution: ProcurementEvent) {
+  if (source.notice_url !== execution.source.url) return "沿用地方执行政策，金额以本条原件为准";
+  return procurementDisclosureLabels[execution.price_disclosure];
+}
+
 export function publishedPriceEvidence(source: PriceSource, execution?: ProcurementEvent) {
   const localAward = source.local_award_reference;
   const localAwardUrl = localAward && URL.parse(localAward.url);
   if (localAwardUrl && localAward) localAwardUrl.hash = `page=${localAward.page}`;
   const separateNotice = source.notice_url !== (execution?.source.url ?? source.attachment_url);
   return `<ul class="source">
-    ${execution ? `<li>地方执行公告 · ${procurementSourceLink(execution.source)}</li>` : ""}
-    ${separateNotice ? `<li>${h(source.publisher)} · ${officialLink(source.notice_title, source.notice_url)}</li>` : ""}
+    ${execution ? `<li>地方执行公告 · ${h(execution.source.publisher)} · ${procurementSourceLink(execution.source)}</li>` : ""}
+    ${separateNotice ? `<li>${execution ? "价格记录公告 · " : ""}${h(source.publisher)} · ${officialLink(source.notice_title, source.notice_url)}</li>` : ""}
     ${localAward ? `<li>地方中选清单 · ${officialLink(localAward.title, localAwardUrl?.href ?? "")} · PDF第${h(localAward.page)}页序号${h(localAward.serial_number)}</li>` : ""}
     <li>金额原件 · ${!execution && !separateNotice ? `${h(source.publisher)} · ` : ""}
       ${officialLink(source.attachment_title, source.attachment_url)} ·

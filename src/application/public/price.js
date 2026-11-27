@@ -62,6 +62,10 @@
         link.href = "/procurement?" + new URLSearchParams({ round_id: price.round_id });
         link.hidden = false;
       }
+    } else if (price.round_id && price.region) {
+      const policy = document.getElementById("regional-policy");
+      policy.firstElementChild.href = "/procurement?" + new URLSearchParams({ round_id: price.round_id, region: price.region });
+      policy.hidden = false;
     }
     setText("region", nationalAward ? "全国（国采中选结果）" : (price.region || "未披露"));
     setText("effective-period", from + until);

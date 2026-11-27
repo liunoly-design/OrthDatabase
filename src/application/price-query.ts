@@ -71,7 +71,7 @@ function pricePage(prices: PriceSearchResponse["prices"]) {
   };
 }
 
-export async function searchSystemPrices(pool: Pool, query: express.Request["query"]) {
+export async function searchSystemPrices(pool: Pick<Pool, "query">, query: express.Request["query"]) {
   const search = searchConditions({ q: query.q, after: query.after });
   if (!search) return null;
   const { rows: [{ prices }] } = await pool.query<Pick<PriceSearchResponse, "prices">>(

@@ -232,6 +232,10 @@ test("两地金额由真实原件导入、复核和发布，各自按执行日�
   assert.equal(localDetail.document.querySelector("#subject-kind")?.textContent, "产品系统类别");
   assert.ok(localDetail.document.querySelector('#local-award-link[href$="P020240918628974592265.pdf#page=1"]'));
   assert.ok(localDetail.document.querySelector("#national-execution[hidden]"));
+  const regionPolicy = localDetail.document.querySelector<HTMLAnchorElement>("#regional-policy:not([hidden]) a");
+  assert.ok(regionPolicy);
+  assert.equal(new URL(regionPolicy.href).searchParams.get("region"), "福建省");
+  assert.equal(new URL(regionPolicy.href).searchParams.get("round_id"), "GH-HD2024-1");
 
   await t.test("正式更正仍可按所属地区的执行政策回查，保留新旧价各自的有效日期", async () => {
     const manifest = JSON.parse(await readFile("samples/fujian-joint-results.json", "utf8"));
@@ -265,6 +269,21 @@ test("两地金额由真实原件导入、复核和发布，各自按执行日�
       [correctedId, "5900.00", "2025-03-01"]);
     assert.equal(corrected.source.notice_url, "https://example.test/official-correction");
     assert.equal(corrected.execution.source.url, officialFujianNotice);
+
+    for (const path of ["/catalog/quotes?q=天津正天", "/procurement?round_id=GH-HD2024-1&region=福建省&date=2025-03-01"]) {
+      const response = await fetch(base + encodeURI(path));
+      assert.equal(response.status, 200);
+      const correctedPage = new JSDOM(await response.text());
+      try {
+        const card = correctedPage.window.document.querySelector(`a[href="/prices/${correctedId}"]`)?.closest("article");
+        assert.ok(card);
+        assert.match(card.textContent ?? "", /沿用地方执行政策，金额以本条原件为准/);
+        assert.doesNotMatch(card.textContent ?? "", /按引用的国家正式中选价执行/);
+        assert.ok(card.querySelector('a[href="https://example.test/official-correction"]'));
+      } finally {
+        correctedPage.window.close();
+      }
+    }
 
     const backdatedId = await publishCorrection(correctedId, "5920", "2025-02-01", "https://example.test/backdated-correction");
     const { prices: [preceding] } = await query({ ...fujianQuery, date: "2025-01-31" });

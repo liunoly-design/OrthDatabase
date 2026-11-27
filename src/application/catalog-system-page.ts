@@ -8,9 +8,9 @@ import { escapeHtml as h } from "../http.ts";
 import { catalogPricePeriod } from "./catalog-period.ts";
 import { publicPage, searchStatus } from "./page.ts";
 import {
-  officialLink, priceSubjectLabels, procurementDisclosureLabels, procurementPricePeriod, publishedPriceEvidence
+  officialLink, priceExecutionDisclosure, priceSubjectLabels, procurementPricePeriod, publishedPriceEvidence
 } from "./price-card.ts";
-import { queryProcurementPriceContexts, type ProcurementPriceContext } from "./procurement-query.ts";
+import { queryProcurementPriceContexts, readPriceSnapshot, type ProcurementPriceContext } from "./procurement-query.ts";
 import { searchSystemPrices } from "./price-query.ts";
 import {
   catalogSystemStatus, priceSystemFilters, queryCatalogPrice, queryCatalogPricedComponents, queryCatalogSystem,
@@ -83,7 +83,7 @@ function priceCard(
       ${price.unit === null ? "<dt>计价单位</dt><dd>计价单位未披露</dd>" : ""}
     </dl>
     ${nationalAward ? `<p>地方执行日期以当地政策为准。${localLookup ? `<a href="${h(localLookup)}">查看本轮地方执行依据</a>` : ""}</p>` : ""}
-    ${context ? `<p>${h(procurementDisclosureLabels[context.execution.price_disclosure])}</p>` : ""}
+    ${context && "source" in price ? `<p>${h(priceExecutionDisclosure(price.source, context.execution))}</p>` : ""}
     ${priceEvidence(price, context?.execution)}
     ${association ? `<details class="source"><summary>核对系统与报价的关联证据</summary>${workbookEvidence(association)}</details>` : ""}
   </article>`;
@@ -164,10 +164,13 @@ export function createCatalogSystemPageRouter(pool: Pool) {
   });
   router.get("/quotes", async (req, res) => {
     const q = typeof req.query.q === "string" ? req.query.q : "";
-    const results = await searchSystemPrices(pool, req.query);
+    const { results, contexts } = await readPriceSnapshot(pool, async reader => {
+      const results = await searchSystemPrices(reader, req.query);
+      const contexts = await queryProcurementPriceContexts(reader, results?.prices.map(price => price.price_id) ?? []);
+      return { results, contexts };
+    });
     if (!results) res.status(400);
     const next = results?.next_cursor && new URLSearchParams({ q, after: results.next_cursor });
-    const contexts = await queryProcurementPriceContexts(pool, results?.prices.map(price => price.price_id) ?? []);
     res.send(catalogPage("查询套价", `
       <p><a href="${systemsPath}">按名称或编码查具体系统</a></p>
       <form method="get" action="/catalog/quotes" role="search" data-catalog-search>
@@ -189,16 +192,18 @@ export function createCatalogSystemPageRouter(pool: Pool) {
       res.status(400).send(catalogPage("系统详情", `<p class="state state-error" role="alert">系统编码无效。</p><p><a href="${systemsPath}">返回按系统查</a></p>`));
       return;
     }
-    const detail = await queryCatalogSystem(pool, { namespace, value });
-    if (!detail) {
+    const result = await readPriceSnapshot(pool, async reader => {
+      const detail = await queryCatalogSystem(reader, { namespace, value });
+      if (!detail) return null;
+      const components = await queryCatalogPricedComponents(reader, detail.system);
+      const contexts = await queryProcurementPriceContexts(reader, detail.prices.map(price => price.price_id));
+      return { detail, components, contexts };
+    });
+    if (!result) {
       res.status(404).send(catalogPage("系统详情", `<p class="state state-info">暂无这条已发布系统。</p><p><a href="${systemsPath}">返回按系统查</a></p>`));
       return;
     }
-    const [components, contexts] = await Promise.all([
-      queryCatalogPricedComponents(pool, detail.system),
-      queryProcurementPriceContexts(pool, detail.prices.map(price => price.price_id))
-    ]);
-    res.send(detailPage(detail, components, contexts));
+    res.send(detailPage(result.detail, result.components, result.contexts));
   });
   router.get("/prices/:priceId/systems", async (req, res) => {
     const filters = priceSystemFilters(req.query);
@@ -208,21 +213,24 @@ export function createCatalogSystemPageRouter(pool: Pool) {
         <p><a href="/">返回价格查询</a></p>`));
       return;
     }
-    const price = await queryCatalogPrice(pool, priceId);
-    if (!price) {
+    const result = await readPriceSnapshot(pool, async reader => {
+      const price = await queryCatalogPrice(reader, priceId);
+      if (!price) return null;
+      const systems = await queryCatalogSystems(reader, filters, priceId);
+      const contexts = await queryProcurementPriceContexts(reader, [priceId]);
+      return { price, systems, context: contexts.get(priceId) };
+    });
+    if (!result) {
       res.status(404).send(catalogPage("报价关联的具体系统", `<p class="state state-info">暂无这条已发布价格。</p>
         <p><a href="/">返回价格查询</a></p>`));
       return;
     }
-    const [results, contexts] = await Promise.all([
-      queryCatalogSystems(pool, filters, priceId),
-      queryProcurementPriceContexts(pool, [priceId])
-    ]);
+    const { price, systems, context } = result;
     res.send(catalogPage("报价关联的具体系统", `
-      ${priceCard(price, contexts.get(priceId))}
+      ${priceCard(price, context)}
       <section aria-labelledby="verified-systems">
         <h2 id="verified-systems">已核验的具体系统</h2>
-        ${systemResults(results, "暂无已核验的具体系统。", `/catalog/prices/${encodeURIComponent(priceId)}/systems`)}
+        ${systemResults(systems, "暂无已核验的具体系统。", `/catalog/prices/${encodeURIComponent(priceId)}/systems`)}
       </section>`));
   });
   return router;

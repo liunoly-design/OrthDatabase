@@ -1,5 +1,5 @@
 import express from "express";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import type { ProcurementResponse } from "../../contracts/procurement-v1.d.ts";
 
 const pageSize = 30;
@@ -53,7 +53,24 @@ export async function queryProcurement(
   };
 }
 
-export async function queryProcurementPriceContexts(pool: Pool, priceIds: readonly string[]) {
+// A published correction can retain its price ID. Cards and their execution evidence
+// must come from the same snapshot even while an operator publishes a correction.
+export async function readPriceSnapshot<T>(pool: Pool, read: (client: PoolClient) => Promise<T>) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const result = await read(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function queryProcurementPriceContexts(pool: Pick<Pool, "query">, priceIds: readonly string[]) {
   if (!priceIds.length) return new Map<string, ProcurementPriceContext>();
   const { rows } = await pool.query<ProcurementPriceContext & { price_id: string }>(`
     SELECT price_id, result->'execution' AS execution, applicable_to

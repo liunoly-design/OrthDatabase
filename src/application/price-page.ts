@@ -16,12 +16,13 @@ export const pricePage = publicPage("公开价格查询", `
           <dt>价格编码</dt><dd id="original-price-code"></dd>
           <dt>计价对象</dt><dd id="subject-kind"></dd>
           <dt id="region-label">适用地区</dt><dd id="region"></dd>
-          <dt>价格有效期</dt><dd id="effective-period"></dd>
+          <dt>价格记录适用期</dt><dd id="effective-period"></dd>
           <dt>伴随服务费</dt><dd id="service-fee"></dd>
         </dl>
         <p id="national-execution" hidden>地方执行日期以当地政策为准。
           <a id="local-execution-link" hidden>查看本轮地方执行依据</a>
         </p>
+        <p id="regional-policy" hidden><a>查看该地区的政策与执行价</a></p>
         <p id="catalog-systems" hidden><a>查看已核验的具体系统</a></p>
       </section>
       <section class="card">

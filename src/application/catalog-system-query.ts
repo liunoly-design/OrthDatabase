@@ -78,7 +78,7 @@ function systemPage(rows: { snapshot: CatalogSystemSummary }[]): CatalogList<Cat
 }
 
 export async function queryCatalogSystems(
-  pool: Pool, { q, namespace, status, cursor }: SystemFilters, priceId?: string
+  pool: Pick<Pool, "query">, { q, namespace, status, cursor }: SystemFilters, priceId?: string
 ) {
   const { rows } = await pool.query<{ snapshot: CatalogSystemSummary }>(`
     SELECT system.snapshot - 'members' - 'price_links' AS snapshot
@@ -97,7 +97,7 @@ export async function queryCatalogSystems(
   return systemPage(rows);
 }
 
-export async function queryCatalogSystem(pool: Pool, { namespace, value }: CatalogKey): Promise<CatalogSystemResponse | null> {
+export async function queryCatalogSystem(pool: Pick<Pool, "query">, { namespace, value }: CatalogKey): Promise<CatalogSystemResponse | null> {
   const { rows: [detail] } = await pool.query<{ system: CatalogSystem; prices: CatalogPrice[] }>(`
     SELECT system.snapshot AS system, ARRAY(
       SELECT price.snapshot
@@ -111,14 +111,14 @@ export async function queryCatalogSystem(pool: Pool, { namespace, value }: Catal
   return detail ? { contract_version: 1, ...detail } : null;
 }
 
-export async function queryCatalogPrice(pool: Pool, priceId: string): Promise<CatalogPrice | null> {
+export async function queryCatalogPrice(pool: Pick<Pool, "query">, priceId: string): Promise<CatalogPrice | null> {
   const { rows: [price] } = await pool.query<{ snapshot: CatalogPrice }>(`
     SELECT snapshot FROM orth_catalog.catalog_price_v1 WHERE price_id = $1
   `, [priceId]);
   return price?.snapshot ?? null;
 }
 
-export async function queryCatalogPricedComponents(pool: Pool, system: CatalogSystem) {
+export async function queryCatalogPricedComponents(pool: Pick<Pool, "query">, system: CatalogSystem) {
   const components = system.members.map(member => member.component);
   if (!components.length) return [];
   const { rows } = await pool.query<CatalogKey>(`
