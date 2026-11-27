@@ -2,6 +2,8 @@
 
 验收日期为 2026-11-27。集成分支为 `codex/issue-26-catalog-integration`，基线为 T1 `3c9cd10d77d7955b7470c89af1dbddb24b78fa2a`。合流保留 [#23](https://github.com/liunoly-design/OrthDatabase/issues/23) `a61c86836afa1e7ef6c8597c6b95880beccd3f75`、[#24](https://github.com/liunoly-design/OrthDatabase/issues/24) `1c1a884833b33214e7cc2f9532630d76bc883c4d`、[#25](https://github.com/liunoly-design/OrthDatabase/issues/25) `674bd9e681d341feecb0df269fc5bd2629ca23e4` 的完整历史。 [验收票 #26](https://github.com/liunoly-design/OrthDatabase/issues/26)
 
+后续骨科耗材 Web 查询表和档案的验收按 [Web 查询与档案规格](web-catalog-search-and-archive.md)。本页记录 #26 集成时的行为与证据。
+
 ## 原件与逐行复核
 
 | 原件 | SHA-256 | 核验 |
