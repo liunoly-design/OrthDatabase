@@ -212,3 +212,22 @@ test("档案区分品规原始标识、系统关联品规、厂家出处和医�
   const unrelated = await archive("/component/gh-hd2024-1/0e2a4ca3-da00-11e9-953f-fa163e0a8baf");
   assert.equal(unrelated.hospital_clues.length, 0);
 });
+
+test("医保与 UDI 档案各取官方原件并保留供应清单编码的出处", async (t) => {
+  const { archive } = await start(t);
+  const specPath = "/product_spec/gh-hd2024-1/7d1c8d5a-da96-11e9-953f-fa163e0a8baf";
+  const spec = await archive(specPath);
+  assert.deepEqual(spec.authority_records.nhsa.map(record => [record.code, record.release_version, record.specification]),
+    [["C03440110714145018840000011", "20261120", "125mm"]]);
+  assert.equal(spec.authority_records.nhsa[0].udi_di, "06921814258644");
+  assert.ok(spec.authority_records.nhsa[0].source.url.startsWith("https://code.nhsa.gov.cn/"));
+  assert.ok(spec.identifiers.some(item => item.scheme === "nhsa_27" && item.value === "C03440210701011018840000653"));
+  assert.deepEqual(spec.authority_records.nmpa.map(record => [record.di, record.issuer, record.version, record.package_quantity]),
+    [["06921814258644", "GS1", "6", 1]]);
+  const system = await archive(systemPath);
+  assert.deepEqual(system.authority_records, { nhsa: [], nmpa: [] });
+  assert.equal(system.related_identifiers.filter(item => item.authority_records.nhsa.length > 0).length, 5);
+  assert.equal(system.related_identifiers.filter(item => item.authority_records.nmpa.length > 0).length, 2);
+  const unrelated = await archive("/component/gh-hd2024-1/0e2a4ca3-da00-11e9-953f-fa163e0a8baf");
+  assert.deepEqual(unrelated.authority_records, { nhsa: [], nmpa: [] });
+});

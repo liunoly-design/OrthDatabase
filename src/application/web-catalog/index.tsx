@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client";
 import type { EvidenceReference, WorkbookEvidence } from "../../../contracts/price-v1.d.ts";
 import type { ProcurementEvent } from "../../../contracts/procurement-v1.d.ts";
 import type {
-  WebArchiveIdentifier, WebCatalogArchive, WebCatalogRow, WebCatalogSearch, WebNationalPrice, WebNationalPrices,
+  WebArchiveIdentifier, WebAuthorityRecords, WebCatalogArchive, WebCatalogRow, WebCatalogSearch, WebNationalPrice, WebNationalPrices,
   WebObjectKey, WebObjectRelation, WebSearchField, WebSearchFields
 } from "../../../contracts/catalog-web-v1.d.ts";
 
@@ -275,47 +275,82 @@ function EvidenceList({ evidence }: { evidence: readonly (EvidenceReference | Wo
     <SourceRow key={reference.url + sourceLocation(reference)} reference={reference} />)}</ul>;
 }
 
-function TypedIdentifier({ identifier }: { identifier: WebArchiveIdentifier }) {
-  const udi = identifier.scheme === "udi_di";
-  const version = identifier.id === "former-insurance" ? "原表标为原编码" :
-    identifier.id === "insurance" ? "原表医保编码" : "已核验编码";
-  return <article className="catalog-event catalog-typed-record">
-    <div className="catalog-event-head">
-      <h3>{udi ? "UDI-DI" : version} <span className="catalog-record-code">{identifier.value}</span></h3>
-      <Tag color="blue">{udi ? "药监产品标识" : "国家医保耗材码 · 27 位"}</Tag>
-    </div>
-    {udi && <p>包装描述 {identifier.packaging?.description ?? "未披露"} · 包装数量 {identifier.packaging?.quantity ?? "未披露"}</p>}
-    <EvidenceList evidence={identifier.evidence} />
-  </article>;
+function RegistryRecords({ records, udi }: { records: WebAuthorityRecords; udi: boolean }) {
+  if (udi) return records.nmpa.map(record => <article className="catalog-event catalog-typed-record" key={record.di}>
+    <div className="catalog-event-head"><h3>UDI-DI <span className="catalog-record-code">{record.di}</span></h3>
+      <Tag color="blue">国家药监局 UDI 数据库</Tag></div>
+    <Descriptions size="small" column={{ xs: 1, sm: 2, xl: 3 }} colon={false} items={[
+      { key: "name", label: "产品名称", children: record.product_name },
+      { key: "model", label: "型号规格（原文）", children: record.model_specification },
+      { key: "issuer", label: "编码体系", children: record.issuer },
+      { key: "register", label: "注册证号", children: record.registration },
+      { key: "registrant", label: "注册人", children: record.registrant },
+      { key: "pack", label: "最小销售单元内使用单元数", children: record.package_quantity },
+      { key: "publication", label: "标识发布日期", children: record.di_publication_date },
+      { key: "version", label: "公开版本", children: record.version + " · " + record.version_date }
+    ]} />
+    <p><SourceLink url={record.source.url}>{record.source.title}</SourceLink> · {record.source.location}</p>
+  </article>);
+
+  return records.nhsa.map(record => <article className="catalog-event catalog-typed-record" key={record.code}>
+    <div className="catalog-event-head"><h3>医保耗材编码 <span className="catalog-record-code">{record.code}</span></h3>
+      <Tag color="blue">国家医保局 · {record.release_version} 批次</Tag></div>
+    <Descriptions size="small" column={{ xs: 1, sm: 2, xl: 3 }} colon={false} items={[
+      { key: "name", label: "医保通用名", children: record.insurance_name },
+      { key: "namecode", label: "医保通用名编号", children: record.insurance_name_code },
+      { key: "classification", label: "医保分类代码", children: record.classification_code },
+      { key: "product", label: "单件产品名称", children: record.product_name },
+      { key: "model", label: "型号规格", children: record.model + " · " + record.specification },
+      { key: "registration", label: "注册备案号", children: record.registration },
+      { key: "company", label: "耗材企业", children: record.company },
+      { key: "published-di", label: "医保库列示的 UDI-DI", children: record.udi_di },
+      { key: "path", label: "医保分类路径", span: "filled", children: record.classification }
+    ]} />
+    <p><SourceLink url={record.source.url}>{record.source.title}</SourceLink> · {record.source.location}</p>
+  </article>);
+}
+
+function IdentifierClues({ identifiers, udi }: { identifiers: WebArchiveIdentifier[]; udi: boolean }) {
+  const clues = identifiers.filter(id => id.scheme === (udi ? "udi_di" : "nhsa_27"));
+  if (!clues.length) return null;
+  return <Collapse size="small" ghost items={[{ key: "clues", label: "目录标识与关联出处", children: <>
+    <p className="catalog-muted">保留发布目录的原值。官方数据库字段见上方记录。</p>
+    <ul className="catalog-evidence-list">{clues.map(id => <li key={id.id}>
+      <strong className="catalog-record-code">{id.value}</strong>
+      <EvidenceList evidence={id.evidence} />
+    </li>)}</ul>
+  </> }]} />;
 }
 
 function IdentifierArchive({ data, scheme }: { data: WebCatalogArchive; scheme: "udi_di" | "nhsa_27" }) {
   const udi = scheme === "udi_di";
-  const direct = data.identifiers.filter(id => id.scheme === scheme);
-  const related = data.related_identifiers.flatMap(relation => {
-    const rows = relation.identifiers.filter(id => id.scheme === scheme);
-    return rows.length ? [{ relation, rows }] : [];
-  });
+  const authority = udi ? "nmpa" : "nhsa";
+  const label = udi ? "国家药监局 UDI 数据库" : "国家医保局医用耗材库";
+  const searchLink = udi ? "https://udi.nmpa.gov.cn/" : "https://code.nhsa.gov.cn/toSearch.html?sysflag=1004";
+  const related = data.related_identifiers.filter(item =>
+    item.authority_records[authority].length > 0 || item.identifiers.some(id => id.scheme === scheme));
+  const hasOfficial = data.authority_records[authority].length > 0;
+  const missing = <p className="catalog-muted">这个对象暂无已核对入档的{label}记录。</p>;
+
   return <section className="catalog-panel catalog-dossier">
     <header className="catalog-dossier-head">
       <h2>{udi ? "UDI 档案" : "医保档案"}</h2>
-      <SourceLink url={udi ? "https://udi.nmpa.gov.cn/" : "https://code.nhsa.gov.cn/"}>
-        {udi ? "国家药监局 UDI 数据库" : "国家医保编码查询"}
-      </SourceLink>
+      <SourceLink url={searchLink}>{label}</SourceLink>
     </header>
     {data.model && <p className="catalog-muted">档案对象 {data.object.name} · {[data.model, data.specification].filter(Boolean).join(" · ")}</p>}
-    <h3>当前对象标识</h3>
-    {direct.length ? direct.map(id => <TypedIdentifier key={id.id} identifier={id} />)
-      : <p className="catalog-muted">当前对象暂无可核验的{udi ? " UDI-DI" : "医保耗材编码"}。</p>}
+    <h3>本对象的官方库记录</h3>
+    {hasOfficial ? <RegistryRecords records={data.authority_records} udi={udi} /> : missing}
+    <IdentifierClues identifiers={data.identifiers} udi={udi} />
     {related.length > 0 && <>
-      <h3>关联品规标识</h3>
-      <p className="catalog-muted">以下标识归属对应品规。点击品规名称可打开完整档案。</p>
-      <Collapse size="small" defaultActiveKey={[archiveUrl(related[0].relation)]} items={related.map(({ relation, rows }) => ({
+      <h3>关联品规的官方库记录</h3>
+      <p className="catalog-muted">按已发布的组成关系展开。编码保留在实际归属的品规。</p>
+      <Collapse size="small" defaultActiveKey={[archiveUrl(related[0])]} items={related.map(relation => ({
         key: archiveUrl(relation),
         label: [relation.name, relation.model, relation.specification].filter(Boolean).join(" · "),
         children: <><p><a href={archiveUrl(relation) + (searchQuery ? "&" : "?") + "tab=" + (udi ? "udi" : "insurance")}>打开关联品规</a></p>
+          {relation.authority_records[authority].length > 0 ? <RegistryRecords records={relation.authority_records} udi={udi} /> : missing}
           <EvidenceList evidence={[relation.evidence, ...(relation.supporting_evidence ? [relation.supporting_evidence] : [])]} />
-          {rows.map(id => <TypedIdentifier key={id.id} identifier={id} />)}
+          <IdentifierClues identifiers={relation.identifiers} udi={udi} />
         </>
       }))} />
     </>}

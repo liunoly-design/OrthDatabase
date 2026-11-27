@@ -9,6 +9,7 @@ import type {
 import { validCatalogKeyPart } from "./catalog-system-query.ts";
 import { catalogEvents, nationalPrices } from "./catalog-web-prices.ts";
 import { hospitalModelClues, manufacturerArchive } from "./catalog-web-archive-sources.ts";
+import { officialArchiveRecords } from "./catalog-web-authority.ts";
 
 type Db = Pick<PoolClient, "query">;
 const pageSize = 20;
@@ -282,7 +283,7 @@ async function relatedArchiveIdentifiers(db: Db, row: ObjectRow) {
   return rows.flatMap(({ namespace, value, snapshot, evidence }) => snapshot.component ? [{
     kind: "product_spec", key: { namespace, value }, name: snapshot.name, model: snapshot.model,
     specification: snapshot.specification, role: "关联品规", evidence, supporting_evidence: snapshot.evidence,
-    identifiers: archivedIdentifiers(snapshot),
+    identifiers: archivedIdentifiers(snapshot), authority_records: officialArchiveRecords(snapshot),
     parent_component: snapshot.component
   } satisfies WebArchiveLinkedIdentifiers & { parent_component: NonNullable<CatalogSpecification["component"]> }] : []);
 }
@@ -318,6 +319,7 @@ export async function webCatalogArchive(db: Db, kind: WebObjectKind, namespace: 
     identity_evidence: identityEvidence,
     model: "model" in snapshot ? snapshot.model : null, specification: "specification" in snapshot ? snapshot.specification : null,
     identifiers,
+    authority_records: officialArchiveRecords(kind === "product_spec" ? snapshot as CatalogSpecification : null),
     related_identifiers: linked.slice(0, relatedIdentifierPageSize).map(({ parent_component, ...entry }) => entry),
     related_identifiers_limited: linked.length > relatedIdentifierPageSize,
     manufacturer: manufacturerArchive(object.enterprise, object.enterprise_role, manufacturerEvidence),
