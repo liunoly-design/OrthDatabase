@@ -4,7 +4,8 @@ import { build } from "esbuild";
 await build({
   entryPoints: {
     catalog: "src/application/web-catalog/index.tsx",
-    policies: "src/application/web-catalog/policies.tsx"
+    policies: "src/application/web-catalog/policies.tsx",
+    analysis: "src/application/web-catalog/analysis.tsx"
   },
   bundle: true,
   minify: true,

@@ -171,3 +171,33 @@ code { overflow-wrap: anywhere; }
   .policy-ops-form { grid-template-columns: minmax(0, 1fr); }
   .policy-ops .ant-card-body { padding: 14px; }
 }
+
+.file-index-workbench :is(h2,h3) { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.file-index-workbench :is(a,button):focus-visible { outline: 2px solid #286bcc; outline-offset: 2px; }
+.file-index-form { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px 16px; align-items: start; }
+.file-index-form .ant-form-item { margin-bottom: 0; }
+.file-index-form-actions, .file-index-actions, .file-index-upload, .file-index-item-title {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+}
+.file-index-form-actions { grid-column: 1 / -1; }
+.file-index-upload { grid-column: 1 / -1; }
+.file-index-upload span { overflow-wrap: anywhere; }
+.file-index-detail .ant-card-head { padding-block: 9px; }
+.file-index-detail .ant-card-head-wrapper { flex-wrap: wrap; gap: 8px 12px; }
+.file-index-detail .ant-card-head-title { white-space: normal; flex-basis: 65%; }
+.file-index-detail :is(.ant-descriptions-item-content,.ant-alert-title) { overflow-wrap: anywhere; }
+.file-index-actions, .file-index-runs, .file-index-segments { margin-top: 14px; }
+.file-index-detail .ant-alert { margin-top: 10px; }
+.file-index-actions label { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 8px; align-items: center; }
+.file-index-runs .ant-select { display: block; width: min(100%, 410px); margin-top: 6px; }
+.file-index-runs p, .file-index-parts p { margin: 4px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.file-index-segment-toolbar { display: grid; grid-template-columns: minmax(0,1fr) minmax(180px,320px) minmax(110px,250px); align-items: center; gap: 8px; }
+.file-index-parts { list-style: none; padding: 0; margin: 10px 0; border-top: 1px solid #d8e2ed; }
+.file-index-parts li { border-bottom: 1px solid #d8e2ed; padding: 10px 0; overflow-wrap: anywhere; }
+.file-index-list .ant-input-search { max-width: 360px; margin-bottom: 12px; }
+.file-index-list .ant-btn-link { white-space: normal; height: auto; text-align: left; padding-inline: 0; max-width: 100%; }
+@media (max-width: 680px) {
+  .file-index-form, .file-index-segment-toolbar { grid-template-columns: minmax(0,1fr); }
+  .file-index-detail .ant-card-body, .file-index-list .ant-card-body, .file-index-register .ant-card-body { padding: 12px; }
+  .file-index-detail .ant-card-head, .file-index-list .ant-card-head, .file-index-register .ant-card-head { padding-inline: 12px; }
+}

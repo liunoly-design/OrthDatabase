@@ -108,6 +108,18 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
         <p role="status">正在加载政策采集…</p></div></body></html>`);
   });
 
+  router.get("/file-index", async (req, res) => {
+    if (!await requestApi(req, res, "file-index")) return;
+    res.set("Content-Security-Policy", operationsCsp.replace("style-src 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline'; img-src 'self'"));
+    res.type("html").send(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>LLM 文件处理 · OrthDatabase</title><link rel="icon" href="/ops/nhsa/assets/english-short-light.svg">
+      <link rel="stylesheet" href="/ops/nhsa/assets/nhsa.css"><script src="/ops/nhsa/assets/file-index.js" defer></script>
+      </head><body><div id="file-index-root" data-application-origin="${applicationOrigin?.origin ?? ""}">
+        <p role="status">正在加载文件索引…</p></div></body></html>`);
+  });
+
   router.get("/materials", async (req, res) => {
     if (!await requestApi(req, res, "materials")) return;
     res.set("Content-Security-Policy", operationsCsp.replace("style-src 'unsafe-inline'",
@@ -135,13 +147,14 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
     });
   }
 
-  router.all(/^\/(nhsa|udi|associations|master|options|materials|policies)\/data\/([a-z0-9._/-]{1,130})$/, async (req, res) => {
+  router.all(/^\/(nhsa|udi|associations|master|options|materials|policies|file-index)\/data\/([a-z0-9._/-]{1,130})$/, async (req, res) => {
     const [source, path] = [req.params[0], req.params[1]];
     const isNhsa = source === "nhsa";
     const allowed = isNhsa
       ? /^(batches(?:\/[a-f0-9-]{36}(?:\/(?:original|confirm))?)?|records(?:\/[a-f0-9-]{36}\.\d{1,7})?|facets|preflight)$/
       : source === "master" ? /^(?:products|summaries|matches\/hc_[a-f0-9]{32}(?:\/publish)?)$/
       : source === "options" ? /^(?:products|specifications\/hc_[a-f0-9]{32}(?:\/(?:publish|original|governed))?)$/
+      : source === "file-index" ? /^(?:policy(?:\/[a-f0-9-]{36}(?:\/run)?)?|collected(?:\/[a-f0-9-]{36}(?:\/(?:run|original))?)?)$/
       : source === "policies" ? /^versions(?:\/[a-f0-9-]{36}(?:\/(?:convert|publish|withdraw|original|attachments\/[a-f0-9-]{36}))?)?$/
       : source === "materials" ? /^(?:targets(?:\/(?:hc|udi)_[a-f0-9]{32})?|submissions(?:\/[a-f0-9-]{36}\/(?:publish|reject|file))?)$/
       : source === "associations" ? /^matters(?:\/(?:hc|raw|udi)_[a-f0-9]{32}(?:\/decision)?)?$/
@@ -149,7 +162,8 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
     if (!allowed.test(path)) { res.sendStatus(404); return; }
     const policyPost = source === "policies" && (path === "versions"
       ? req.method === "POST" : /\/(?:convert|withdraw)$/.test(path));
-    const post = policyPost || path === "submissions" || path.endsWith("/reject") || path === "preflight" || path.endsWith("/confirm") || path.endsWith("/decision") || path.endsWith("/publish");
+    const indexPost = source === "file-index" && (path.endsWith("/run") || (path === "collected" && req.method === "POST"));
+    const post = indexPost || policyPost || path === "submissions" || path.endsWith("/reject") || path === "preflight" || path.endsWith("/confirm") || path.endsWith("/decision") || path.endsWith("/publish");
     const put = path.startsWith("originals/");
     const method = req.method;
     if (post ? method !== "POST" : put ? method !== "PUT" : !["GET", "HEAD"].includes(method)) {
@@ -178,6 +192,7 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
       if (value) res.set(name, value);
     }
     if ((source === "materials" && path.endsWith("/file")) ||
+        (source === "file-index" && path.endsWith("/original")) ||
         (source === "policies" && (path.endsWith("/original") || path.includes("/attachments/")))) {
       for (const name of ["content-security-policy", "cross-origin-resource-policy"]) {
         const value = response.headers.get(name);

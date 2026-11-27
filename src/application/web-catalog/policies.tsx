@@ -119,6 +119,7 @@ function PolicyArticle({ item }: { item: PolicyDetail }) {
         <div className="policy-actions">
           <Button type="primary" href={item.source_url} target="_blank" rel="noopener noreferrer">查看官方原文 ↗</Button>
           <Button href={api + versionPath + "/markdown"} download>下载 Markdown</Button>
+          <Button href={"/analysis?" + new URLSearchParams({ policy: item.policy_id, version: item.id })}>查看文件索引</Button>
           {item.attachments.length > 0 && <Button href="#policy-attachments">查看原附件</Button>}
         </div>
         <section className="policy-transcript" aria-labelledby="policy-body">

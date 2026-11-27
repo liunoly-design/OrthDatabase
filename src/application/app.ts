@@ -1,3 +1,4 @@
+import { createPolicyAnalysisRouter } from "./policy-analysis.ts";
 import { createPolicyLibraryRouter } from "./policy-library.ts";
 import { createSpecificationQueryRouter } from "./specification-query.ts";
 import { fileURLToPath } from "node:url";
@@ -21,6 +22,7 @@ export function createApplicationApp(pool: Pool) {
 
   app.use(createWebCatalogRouter(pool));
   app.use(createPolicyLibraryRouter(pool));
+  app.use(createPolicyAnalysisRouter(pool));
   app.use("/api/v1/specifications", createSpecificationQueryRouter(pool));
   app.use("/api/v1/prices", createPriceQueryRouter(pool));
   app.use("/api/v1/procurement", createProcurementQueryRouter(pool));

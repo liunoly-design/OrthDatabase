@@ -27,7 +27,7 @@
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p miniprogram/tsconfig.json && tsc -p src/application/web-catalog/tsconfig.json && tsc -p src/operations-nhsa/tsconfig.json",
     "build:catalog-web": "node scripts/build-catalog-web.mjs && esbuild catalog=src/application/web-catalog/catalog.css --bundle --minify --target=es2022 --outdir=src/application/public/catalog-web",
-    "build:operations-web": "esbuild nhsa=src/operations-nhsa/index.tsx udi=src/operations-nhsa/udi.tsx associations=src/operations-nhsa/associations.tsx catalog-fields=src/operations-nhsa/catalog-fields.tsx product-materials=src/operations-nhsa/product-materials.tsx policies=src/operations-nhsa/policies.tsx nhsa=src/operations-nhsa/nhsa.css --bundle --minify --target=es2022 --jsx=automatic --outdir=src/operations-public && cp src/application/public/english-short-light.svg src/operations-public/"
+    "build:operations-web": "esbuild nhsa=src/operations-nhsa/index.tsx udi=src/operations-nhsa/udi.tsx associations=src/operations-nhsa/associations.tsx catalog-fields=src/operations-nhsa/catalog-fields.tsx product-materials=src/operations-nhsa/product-materials.tsx policies=src/operations-nhsa/policies.tsx file-index=src/operations-nhsa/file-index.tsx nhsa=src/operations-nhsa/nhsa.css --bundle --minify --target=es2022 --jsx=automatic --outdir=src/operations-public && cp src/application/public/english-short-light.svg src/operations-public/"
   },
   "dependencies": {
     "antd": "6.7.2",

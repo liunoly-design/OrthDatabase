@@ -94,7 +94,7 @@ function TypeTabs({ kind, view }: { kind: NhsaKind; view: string }) {
       key={type}>{labels[type].tab}</a>)}
     <a href="/ops/udi">药监 · UDI</a>
     <a href="/ops/master">分类主数据</a><a href="/ops/options">品规选项</a>
-  <a href="/ops/materials">产品资料</a><a href="/ops/policies">政策采集</a></nav>;
+  <a href="/ops/materials">产品资料</a><a href="/ops/policies">政策采集</a><a href="/ops/file-index">LLM 文件处理</a></nav>;
 }
 
 function Crumb({ kind, title, back }: { kind: NhsaKind; title: string; back?: string }) {
@@ -117,13 +117,18 @@ function md5Notice(batch: NhsaBatch) {
   return null;
 }
 
-function BatchLinks({ batch, inspect = false, page }: { batch: NhsaBatch; inspect?: boolean; page?: number }) {
+function BatchLinks({ batch, inspect = false, page, record }: {
+  batch: NhsaBatch; inspect?: boolean; page?: number; record?: string
+}) {
   const original = new URL(batch.originalUrl);
   if (page) original.hash = "page=" + page;
   return <Space wrap>
     {inspect && <Button href={anchor("batch", batch.kind, { id: batch.id })}>查看批次</Button>}
     <Button href={api + "/batches/" + batch.id + "/original"}>下载留档原件</Button>
     <Button href={original.href} target="_blank" rel="noreferrer">官方原件</Button>
+    <Button href={"/ops/file-index?" + new URLSearchParams({
+      kind: "collected", nhsa_batch: batch.id, ...(record ? { nhsa_record: record } : {})
+    })}>在文件工作台登记</Button>
   </Space>;
 }
 
@@ -430,7 +435,7 @@ function Detail({ kind, id, back }: { kind: NhsaKind; id: string; back: string }
     <Result result={request} loading="正在读取原始字段…" retry={() => setRevision(revision + 1)}>
       {(row) => <>
         <Heading title={row.name ?? "采集记录详情"} description={<><code>{displayed(row.code)}</code> · {row.target}</>}
-          actions={<Space wrap><BatchLinks batch={row.batch} inspect page={row.location.page} />
+          actions={<Space wrap><BatchLinks batch={row.batch} inspect page={row.location.page} record={row.id} />
             {kind === "summary" && <Button href={"/ops/master?source=" + encodeURIComponent(row.id)}>查看分类候选</Button>}
             {kind === "history" && <Button href={"/ops/associations?direction=nhsa&record=" + encodeURIComponent(row.id)}>查看关联审核</Button>}
           </Space>} />

@@ -264,7 +264,7 @@ function App() {
       <a className="nhsa-brand" href="/ops"><img src="/ops/nhsa/assets/english-short-light.svg" width="96" height="26" alt="JieLab" /></a>
       <span>采集治理</span>
       <nav aria-label="运营导航"><a href="/ops">价格复核</a><a href="/ops/nhsa">采集数据</a>
-        <a href="/ops/sources">官方信源</a><a href={base} aria-current="page">政策采集</a></nav>
+        <a href="/ops/sources">官方信源</a><a href={base} aria-current="page">政策采集</a><a href="/ops/file-index">LLM 文件处理</a></nav>
     </header>
     <main className="nhsa-main policy-ops">
       <header className="nhsa-heading"><Typography.Title level={1}>政策采集</Typography.Title></header>

@@ -31,6 +31,7 @@ export function webShell(res: Response, title: string, bundle = "catalog") {
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${title} · 骨科集采</title>
+  <link rel="icon" href="/assets/price-query/english-short-light.svg">
   <link rel="stylesheet" href="/assets/price-query/price.css">
   <link rel="stylesheet" href="/assets/price-query/catalog-web/catalog.css">
   <script src="/assets/price-query/catalog-web/${bundle}.js" defer></script>

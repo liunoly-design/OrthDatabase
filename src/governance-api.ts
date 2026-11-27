@@ -1,3 +1,4 @@
+import { createFileIndexRouter } from "./file-index.ts";
 import { createPolicyIntakeRouter } from "./policy-intake.ts";
 import { createProductMaterialsRouter } from "./product-materials.ts";
 import { createCatalogFieldRouter } from "./catalog-field-governance.ts";
@@ -52,6 +53,7 @@ export function createGovernanceApi({ pool, publisherPool, dataDir, operator }: 
     next();
   });
   router.use("/policies", createPolicyIntakeRouter(pool, publisherPool, operator.user));
+  router.use("/file-index", createFileIndexRouter(pool, operator.user));
   router.use("/materials", createProductMaterialsRouter(pool, publisherPool, operator.user));
   router.use("/catalog-fields", createCatalogFieldRouter(pool, publisherPool, operator.user));
   router.use("/associations", createCodeAssociationRouter(pool, publisherPool, operator.user));
