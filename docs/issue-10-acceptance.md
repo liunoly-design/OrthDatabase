@@ -1,6 +1,6 @@
 # #10 采集巡查与省级摸排
 
-执行 `npm run migrate` 应用 009 至 011。治理 API 与 Worker 使用各自的数据库角色和同一个绝对留档目录，由独立运营 Web 打开 `/ops/monitor`。页面使用 JieLabVI 3.0.0 的浅色语义颜色和正式英文短字标。 [固定版本](https://github.com/liunoly-design/JieLabVI/tree/80b8c697dc222e0de09b91055b076944e602e73f)
+执行 `npm run migrate` 应用 009 至 012。治理 API 与 Worker 使用各自的数据库角色和同一个绝对留档目录，由独立运营 Web 打开 `/ops/monitor`。页面使用 JieLabVI 3.0.0 的浅色语义颜色和正式英文短字标。 [固定版本](https://github.com/liunoly-design/JieLabVI/tree/80b8c697dc222e0de09b91055b076944e602e73f)
 
 ## 巡查与复核
 
@@ -42,11 +42,31 @@
 | --- | --- |
 | `GET /survey/tasks` | 查看台账，可按 `province_code`、`round_id` 和 `status` 筛选 |
 | `GET /survey/tasks/:province/:round` | 查看最新查证、历史和市、区县、医院线索 |
+| `POST /survey/tasks/:province/:round/notices` | 人工登记公开公告及公告正文指向的系统清单，保留附件缺口 |
 | `POST /survey/tasks/:province/:round/checks` | 记录 `checked_at`（UTC）、`source_url`、`source_title`、`outcome`、`summary`。找到资料须提供 `evidence` 或关联同一省份和轮次的成功 `monitor_run_id` |
 | `POST /survey/tasks/:province/:round/leads` | 在对应 `check_id` 下补录 `scope_type`（`city`、`county` 或 `hospital`）、`scope_name` 和公开 `evidence` |
 
 证据记录标题、公开 HTTPS 地址、页或段等定位信息以及可选 SHA-256。关联 Worker 执行的记录还可通过任务与版本 ID 下载留档原件。
 
+### 公开公告与系统清单
+
+运营 Web 的 `/ops/survey/tasks` 可按状态查看台账。进入地区与轮次详情，在「人工登记公开公告」填写实查时间、出处、发布日期、当地执行日、版次和系统定位。详情可通过每条查证记录回到原公告。既有湖南 Worker 检查记录仍可回查巡查版本及其附件。
+
+`POST /survey/tasks/:province/:round/notices` 接受与表单相同的字段，格式见 [吉林公告回放样本](../samples/jilin-sports-notices.json)。`product_list.availability` 为 `platform_reference_only`，表示公告只指向交易平台查阅清单。记录状态为「有缺口／待复查」。该入口只登记公开公告和系统定位，公告引用的清单内容、价格变化和平台实际访问权限分别待查。
+
+同一地区、轮次、标准化公告地址和版次复用登记。相同内容重跑返回原 `check_id`，不同内容返回冲突并保留原登记。样本在隔离库逐条提交，迁移仅创建结构。
+
+| 吉林清单版次 | 当地发布日期 | 当地执行日 | 公告出处 |
+| --- | --- | --- | --- |
+| 20260804 | 2026-09-03 | 2026-09-03 | [吉林省公共资源交易中心公告](https://www.ggzyzx.jl.gov.cn/jyxx/yxcg/hc/202609/t20260903_3667871.html) |
+| 20260915 | 2026-10-13 | 2026-10-13 | [吉林省公共资源交易中心公告](https://www.ggzyzx.jl.gov.cn/jyxx/yxcg/hc/202610/t20261013_3678434.html) |
+
+两份公告按同一人工晶体及运动医学联采项目归入吉林 `national-sports-2023` 台账。归并依据是公开项目名称，吉林两个公告正文未列采购编号。版次编号和当地执行日分别依据公告标题、发布日期及正文首段。正文指向吉林省招采系统的中选清单列表，样本只包含公告公开证据与清单缺口。采购项目编号 `GH-HD2023-1` 可在同项目的深圳实施通知中核对。 [深圳市医保局实施通知](https://hsa.sz.gov.cn/gkmlpt/content/11/11388/post_11388193.html)
+
+深圳本次只核对公告的附件目录。附件 1 为国家中选结果，附件 2 和 3 为深圳首年协议采购量，附件 4 列为中选供应清单，文件内容待核验。附件 3 归类为深圳协议采购量。此项抽检限公告目录。 [深圳市医保局实施通知](https://hsa.sz.gov.cn/gkmlpt/content/11/11388/post_11388193.html)
+
 ## 已验证范围
 
 测试用两份隔离演练数据经过重跑、留档、待审、复核与发布，从公开价格 API 验证金额和更正关系。另验证了仅公告变更、附件入口缺失以及省级台账回溯原件。实际公开源抽检覆盖湖南医保局公告和其中的正式 XLS 链接。本轮以既有留档回放湖南正式 XLS，无新增网络采集。隔离测试核对了周巡查边界、失败退避、手工优先、并行 Worker 与进程被杀后的恢复。全国实查录入、更多信源、正式价格逐行复核与真实定时运行留待后续验收。
+
+吉林复验在同一隔离库中保留两条公开公告和系统清单缺口，生成 0 条候选和 0 条发布记录。另回放湖南已核验 XLS 验证两类信源可以在台账中并存、分别追溯。吉林清单和价格结论需要原始清单及运营查证权限，后续范围仍以逐地区及轮次的实查记录为准。

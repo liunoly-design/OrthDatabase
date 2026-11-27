@@ -1,6 +1,6 @@
 import express from "express";
 import type { Pool } from "pg";
-import { httpsUrl, list, object, requiredText } from "./governance-input.ts";
+import { httpsUrl, list, object, parseDate, requiredText } from "./governance-input.ts";
 import { monitoredSource } from "./monitor-source.ts";
 
 const outcomes = ["found", "no_public_material", "access_restricted", "needs_follow_up"];
@@ -23,23 +23,58 @@ function surveyEvidence(input: unknown) {
   };
 }
 
-function surveyCheck(input: unknown) {
-  const body = object(input, "check");
-  const checkedAt = requiredText(body.checked_at, "checked_at");
+function checkedTime(input: unknown) {
+  const checkedAt = requiredText(input, "checked_at");
   const time = new Date(checkedAt);
   const canonical = Number.isNaN(time.valueOf()) ? "" : time.toISOString();
   if ((checkedAt !== canonical && checkedAt !== canonical.replace(/\.000Z$/, "Z")) || time.valueOf() > Date.now()) {
     throw new Error("checked_at 须为已发生的 UTC 时间，格式如 2024-10-20T09:30:00Z");
   }
+  return canonical;
+}
+
+function surveyCheck(input: unknown) {
+  const body = object(input, "check");
   const outcome = requiredText(body.outcome, "outcome");
   if (!outcomes.includes(outcome)) throw new Error("outcome 无效");
   const evidence = list(body.evidence ?? [], "evidence", surveyEvidence);
   const runId = body.monitor_run_id === undefined ? null : identifier(body.monitor_run_id, "monitor_run_id");
   if (outcome === "found" && !evidence.length && !runId) throw new Error("找到公开资料时须关联原始证据或巡查任务");
   return {
-    checkedAt: time.toISOString(), outcome, evidence, runId,
+    checkedAt: checkedTime(body.checked_at), outcome, evidence, runId,
     sourceUrl: httpsUrl(body.source_url, "source_url"), sourceTitle: requiredText(body.source_title, "source_title"),
     summary: requiredText(body.summary, "summary")
+  };
+}
+
+function parsePlatformNotice(input: unknown) {
+  const body = object(input, "notice");
+  const material = object(body.product_list, "product_list");
+  if (material.availability !== "platform_reference_only" || material.url !== undefined ||
+      body.outcome !== undefined || body.monitor_run_id !== undefined) {
+    throw new Error("此入口登记公开公告与公告页外的清单指向");
+  }
+  const url = new URL(httpsUrl(body.source_url, "source_url"));
+  url.hash = "";
+  const sourceUrl = url.href;
+  const version = requiredText(material.version, "product_list.version");
+  if (Buffer.byteLength(sourceUrl) > 1800 || Buffer.byteLength(version) > 128) {
+    throw new Error("公告地址或清单版次过长");
+  }
+  const announcedOn = parseDate(body.announced_on, "announced_on");
+  if (!announcedOn) throw new Error("公告发布日期必填");
+  const sourceTitle = requiredText(body.source_title, "source_title");
+  const locator = requiredText(body.notice_locator, "notice_locator");
+  return {
+    checkedAt: checkedTime(body.checked_at), sourceUrl, sourceTitle,
+    evidence: [{ title: sourceTitle, url: sourceUrl, locator }],
+    notice: {
+      publisher: requiredText(body.publisher, "publisher"),
+      announced_on: announcedOn, effective_from: parseDate(body.effective_from ?? null, "effective_from"),
+      locator, product_list: {
+        version, availability: material.availability, locator: requiredText(material.locator, "product_list.locator")
+      }
+    }
   };
 }
 
@@ -126,6 +161,41 @@ export function createSurveyRouter(pool: Pool, operator: string) {
       check.summary, JSON.stringify(check.evidence), check.runId]);
     if (created) res.status(201).json(created);
     else res.status(404).json({ error: "survey_task_not_found" });
+  });
+  router.post("/tasks/:province/:round/notices", async (req, res) => {
+    let entry;
+    try {
+      entry = parsePlatformNotice(req.body);
+    } catch (error) {
+      res.status(400).json({ error: "invalid_survey_notice", message: (error as Error).message });
+      return;
+    }
+    const { province, round } = req.params;
+    const { rows: [created] } = await pool.query<{ check_id: string }>(`
+      INSERT INTO orth_governance.survey_check
+        (province_code, round_id, recorded_by, checked_at, source_url, source_title, outcome, summary, evidence, notice)
+      SELECT province_code, round_id, $3, $4, $5, $6, 'needs_follow_up',
+             '公告页已检查，公告引用的清单与价格待核验。', $7, $8
+      FROM orth_governance.survey_task WHERE (province_code, round_id) = ($1, $2)
+      ON CONFLICT (province_code, round_id, source_url, (notice #>> '{product_list,version}'))
+        WHERE notice IS NOT NULL DO NOTHING
+      RETURNING check_id
+    `, [province, round, operator, entry.checkedAt, entry.sourceUrl, entry.sourceTitle,
+      JSON.stringify(entry.evidence), entry.notice]);
+    if (created) {
+      res.status(201).json(created);
+      return;
+    }
+    const { rows: [existing] } = await pool.query<{ check_id: string; same_notice: boolean }>(`
+      SELECT check_id, source_title = $5 AND notice = $6::jsonb AS same_notice
+      FROM orth_governance.survey_check
+      WHERE (province_code, round_id, source_url, notice #>> '{product_list,version}') = ($1, $2, $3, $4)
+        AND notice IS NOT NULL
+    `, [province, round, entry.sourceUrl, entry.notice.product_list.version, entry.sourceTitle, entry.notice]);
+    if (!existing) res.status(404).json({ error: "survey_task_not_found" });
+    else if (!existing.same_notice) res.status(409).json({ error: "survey_notice_conflict", check_id: existing.check_id,
+      message: "同一公告和清单版次的登记内容不同，请核对历史记录。" });
+    else res.json({ check_id: existing.check_id });
   });
   router.post("/tasks/:province/:round/leads", async (req, res) => {
     let lead;

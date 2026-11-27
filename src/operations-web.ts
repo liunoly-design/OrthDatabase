@@ -3,6 +3,7 @@ import { pipeline } from "node:stream/promises";
 import express from "express";
 import type { ErrorRequestHandler, Request, Response } from "express";
 import { monitorActions, monitorPage, monitorVersionPage } from "./operations/monitor-page.ts";
+import { surveyNoticeActions, surveyTaskPage, surveyTasksPage } from "./operations/survey-page.ts";
 import { publishedPriceId, type ReviewCandidate } from "./price-store.ts";
 import { candidatePage, queuePage, sourcesPage, tasksPage, workbenchScript } from "./workbench.ts";
 
@@ -12,10 +13,10 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
 
   app.disable("x-powered-by");
   app.use((_req, res, next) => {
-    const monitorImages = _req.path.startsWith("/ops/monitor") ? "img-src 'self'; " : "";
+    const brandedPage = _req.path.startsWith("/ops/monitor") || _req.path.startsWith("/ops/survey");
     res.set({
       "Cache-Control": "no-store",
-      "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self'; " + monitorImages +
+      "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self'; " + (brandedPage ? "img-src 'self'; " : "") +
         "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       "X-Content-Type-Options": "nosniff"
     });
@@ -124,6 +125,43 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
   });
   router.post("/monitor/versions/:versionId/propose", express.json({ limit: "12kb" }), async (req, res) => {
     const response = await requestApi(req, res, `monitor/versions/${req.params.versionId}/propose`,
+      { body: JSON.stringify(req.body), includeClientErrors: true });
+    if (response) res.status(response.status).json(await response.json());
+  });
+
+  router.get("/survey/tasks", async (req, res) => {
+    const filters = new URLSearchParams();
+    for (const name of ["province_code", "round_id", "status"]) {
+      const value = req.query[name];
+      if (value === undefined) continue;
+      if (typeof value !== "string") {
+        res.sendStatus(400);
+        return;
+      }
+      filters.set(name, value);
+    }
+    const response = await requestApi(req, res, "survey/tasks?" + filters);
+    if (response) res.type("html").send(surveyTasksPage(await response.json(), filters));
+  });
+  router.get("/survey/actions.js", (_req, res) => {
+    res.type("js").send(surveyNoticeActions);
+  });
+  router.param("province", (_req, res, next, code: string) => {
+    if (/^\d{2}$/.test(code)) next();
+    else res.sendStatus(404);
+  });
+  router.param("round", (_req, res, next, round: string) => {
+    if (/^[A-Za-z0-9-]{1,100}$/.test(round)) next();
+    else res.sendStatus(404);
+  });
+  router.get("/survey/tasks/:province/:round", async (req, res) => {
+    const { province, round } = req.params;
+    const response = await requestApi(req, res, `survey/tasks/${province}/${round}`);
+    if (response) res.type("html").send(surveyTaskPage(await response.json()));
+  });
+  router.post("/survey/tasks/:province/:round/notices", express.json({ limit: "48kb" }), async (req, res) => {
+    const { province, round } = req.params;
+    const response = await requestApi(req, res, `survey/tasks/${province}/${round}/notices`,
       { body: JSON.stringify(req.body), includeClientErrors: true });
     if (response) res.status(response.status).json(await response.json());
   });
