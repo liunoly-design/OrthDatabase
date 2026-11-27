@@ -286,6 +286,7 @@ test("注册证档案只列证号已核验的对象，医保编码详情只列�
   assert.equal(insuranceResponse.status, 200);
   const insurance = await insuranceResponse.json() as WebEntityArchive;
   assert.equal(insurance.kind, "insurance");
+  assert.ok(!("status" in insurance.record));
   assert.equal(insurance.record.code, code);
   assert.equal(insurance.record.release_version, "20261120");
   assert.deepEqual(insurance.items[0].udi_di, []);

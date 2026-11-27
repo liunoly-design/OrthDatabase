@@ -429,7 +429,9 @@ function Detail({ kind, id, back }: { kind: NhsaKind; id: string; back: string }
     <Result result={request} loading="正在读取原始字段…" retry={() => setRevision(revision + 1)}>
       {(row) => <>
         <Heading title={row.name ?? "采集记录详情"} description={<><code>{displayed(row.code)}</code> · {row.target}</>}
-          actions={<BatchLinks batch={row.batch} inspect page={row.location.page} />} />
+          actions={<Space wrap><BatchLinks batch={row.batch} inspect page={row.location.page} />
+            {kind === "history" && <Button href={"/ops/associations?direction=nhsa&record=" + encodeURIComponent(row.id)}>查看关联审核</Button>}
+          </Space>} />
         {md5Notice(row.batch)}
         {!!row.issues.length && <Alert type={row.status === "failed" ? "error" : "warning"} showIcon title="预检原因"
           description={<ul>{row.issues.map((issue, index) => <li key={index}>{issue}</li>)}</ul>} />}
@@ -482,7 +484,7 @@ function App() {
     <header className="nhsa-header">
       <a href={anchor("intake", kind)} className="nhsa-brand"><img src="/ops/nhsa/assets/english-short-light.svg" width="84" height="38" alt="Jie Lab" /></a><span>采集治理</span>
       <nav aria-label="运营导航"><a href={anchor("intake", kind)} aria-current="page">采集数据</a>
-        <a href="/ops">价格复核</a><a href="/ops/sources">官方信源</a><a href="/ops/tasks">采集任务</a></nav>
+        <a href="/ops/associations?direction=nhsa">医保待关联</a><a href="/ops">价格复核</a><a href="/ops/sources">官方信源</a><a href="/ops/tasks">采集任务</a></nav>
     </header>
     <main className="nhsa-main">
       {view === "import" ? <Import key={kind} kind={kind} /> : view === "batch" ? <Batch key={id} kind={kind} id={id} /> :

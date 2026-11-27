@@ -54,6 +54,9 @@ export const nhsaMappings = {
       field("specification", "规格", historical, "规格", "产品规格"),
       field("model", "型号", historical, "型号", "产品型号"),
       field("source_di", "原表 UDI 线索", "治理核验 · 原表 DI", "药监UDI码", "UDI-DI", "UDI"),
+      field("udi_detail_url", "产品标识官方详情链接", evidence, "产品标识官方详情链接", "药监UDI公示详情链接"),
+      field("package_scope", "UDI 包装范围", evidence, "UDI包装范围"),
+      field("package_quantity", "最小销售单元内使用单元数", evidence, "最小销售单元内使用单元数量", "最小销售单元内使用单元数"),
       field("registration_number", "原表注册证号", "治理核验 · 原表证号", "注册证号", "医疗器械注册证号"),
       field("source_specification", "来源规格型号编号", evidence, "规格型号编号"),
       field("source_component", "来源部件编号", evidence, "部件编号"),
@@ -142,6 +145,11 @@ export function rowProjection(kind: NhsaKind, columns: NhsaColumn[], row: Source
   return {
     code: codePattern.test(code) ? code : null, alternate_code: codePattern.test(alternate) ? alternate : null,
     category, name, company, model, status, issues, search_text: search, location: row.location,
+    association_fields: kind === "history" ? Object.fromEntries(
+      ["source_di", "model", "specification", "registration_number", "characteristic",
+        "source_component", "udi_detail_url", "package_scope", "package_quantity"]
+        .flatMap(field => values.has(field) ? [[field, values.get(field)]] : [])
+    ) : {},
     raw: row.raw, product_evidence: row.product ?? null
   };
 }

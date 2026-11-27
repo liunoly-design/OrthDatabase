@@ -146,7 +146,9 @@ function InsuranceIdentifiers({ row }: { row: WebPublicIdentifiers & WebObjectKe
   return <div className="catalog-insurance-identifiers">
     {row.insurance.length > 0 && <IdentifierValues link="insurance" values={row.insurance} />}
     {row.historical_insurance.map(value => <span key={value} className="catalog-mono">
-      <a href={archiveUrl(row, "insurance")} className="catalog-field-link">{value}</a> <Tag>历史</Tag>
+      {row.kind === "product_spec" && row.udi_di.length
+        ? <EntityLink kind="insurance" value={value} />
+        : <a href={archiveUrl(row, "insurance")} className="catalog-field-link">{value}</a>} <Tag>历史</Tag>
     </span>)}
   </div>;
 }
@@ -393,7 +395,7 @@ function ArchiveContent({ data }: { data: WebCatalogArchive }) {
     { key: "udi", label: "UDI 档案", children: <RegistryRecords records={data.authority_records} udi /> },
     { key: "insurance", label: "医保档案", children: <>
       {!!object.historical_insurance.length && <DossierFields fields={[
-        { key: "historical", label: "历史医保编码", children: <IdentifierValues values={object.historical_insurance} /> }
+        { key: "historical", label: "历史医保编码", children: <IdentifierValues link={object.udi_di.length ? "insurance" : undefined} values={object.historical_insurance} /> }
       ]} />}
       {(data.authority_records.nhsa.length > 0 || !object.historical_insurance.length) &&
         <RegistryRecords records={data.authority_records} udi={false} />}
@@ -401,7 +403,7 @@ function ArchiveContent({ data }: { data: WebCatalogArchive }) {
     { key: "manufacturer", label: "厂家档案", children: <ManufacturerDossier records={data.enterprise_records} /> },
     { key: "hospital", label: "医院档案", children: <EmptyDossier /> }
   ];
-  const activeTab = items.find(item => item.key === initialArchiveTab)?.key ?? (object.kind === "udi" ? "udi" : "procurement");
+  const activeTab = items.find(item => item.key === initialArchiveTab)?.key ?? (location.pathname.startsWith("/catalog/archive/udi/") ? "udi" : "procurement");
   return <>
     <section className="catalog-panel catalog-identity" aria-label="耗材基本信息">
       <div className="catalog-title-label">
@@ -472,7 +474,10 @@ function EntityArchiveContent({ data }: { data: WebEntityArchive }) {
     { key: "product", label: "注册证产品名称", children: data.product_name },
     { key: "company", label: "注册人", children: data.registrant && <EntityLink kind="enterprise" value={data.registrant} /> },
     { key: "source", label: "目录登记出处", span: "filled" as const, children: data.source && <DossierSource source={data.source} /> }
-  ] : data.kind === "insurance" ? insuranceFields(data.record, false) : [];
+  ] : data.kind === "insurance" ? "status" in data.record ? [
+    { key: "status", label: "编码状态", children: <Tag>历史</Tag> },
+    { key: "current", label: "本页品规的已核现行医保编码", children: <IdentifierValues link="insurance" values={data.record.current_codes} /> }
+  ] : insuranceFields(data.record, false) : [];
   const columns = data.kind === "enterprise" ? [...entityColumns, {
     title: "企业角色", dataIndex: "enterprise_roles", width: 175, render: (roles: string[]) =>
       roles.length ? <div className="catalog-role-tags">{roles.map(role => <Tag key={role}>{role}</Tag>)}</div> : "—"

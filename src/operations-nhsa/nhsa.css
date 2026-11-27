@@ -68,3 +68,33 @@ code { overflow-wrap: anywhere; }
 .udi-record pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0; }
 .udi-record .ant-descriptions-item-content { overflow-wrap: anywhere; }
 .nhsa-facets button[aria-pressed="true"] { font-weight: 650; }
+
+.association-grid { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 3fr); gap: 16px; align-items: start; }
+.association-grid > * { min-width: 0; }
+.association-grid aside h2 { font-size: 16px; margin: 0; }
+.association-directions { margin-bottom: 12px; }
+.association-grid aside .ant-form-item { margin-bottom: 8px; }
+.association-grid aside .ant-list-item { padding: 4px 0; }
+.association-item.ant-btn { display: grid; width: 100%; height: auto; text-align: start; white-space: normal; gap: 2px; padding: 8px; }
+.association-item > span:first-child { display: flex; gap: 5px; align-items: baseline; flex-wrap: wrap; }
+.association-item[aria-pressed="true"] { background: #eaf2ff; color: #174e91; box-shadow: inset 3px 0 #1765c5; }
+.association-item small { color: #52647c; overflow-wrap: anywhere; }
+.association-pager { display: grid; gap: 6px; margin-top: 8px; }
+.association-review { display: grid; gap: 12px; }
+.association-heading { display: flex; align-items: flex-start; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.association-heading h2.ant-typography { font-size: 23px; margin: 0; }
+.association-tags, .association-table, .association-source .ant-collapse { margin-top: 10px; }
+.association-table { min-width: 0; }
+.association-sources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.association-checks { display: grid; gap: 6px; padding-inline-start: 18px; margin: 0 0 8px; }
+.association-evidence { padding-inline-start: 18px; margin: 0; overflow-wrap: anywhere; }
+.association-evidence li + li { margin-top: 10px; }
+.association-feedback { margin-bottom: 12px; }
+@media (max-width: 850px) {
+  .association-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .association-sources { grid-template-columns: minmax(0, 1fr); }
+  .association-grid { gap: 10px; }
+  .association-item.ant-btn code { font-size: 12px; }
+}

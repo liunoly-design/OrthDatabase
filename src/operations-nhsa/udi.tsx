@@ -157,7 +157,9 @@ function RecordContent({ record, refreshed }: { record: UdiRecord; refreshed: ()
         { key: "location", label: "原件位置", children: record.location },
         { key: "sha", label: "JSON SHA-256", children: <code>{record.batch.sha256}</code> },
         { key: "mapping", label: "映射版本", children: record.batch.mapping },
-        { key: "source", label: "回查", children: <OriginalLinks batch={record.batch} /> }
+        { key: "source", label: "回查", children: <Space wrap><OriginalLinks batch={record.batch} />
+          <a href={"/ops/associations?direction=udi&record=" + encodeURIComponent(record.id)}>查看关联审核</a>
+        </Space> }
       ]} />
       {record.issues.map(issue => <Alert key={issue} type="error" showIcon title={issue} />)}
     </Card>
@@ -245,7 +247,7 @@ function App() {
     <header className="nhsa-header">
       <a href="/ops/udi" className="nhsa-brand"><img src="/ops/nhsa/assets/english-short-light.svg" width="84" height="38" alt="Jie Lab" /></a>
       <span>采集治理</span>
-      <nav aria-label="运营导航"><a href="/ops/udi" aria-current="page">采集数据</a><a href="/ops">价格复核</a>
+      <nav aria-label="运营导航"><a href="/ops/udi" aria-current="page">采集数据</a><a href="/ops/associations?direction=udi">UDI 待关联</a><a href="/ops">价格复核</a>
         <a href="/ops/sources">官方信源</a><a href="/ops/tasks">采集任务</a></nav>
     </header>
     <main className="nhsa-main">

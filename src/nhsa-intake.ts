@@ -182,10 +182,10 @@ async function preflight(pool: Pool, dataDir: string, operator: string, input: R
     const flush = async () => {
       if (!staged.length) return;
       await client.query(`INSERT INTO ${recordTable}
-        (batch_id, ordinal, code, alternate_code, category, name, company, model, status, issues, search_text, location, raw, product_evidence)
+        (batch_id, ordinal, code, alternate_code, category, name, company, model, status, issues, search_text, location, raw, product_evidence, association_fields)
         SELECT $1, r.* FROM jsonb_to_recordset($2::jsonb) AS r
         (ordinal integer, code text, alternate_code text, category text, name text, company text, model text,
-         status text, issues jsonb, search_text text, location jsonb, raw jsonb, product_evidence jsonb)`,
+         status text, issues jsonb, search_text text, location jsonb, raw jsonb, product_evidence jsonb, association_fields jsonb)`,
       [batch.id, JSON.stringify(staged)]);
       staged = [];
     };

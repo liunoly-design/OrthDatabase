@@ -78,6 +78,7 @@ interface ObjectRow {
   system_id: string;
   specification: string | null;
   historical_insurance: string[];
+  alias_id: string | null;
   udi: WebNmpaRecord | null;
   priority: number;
   category: string | null;
@@ -108,7 +109,8 @@ const objectProjection = (kind: WebObjectKind, from: string) => `
     'hc_' || md5(jsonb_build_array('${kind}', object.namespace, object.value)::text) AS system_id,
     NULLIF(concat_ws(' ', object.snapshot->>'model', object.snapshot->>'specification'), '') AS specification,
     ${kind === "product_spec" ? publishedHistoricalInsurance : "ARRAY[]::text[]"} AS historical_insurance,
-    NULL::jsonb AS udi,
+    ${kind === "product_spec" ? "association.business" : "NULL::jsonb"} AS udi,
+    ${kind === "product_spec" ? "association.udi_id" : "NULL::text"} AS alias_id,
     COALESCE(object.snapshot->>'category', fields.category) AS category,
     COALESCE(object.snapshot->>'applicant', fields.enterprise) AS enterprise,
     CASE WHEN object.snapshot->>'applicant' IS NOT NULL THEN '申报企业' ELSE fields.enterprise_role END AS enterprise_role,
@@ -117,6 +119,8 @@ const objectProjection = (kind: WebObjectKind, from: string) => `
   FROM orth_catalog.${from} AS object
   LEFT JOIN orth_catalog.catalog_web_identity_v1 AS fields
     ON (fields.kind, fields.namespace, fields.value) = ('${kind}', object.namespace, object.value)
+  ${kind === "product_spec" ? `LEFT JOIN orth_catalog.code_association_v1 AS association
+    ON (association.namespace, association.value) = (object.namespace, object.value)` : ""}
   ${kind === "component" ? `LEFT JOIN orth_catalog.catalog_web_registrant_v1 AS company
     ON (company.namespace, company.value) = (object.namespace, object.value)` : ""}
 `;
@@ -124,11 +128,12 @@ const objectProjection = (kind: WebObjectKind, from: string) => `
 const udiProjection = `
   SELECT 'udi'::text AS kind, 'nmpa'::text AS namespace, system_id AS value,
     jsonb_build_object('name', business->>'product_name', 'status', jsonb_build_object('kind','unknown')) AS snapshot,
-    system_id, business->>'model_specification' AS specification, ARRAY[]::text[] AS historical_insurance, business AS udi,
+    system_id, business->>'model_specification' AS specification, ARRAY[]::text[] AS historical_insurance, business AS udi, NULL::text AS alias_id,
     NULL::text AS category, business->>'registrant' AS enterprise, '医疗器械注册人' AS enterprise_role,
     business->>'registrant' AS registrant, NULL::text AS certificate_name, business->>'registration' AS certificate_number,
     NULL::jsonb AS identity_evidence, NULL::jsonb AS certificate_evidence
-  FROM orth_catalog.udi_v1
+  FROM orth_catalog.udi_v1 u
+  WHERE NOT EXISTS (SELECT 1 FROM orth_catalog.code_association_v1 a WHERE a.udi_id=u.system_id)
 `;
 const objects = [...objectSources.map(([kind, view]) => objectProjection(kind, view)), udiProjection].join(" UNION ALL ");
 const missingNationalPrice: WebNationalPrices = { kind: "unverified", candidates: [] };
@@ -149,12 +154,15 @@ function specificationOf(row: ObjectRow) {
 }
 
 function authorityOf(row: ObjectRow): WebAuthorityRecords {
-  return row.udi ? { nhsa: [], nmpa: [row.udi] } : officialArchiveRecords(specificationOf(row));
+  const authority = officialArchiveRecords(specificationOf(row));
+  if (row.udi) authority.nmpa.push(row.udi);
+  return authority;
 }
 
 function publicIdentifiers(row: ObjectRow, authority: WebAuthorityRecords): WebPublicIdentifiers {
-  const registration = row.udi ? row.udi.registrations
-    : [...new Set(directRegistrations(row.snapshot).map(id => id.value))];
+  const registration = [...new Set([
+    ...directRegistrations(row.snapshot).map(id => id.value), ...(row.udi?.registrations ?? [])
+  ])];
   return {
     insurance: authority.nhsa.map(record => record.code),
     historical_insurance: row.historical_insurance.filter(code => !authority.nhsa.some(record => record.code === code)),
@@ -256,10 +264,10 @@ const searchJoin = `
     SELECT ${registrationValues} AS registration, ${diValues} AS di
   ) codes
   CROSS JOIN LATERAL (
-    SELECT ARRAY[object.system_id, insurance.code, object.specification, object.udi->>'manufacturer_reference',
+    SELECT ARRAY[object.system_id, object.alias_id, insurance.code, object.specification, object.udi->>'manufacturer_reference',
       CASE WHEN object.kind = 'system' THEN object.value END,
       object.udi->>'nmpa_classification_code', object.udi->>'registrant_credit_code',
-      object.snapshot->>'name', object.udi->>'trade_name', object.category, object.certificate_name,
+      object.snapshot->>'name', object.udi->>'product_name', object.udi->>'model_specification', object.udi->>'trade_name', object.category, object.certificate_name,
       object.enterprise, object.registrant, insurance.company]
       || codes.registration || codes.di || object.historical_insurance AS fields
   ) keywords
@@ -269,7 +277,7 @@ export async function searchWebCatalog(db: Db, filters: WebFilters): Promise<Web
   const { fields, kind, keyword } = filters;
   const parameters: unknown[] = [JSON.stringify(officialInsuranceBindings), kind, keyword, keyword.split(/\s+/u).filter(Boolean)];
   const fieldSql: Record<keyof WebSearchFields, (parameter: string) => string> = {
-    system_id: p => `object.system_id = ${p}`,
+    system_id: p => `(object.system_id = ${p} OR object.alias_id = ${p})`,
     insurance: p => `(insurance.code = ${p} OR ${p} = ANY(object.historical_insurance))`,
     di: p => `${p} = ANY(codes.di)`,
     specification: p => `NOT EXISTS (SELECT 1 FROM unnest(regexp_split_to_array(${normalized(p)}, '[[:space:]]+')) term
@@ -349,13 +357,16 @@ export async function webCatalogArchive(db: Db, kind: WebObjectKind, namespace: 
   Promise<WebCatalogArchive | null> {
   const view = objectSources.find(([sourceKind]) => sourceKind === kind)?.[1];
   if (!view && kind !== "udi") return null;
+  const isUdi = kind === "udi" && namespace === "nmpa";
+  const source = view ? objectProjection(kind, view) : isUdi
+    ? udiProjection + " UNION ALL " + objectProjection("product_spec", "catalog_specification_v1") : udiProjection;
   const { rows: [object] } = await db.query<ObjectRow>(`
-    SELECT * FROM (${view ? objectProjection(kind, view) : udiProjection}) AS object
-    WHERE namespace = $1 AND value = $2
-  `, [namespace, value]);
+    SELECT * FROM (${source}) AS object
+    WHERE (kind, namespace, value) = ($3, $1, $2) ${isUdi ? "OR alias_id = $2" : ""}
+  `, [namespace, value, kind]);
   if (!object) return null;
   const { snapshot } = object;
-  const [price] = object.udi ? [missingNationalPrice]
+  const [price] = object.kind === "udi" ? [missingNationalPrice]
     : await nationalPrices(db, [object], await catalogAwards(db, [snapshot.scope.round_id]));
   const specification = specificationOf(object);
   const authority = authorityOf(object);
@@ -364,7 +375,7 @@ export async function webCatalogArchive(db: Db, kind: WebObjectKind, namespace: 
     object: webRow(object, price, authority),
     status: snapshot.status.kind,
     model: specification?.model ?? null,
-    specification: object.udi?.model_specification ?? specification?.specification ?? null,
+    specification: specification?.specification ?? object.udi?.model_specification ?? null,
     authority_records: authority,
     manufacturer: enterprises.find(record => record.name === object.enterprise && record.role === object.enterprise_role) ?? null,
     enterprise_records: enterprises
@@ -401,15 +412,17 @@ async function registrationOverview(db: Db, number: string) {
 
 export async function webEntityArchive(db: Db, kind: WebEntityKind, value: string, page: WebPage): Promise<WebEntityArchive | null> {
   const insurance = kind === "insurance" ? findOfficialInsuranceCode(value) : null;
-  if (kind === "insurance" && !insurance) return null;
+
   const officialCompany = kind === "enterprise" ? findOfficialCompanyProducts(value) : [];
   const publishedCompany = "(object.enterprise = $1 OR object.registrant = $1)";
+  const publishedHistory = "object.alias_id IS NOT NULL AND $1 = ANY(object.historical_insurance)";
   const condition = {
     enterprise: officialCompany.length ? `(${publishedCompany} OR ${matchesOfficialCompany("$2")})` : publishedCompany,
     registration: registrationMatches("$1"),
-    insurance: insuranceMatches("$1::jsonb")
+    insurance: insurance ? `(${insuranceMatches("$2::jsonb")} OR (${publishedHistory}))` : publishedHistory
   }[kind];
-  const parameters = officialCompany.length ? [value, JSON.stringify(officialCompany)] : [insurance ?? value];
+  const parameters = officialCompany.length ? [value, JSON.stringify(officialCompany)] :
+    insurance ? [value, JSON.stringify(insurance)] : [value];
   const { rows, previous, next } = await objectPage(db, condition, parameters, page);
   const first = page.boundary && (kind !== "enterprise" || !rows.length)
     ? (await objectPage(db, condition, parameters, { boundary: null, backwards: false })).rows[0]
@@ -420,7 +433,7 @@ export async function webEntityArchive(db: Db, kind: WebEntityKind, value: strin
     const authority = authorityOf(row);
     return {
       kind: row.kind, key: { namespace: row.namespace, value: row.value }, name: catalogName(row),
-      model: specification?.model ?? null, specification: row.udi?.model_specification ?? specification?.specification ?? null,
+      model: specification?.model ?? null, specification: specification?.specification ?? row.udi?.model_specification ?? null,
       ...publicIdentifiers(row, authority),
       enterprise_roles: kind === "enterprise" ? enterpriseRecords(row, authority)
         .flatMap(record => record.name === value && record.role ? [record.role] : []) : []
@@ -436,6 +449,12 @@ export async function webEntityArchive(db: Db, kind: WebEntityKind, value: strin
     return { ...products, kind, number: value, product_name: summary?.product_name ?? null,
       registrant: summary?.registrant ?? null, source };
   }
-  const record = officialArchiveRecords(specificationOf(first)).nhsa.find(entry => entry.code === value);
-  return record ? { ...products, kind, record } : null;
+  if (insurance) {
+    const current = rows.find(row => row.namespace === insurance.namespace && row.value === insurance.value)
+      ?? (await objectPage(db, insuranceMatches("$1::jsonb"), [JSON.stringify(insurance)], { boundary: null, backwards: false })).rows[0];
+    const record = current && authorityOf(current).nhsa.find(entry => entry.code === value);
+    if (record) return { ...products, kind, record };
+  }
+  const currentCodes = [...new Set(products.items.flatMap(row => row.insurance))];
+  return { ...products, kind, record: { code: value, status: "historical", current_codes: currentCodes } };
 }

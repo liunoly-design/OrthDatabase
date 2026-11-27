@@ -83,14 +83,28 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
       </head><body><div id="udi-root" data-application-origin="${applicationOrigin?.origin ?? ""}"><p role="status">正在加载药监 UDI…</p></div></body></html>`);
   });
 
-  router.all(/^\/(nhsa|udi)\/data\/([a-z0-9./-]{1,130})$/, async (req, res) => {
+  router.get("/associations", async (req, res) => {
+    if (!await requestApi(req, res, "associations")) return;
+    res.set("Content-Security-Policy", operationsCsp.replace(
+      "style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'; img-src 'self'"
+    ));
+    res.type("html").send(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>编码关联审核 · OrthDatabase</title><link rel="icon" href="/ops/nhsa/assets/english-short-light.svg">
+      <link rel="stylesheet" href="/ops/nhsa/assets/nhsa.css"><script src="/ops/nhsa/assets/associations.js" defer></script>
+      </head><body><div id="associations-root" data-application-origin="${applicationOrigin?.origin ?? ""}">
+        <p role="status">正在加载编码关联审核…</p></div></body></html>`);
+  });
+
+  router.all(/^\/(nhsa|udi|associations)\/data\/([a-z0-9._/-]{1,130})$/, async (req, res) => {
     const [source, path] = [req.params[0], req.params[1]];
     const isNhsa = source === "nhsa";
     const allowed = isNhsa
       ? /^(batches(?:\/[a-f0-9-]{36}(?:\/(?:original|confirm))?)?|records(?:\/[a-f0-9-]{36}\.\d{1,7})?|facets|preflight)$/
+      : source === "associations" ? /^matters(?:\/(?:hc|raw|udi)_[a-f0-9]{32}(?:\/decision)?)?$/
       : /^(batches(?:\/[a-f0-9-]{36}(?:\/(?:original|archive))?)?|records(?:\/[a-f0-9-]{36}\.\d{1,6}(?:\/confirm)?)?|facets|preflight|originals\/[a-f0-9]{64})$/;
     if (!allowed.test(path)) { res.sendStatus(404); return; }
-    const post = path === "preflight" || path.endsWith("/confirm");
+    const post = path === "preflight" || path.endsWith("/confirm") || path.endsWith("/decision");
     const put = path.startsWith("originals/");
     const method = req.method;
     if (post ? method !== "POST" : put ? method !== "PUT" : !["GET", "HEAD"].includes(method)) {

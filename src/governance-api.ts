@@ -1,3 +1,4 @@
+import { createCodeAssociationRouter } from "./code-association.ts";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createSpecificationGovernanceRouter } from "./specification-governance.ts";
 import { resolve } from "node:path";
@@ -46,6 +47,7 @@ export function createGovernanceApi({ pool, publisherPool, dataDir, operator }: 
     }
     next();
   });
+  router.use("/associations", createCodeAssociationRouter(pool, publisherPool, operator.user));
   router.use("/nhsa", createNhsaRouter(pool, dataDir, operator.user));
   router.use("/udi", createUdiRouter(pool, publisherPool, dataDir, operator.user));
   router.use("/catalog-replays", createCatalogGovernanceRouter(pool, publisherPool, operator.user, dataDir));

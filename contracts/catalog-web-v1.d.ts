@@ -134,5 +134,5 @@ export interface WebEntityProducts {
 export type WebEntityArchive = WebEntityProducts & (
   | { kind: "enterprise"; name: string }
   | { kind: "registration"; number: string; product_name: string | null; registrant: string | null; source: WebSource | null }
-  | { kind: "insurance"; record: WebNhsaRecord }
+  | { kind: "insurance"; record: WebNhsaRecord | { code: string; status: "historical"; current_codes: string[] } }
 );
