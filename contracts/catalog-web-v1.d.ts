@@ -80,8 +80,11 @@ export interface WebNmpaRecord {
   issuer: string;
   product_name: string;
   model_specification: string;
+  manufacturer_reference: string | null;
+  nmpa_classification_code: string | null;
   registration: string;
   registrant: string;
+  registrant_credit_code: string | null;
   package_quantity: number;
   di_publication_date: string;
   version: string;

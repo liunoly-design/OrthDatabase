@@ -284,8 +284,11 @@ function RegistryRecords({ records, udi }: { records: WebAuthorityRecords; udi: 
       { key: "version", label: "公开版本", children: record.version + " · " + record.version_date },
       { key: "name", label: "产品名称", children: record.product_name },
       { key: "model", label: "型号规格（原文）", children: record.model_specification },
+      { key: "reference", label: "企业货号或编号", children: record.manufacturer_reference },
+      { key: "classification", label: "药监分类编码", children: record.nmpa_classification_code },
       { key: "register", label: "注册证号", children: <EntityLink kind="registration" value={record.registration} /> },
       { key: "registrant", label: "注册人", children: <EntityLink kind="enterprise" value={record.registrant} /> },
+      { key: "registrant-credit", label: "注册人统一社会信用代码", children: record.registrant_credit_code },
       { key: "pack", label: "最小销售单元内使用单元数", children: record.package_quantity },
       { key: "publication", label: "标识发布日期", children: record.di_publication_date },
       { key: "source", label: "来源", span: "filled", children: <DossierSource source={record.source} /> }

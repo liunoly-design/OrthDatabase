@@ -17,7 +17,7 @@ nhsaDetail.search = new URLSearchParams({
 // supply specifications. A model name or the former supply code alone is insufficient.
 const rows = [
   { key: "7d1c8d5a-da96-11e9-953f-fa163e0a8baf", specification: "125mm", nhsaCode: "C03440110714145018840000011",
-    nhsaRow: 11, di: "06921814258644", nmpaKey: "13cb40c7-1482-48c6-b89d-fc4d92346250" },
+    nhsaRow: 11, di: "06921814258644", manufacturerReference: "C25810125", nmpaKey: "13cb40c7-1482-48c6-b89d-fc4d92346250" },
   { key: "7d1cd76c-da96-11e9-953f-fa163e0a8baf", specification: "148mm", nhsaCode: "C03440110714145018840000012",
     nhsaRow: 12, di: "06921814258651" },
   { key: "7d1cc992-da96-11e9-953f-fa163e0a8baf", specification: "150mm", nhsaCode: "C03440110714145018840000013",
@@ -25,7 +25,7 @@ const rows = [
   { key: "7d1c918a-da96-11e9-953f-fa163e0a8baf", specification: "152mm", nhsaCode: "C03440110714145018840000014",
     nhsaRow: 14, di: "06921814258675" },
   { key: "7d1c83c1-da96-11e9-953f-fa163e0a8baf", specification: "154mm", nhsaCode: "C03440110714145018840000015",
-    nhsaRow: 15, di: "06921814268520", nmpaKey: "5fe74b47-ef2d-4fd8-9335-974595d327bf" }
+    nhsaRow: 15, di: "06921814268520", manufacturerReference: "C25810154", nmpaKey: "5fe74b47-ef2d-4fd8-9335-974595d327bf" }
 ];
 
 const insuranceBinding = (row: typeof rows[number]) =>
@@ -63,7 +63,8 @@ export function officialArchiveRecords(specification: CatalogSpecification | nul
       id.evidence.some(source => source.url === nmpaDetail))) {
     records.nmpa.push({
       di: matched.di, issuer: "GS1", product_name: "髋关节假体", model_specification: `${matched.specification},GB-6`,
-      registration, registrant: company, package_quantity: 1,
+      manufacturer_reference: matched.manufacturerReference ?? null, nmpa_classification_code: "13-04-01",
+      registration, registrant: company, registrant_credit_code: "91120110746653833R", package_quantity: 1,
       di_publication_date: "2020-08-20", version: "6", version_date: "2022-10-28",
       source: { url: nmpaDetail, title: "国家药监局 UDI 数据库 · 产品详情",
         location: "产品标识基本信息 · 注册信息 · 版本信息" }

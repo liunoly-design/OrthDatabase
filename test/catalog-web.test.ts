@@ -221,6 +221,11 @@ test("公开医保与 UDI 只展示当前品规官方记录", async (t) => {
   assert.doesNotMatch(JSON.stringify(spec), /C03440210701011018840000653/);
   assert.deepEqual(spec.authority_records.nmpa.map(record => [record.di, record.issuer, record.version, record.package_quantity]),
     [["06921814258644", "GS1", "6", 1]]);
+  const { manufacturer_reference, nmpa_classification_code, registrant_credit_code } = spec.authority_records.nmpa[0];
+  assert.deepEqual([manufacturer_reference, nmpa_classification_code, registrant_credit_code],
+    ["C25810125", "13-04-01", "91120110746653833R"]);
+  const spec154 = await archive("/product_spec/gh-hd2024-1/7d1c83c1-da96-11e9-953f-fa163e0a8baf");
+  assert.equal(spec154.authority_records.nmpa[0].manufacturer_reference, "C25810154");
   const system = await archive(systemPath);
   assert.deepEqual(system.authority_records, { nhsa: [], nmpa: [] });
   const unrelated = await archive("/component/gh-hd2024-1/0e2a4ca3-da00-11e9-953f-fa163e0a8baf");
