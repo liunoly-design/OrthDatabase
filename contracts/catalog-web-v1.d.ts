@@ -1,3 +1,4 @@
+import type { DossierCertificate, DossierHospital, ProductMaterial } from "./product-materials-v1.d.ts";
 import type { CatalogKey, CatalogPrice, CatalogStatus } from "./catalog-v1.d.ts";
 
 export type WebObjectKind = "system" | "component" | "product_spec" | "udi";
@@ -84,6 +85,11 @@ export interface WebCatalogArchive {
   insurance_classification?: WebInsuranceClassification;
   manufacturer: WebEnterpriseRecord | null;
   enterprise_records: WebEnterpriseRecord[];
+  materials: ProductMaterial[];
+  certificates: DossierCertificate[];
+  related_specifications: (WebObjectKey & { name: string })[];
+  related_components: { object: WebObjectKey; name: string; certificates: string[] }[];
+  hospital_records: DossierHospital[];
 }
 
 export interface WebEnterpriseRecord {
@@ -166,6 +172,6 @@ export interface WebEntityProducts {
 
 export type WebEntityArchive = WebEntityProducts & (
   | { kind: "enterprise"; name: string }
-  | { kind: "registration"; number: string; product_name: string | null; registrant: string | null; source: WebSource | null }
+  | { kind: "registration"; number: string; product_name: string | null; registrant: string | null; source: WebSource | null; certificate?: DossierCertificate }
   | { kind: "insurance"; record: WebNhsaRecord | { code: string; status: "historical"; current_codes: string[] } }
 );

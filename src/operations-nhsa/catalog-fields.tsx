@@ -319,6 +319,7 @@ function App() {
         <a href="/ops/nhsa">医保采集数据</a><a href="/ops/udi">药监 UDI</a><a href="/ops/associations">编码关联审核</a>
         <a href="/ops/master" aria-current={master ? "page" : undefined}>分类主数据</a>
         <a href="/ops/options" aria-current={master ? undefined : "page"}>品规选项</a>
+        <a href="/ops/materials">产品资料</a>
       </nav>
     </header>
     <main className="nhsa-main field-main">

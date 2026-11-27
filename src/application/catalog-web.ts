@@ -1,3 +1,4 @@
+import { dossierId, sendDossierFile } from "../dossier-file.ts";
 import { randomBytes } from "node:crypto";
 import express from "express";
 import type { Response } from "express";
@@ -84,7 +85,15 @@ export function createWebCatalogRouter(pool: Pool) {
       res.status(400).json({ error: "invalid_catalog_archive" });
       return;
     }
-    const result = await readPriceSnapshot(pool, db => webEntityArchive(db, kind, value, page));
+    const { object_kind, object_namespace, object_value } = req.query;
+    const scoped = [object_kind, object_namespace, object_value].some(part => part !== undefined);
+    const target = isWebObjectKind(object_kind) && validCatalogKeyPart(object_namespace) && validCatalogKeyPart(object_value)
+      ? { kind: object_kind, key: { namespace: object_namespace, value: object_value } } : undefined;
+    if (scoped && (kind !== "registration" || !target)) {
+      res.status(400).json({ error: "invalid_catalog_archive" });
+      return;
+    }
+    const result = await readPriceSnapshot(pool, db => webEntityArchive(db, kind, value, page, target));
     if (result) res.json(result);
     else res.status(404).json({ error: "catalog_archive_not_found" });
   });
@@ -95,6 +104,16 @@ export function createWebCatalogRouter(pool: Pool) {
       return;
     }
     res.json(await readPriceSnapshot(pool, (db) => searchWebCatalog(db, filters)));
+  });
+  router.get("/api/v1/catalog/archive/:kind/:namespace/:value/materials/:id", async (req, res) => {
+    const { id, kind, namespace, value } = req.params;
+    if (!dossierId.test(id) || !isWebObjectKind(kind) || !validCatalogKeyPart(namespace) || !validCatalogKeyPart(value)) {
+      res.sendStatus(404);
+      return;
+    }
+    const { rows: [file] } = await pool.query("SELECT * FROM orth_catalog.dossier_file($1,$2,$3,$4)", [id, kind, namespace, value]);
+    if (file) sendDossierFile(res, file);
+    else res.sendStatus(404);
   });
   router.get("/api/v1/catalog/archive/:kind/:namespace/:value", async (req, res) => {
     const { kind, namespace, value } = req.params;

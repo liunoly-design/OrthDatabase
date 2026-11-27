@@ -45,7 +45,7 @@
 .catalog-archive-tabs .ant-descriptions-item-label { font-size: 13px; }
 .catalog-archive-tabs { margin-top: 16px; }
 .catalog-archive-tabs .ant-tabs-nav { margin-bottom: 10px; }
-.catalog-archive-tabs .ant-tabs-tabpane { padding: 16px 20px; border: 1px solid #ccd8e7; border-radius: 12px; background: #fff; overflow-wrap: anywhere; }
+.catalog-archive-tabs .catalog-tab-body { padding: 16px 20px; border: 1px solid #ccd8e7; border-radius: 12px; background: #fff; overflow-wrap: anywhere; }
 .catalog-archive-tabs .ant-descriptions-item-content { min-width: 0; }
 .catalog-registry-record + .catalog-registry-record { border-top: 1px solid #ccd8e7; margin-top: 12px; padding-top: 12px; }
 @media(max-width: 860px) {
@@ -54,7 +54,7 @@
 }
 @media(max-width: 615px) {
   .catalog-web .site-header-inner, .catalog-web main { padding-inline: 12px; }
-  .catalog-search-panel, .catalog-identity, .catalog-archive-tabs .ant-tabs-tabpane { padding-inline: 12px; }
+  .catalog-search-panel, .catalog-identity, .catalog-archive-tabs .catalog-tab-body { padding-inline: 12px; }
 }
 
 .catalog-role-tags { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -83,3 +83,21 @@
 .catalog-quote-objects { margin-top: 18px; }
 .catalog-quote-objects h2 { font-size: 16px; }
 .catalog-quote-objects ul { padding-inline-start: 20px; }
+
+.catalog-certificate { margin-top: 16px; border-color: #ccd8e7; overflow-wrap: anywhere; }
+.catalog-certificate .ant-card-head-title { font-weight: 650; }
+.catalog-certificate .catalog-registry-record:first-child { margin-top: 0; }
+.catalog-dossier-list { display: grid; gap: 7px; list-style: none; margin: 0; padding: 0; }
+.catalog-dossier-list small { display: block; color: #5a6a7f; margin-top: 2px; }
+.catalog-materials { display: grid; gap: 20px; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.catalog-materials section[aria-label="关联档案"] { border-inline-start: 1px solid #e3eaf3; padding-inline-start: 20px; }
+.catalog-materials h3 { font-size: 16px; margin: 0 0 12px; }
+@media (max-width: 680px) {
+  .catalog-materials { grid-template-columns: minmax(0, 1fr); }
+  .catalog-materials section[aria-label="关联档案"] { border-inline-start: 0; border-top: 1px solid #e3eaf3; padding: 14px 0 0; }
+  .catalog-certificate .ant-card-body { padding: 12px; }
+}
+
+.catalog-material-relations { grid-column: 1 / -1; border-top: 1px solid #e3eaf3; padding-top: 14px; }
+.material-slot-list { display: grid; gap: 7px; list-style: none; margin: 0; padding: 0; }
+.material-slot-list small { display: block; color: #5a6a7f; margin-top: 2px; }

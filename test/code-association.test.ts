@@ -95,11 +95,25 @@ async function start(t: TestContext) {
 }
 
 test("双向进入同一事项；确认后客户两行归一，原 ID、医保现旧码、DI 和旧档案回访后可撤销", async (t) => {
-  const { app, ingest, queue, matter, action, archivePath, search, get } = await start(t);
+  const { app, ingest, queue, matter, action, archivePath, search, get, request } = await start(t);
   await ingest(154);
   const before = await search({ q: "GB-6 154" });
   assert.deepEqual(before.items.map((row: { kind: string }) => row.kind), ["product_spec", "udi"]);
   const [target, alias] = before.items;
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADklEQVQImWP4DwYMEAoAU7oL9W/sIDEAAAAASUVORK5CYII=";
+  const draftMaterial = async (row: { system_id: string }, version: string) => {
+    const { target: materialTarget } = await get(request("materials/data/targets/" + row.system_id));
+    return await get(request("materials/data/submissions", {
+      target_id: materialTarget.system_id, target_revision: materialTarget.revision,
+      kind: "manual", name: "review.png", version, content: png
+    }), 201);
+  };
+  const approveMaterial = (id: string) => request("materials/data/submissions/" + id + "/publish", {
+    confirmed: true, note: "复核当前独立对象适用范围"
+  });
+  const [original, pending] = await Promise.all([draftMaterial(target, "原品规"), draftMaterial(alias, "原 UDI")]);
+  assert.equal((await approveMaterial(original.id)).status, 200);
+  assert.equal((await fetch(app + archivePath(target) + "/materials/" + original.id)).status, 200);
   const nhsa = await queue("nhsa", "&q=" + old154);
   const udi = await queue("udi", "&q=" + di154);
   assert.equal(nhsa.items[0].id, udi.items[0].id);
@@ -132,6 +146,8 @@ test("双向进入同一事项；确认后客户两行归一，原 ID、医保�
   await action(item.id, { action: "revoke", revision: published.revision, note: "隔离环境复测撤销" });
   assert.deepEqual((await search({ q: "GB-6 154" })).items, before.items);
   assert.equal((await get(fetch(app + archivePath(alias)))).object.system_id, alias.system_id);
+  assert.equal((await fetch(app + archivePath(target) + "/materials/" + original.id)).status, 404);
+  assert.deepEqual(await get(approveMaterial(pending.id), 409), { error: "target_changed" });
 });
 
 test("不同规格、包装数量冲突及未独立核验只形成候选；可驳回、无匹配结案和补证重开", async (t) => {

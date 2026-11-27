@@ -248,7 +248,7 @@ function App() {
       <a href="/ops/udi" className="nhsa-brand"><img src="/ops/nhsa/assets/english-short-light.svg" width="84" height="38" alt="Jie Lab" /></a>
       <span>采集治理</span>
       <nav aria-label="运营导航"><a href="/ops/udi" aria-current="page">采集数据</a><a href="/ops/associations?direction=udi">UDI 待关联</a><a href="/ops">价格复核</a>
-        <a href="/ops/sources">官方信源</a><a href="/ops/tasks">采集任务</a></nav>
+        <a href="/ops/sources">官方信源</a><a href="/ops/tasks">采集任务</a><a href="/ops/materials">产品资料</a></nav>
     </header>
     <main className="nhsa-main">
       <nav className="nhsa-types" aria-label="查询数据类型">

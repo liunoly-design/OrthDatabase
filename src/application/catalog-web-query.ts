@@ -1,10 +1,11 @@
+import type { DossierCertificate, DossierHospital, ProductMaterial } from "../../contracts/product-materials-v1.d.ts";
 import type { Request } from "express";
 import type { PoolClient } from "pg";
 import type { CatalogComponent, CatalogSpecification, CatalogSystem } from "../../contracts/catalog-v1.d.ts";
 import type { EvidenceReference, WorkbookEvidence } from "../../contracts/price-v1.d.ts";
 import type {
   WebAuthorityRecords, WebCatalogArchive, WebCatalogRow, WebCatalogSearch, WebInsuranceClassification, WebEnterpriseRecord, WebEntityArchive, WebEntityKind,
-  WebNationalPrices, WebNmpaRecord, WebObjectKind, WebPublicIdentifiers, WebSearchFields, WebSource
+  WebNationalPrices, WebNmpaRecord, WebObjectKey, WebObjectKind, WebPublicIdentifiers, WebSearchFields, WebSource
 } from "../../contracts/catalog-web-v1.d.ts";
 import { validCatalogKeyPart } from "./catalog-system-query.ts";
 import { catalogAwards, catalogPrices, emptyRegionalPrices } from "./catalog-web-prices.ts";
@@ -92,6 +93,10 @@ interface ObjectRow {
   certificate_number: string | null;
   identity_evidence: WorkbookEvidence | null;
   certificate_evidence: WorkbookEvidence | null;
+  reviewed: (
+    | { kind: "registration"; business: Omit<DossierCertificate, "source">; source: WebSource | null }
+    | { kind: "enterprise"; business: Pick<WebEnterpriseRecord, "name" | "role">; source: WebSource | null }
+  )[];
 }
 const publishedHistoricalInsurance = `ARRAY(
   SELECT DISTINCT identifier->>'value'
@@ -107,6 +112,15 @@ const publishedHistoricalInsurance = `ARRAY(
 const objectSources = [
   ["system", "catalog_system_v1"], ["component", "catalog_component_v1"], ["product_spec", "catalog_specification_v1"]
 ] as const;
+function reviewedIdentity(kind: string, namespace: string, value: string) {
+  return `COALESCE((
+    SELECT jsonb_agg(jsonb_build_object('kind',d.kind,'business',d.business,'source',d.source) ORDER BY d.kind,d.business->>'number',d.id)
+    FROM orth_catalog.dossier_v1 d
+    WHERE (d.object_kind,d.namespace,d.value) = (${kind},${namespace},${value})
+      AND d.kind IN ('registration','enterprise')
+  ), '[]'::jsonb)`;
+}
+
 const objectProjection = (kind: WebObjectKind, from: string) => {
   const product = kind === "product_spec";
   const original = "object.snapshot->>'specification'";
@@ -125,7 +139,8 @@ const objectProjection = (kind: WebObjectKind, from: string) => {
     COALESCE(object.snapshot->>'applicant', fields.enterprise) AS enterprise,
     CASE WHEN object.snapshot->>'applicant' IS NOT NULL THEN '申报企业' ELSE fields.enterprise_role END AS enterprise_role,
     ${kind === "component" ? "company.registrant" : "CASE WHEN fields.enterprise_role = '医疗器械注册人' THEN fields.enterprise END"} AS registrant,
-    fields.certificate_name, fields.certificate_number, fields.identity_evidence, fields.certificate_evidence
+    fields.certificate_name, fields.certificate_number, fields.identity_evidence, fields.certificate_evidence,
+    ${reviewedIdentity(`'${kind}'`, "object.namespace", "object.value")} AS reviewed
   FROM orth_catalog.${from} AS object
   LEFT JOIN orth_catalog.catalog_web_identity_v1 AS fields
     ON (fields.kind, fields.namespace, fields.value) = ('${kind}', object.namespace, object.value)
@@ -145,7 +160,8 @@ const udiProjection = `
     NULL::text AS governed_specification, NULL::jsonb AS insurance_classification, ARRAY[]::text[] AS historical_insurance, business AS udi, NULL::text AS alias_id,
     NULL::text AS category, business->>'registrant' AS enterprise, '医疗器械注册人' AS enterprise_role,
     business->>'registrant' AS registrant, NULL::text AS certificate_name, business->>'registration' AS certificate_number,
-    NULL::jsonb AS identity_evidence, NULL::jsonb AS certificate_evidence
+    NULL::jsonb AS identity_evidence, NULL::jsonb AS certificate_evidence,
+    ${reviewedIdentity("'udi'", "'nmpa'", "u.system_id")} AS reviewed
   FROM orth_catalog.udi_v1 u
   WHERE NOT EXISTS (SELECT 1 FROM orth_catalog.code_association_v1 a WHERE a.udi_id=u.system_id)
 `;
@@ -176,7 +192,8 @@ function authorityOf(row: ObjectRow): WebAuthorityRecords {
 
 function publicIdentifiers(row: ObjectRow, authority: WebAuthorityRecords): WebPublicIdentifiers {
   const registration = [...new Set([
-    ...directRegistrations(row.snapshot).map(id => id.value), ...(row.udi?.registrations ?? [])
+    ...directRegistrations(row.snapshot).map(id => id.value), ...(row.udi?.registrations ?? []),
+    ...row.reviewed.flatMap(entry => entry.kind === "registration" ? [entry.business.number] : [])
   ])];
   return {
     insurance: authority.nhsa.map(record => record.code),
@@ -194,15 +211,18 @@ function catalogName(row: ObjectRow) {
 
 function webRow(row: ObjectRow, prices: typeof missingPrices,
   authority = authorityOf(row), enterpriseFilter?: string): WebCatalogRow {
-  const { kind, namespace, value, category, enterprise, enterprise_role, certificate_name } = row;
-  const matching = enterpriseFilter ? enterpriseRecords(row, authority)
+  const { kind, namespace, value, category, enterprise, enterprise_role } = row;
+  const available = enterpriseFilter || !enterprise ? enterpriseRecords(row, authority) : [];
+  const matching = enterpriseFilter ? available
     .filter(record => record.name.normalize("NFKC").toLowerCase().includes(enterpriseFilter.toLowerCase())) : [];
-  const shown = matching.find(record => record.name === enterprise && record.role === enterprise_role) ?? matching[0];
+  const uniqueName = new Set(available.map(record => record.name)).size === 1 ? available[0].name : null;
+  const shown = matching.find(record => record.name === enterprise && record.role === enterprise_role) ?? matching[0]
+    ?? (!enterprise && available.length === 1 ? available[0] : undefined);
   return {
     kind, key: { namespace, value }, system_id: row.system_id, name: catalogName(row),
     specification: row.specification, manufacturer_reference: row.udi?.manufacturer_reference ?? null, category,
-    enterprise: shown?.name ?? enterprise, enterprise_role: shown?.role ?? enterprise_role,
-    certificate_name, ...publicIdentifiers(row, authority), ...prices
+    enterprise: shown?.name ?? enterprise ?? uniqueName, enterprise_role: shown?.role ?? enterprise_role,
+    certificate_name: certificateNames(row), ...publicIdentifiers(row, authority), ...prices
   };
 }
 
@@ -212,10 +232,17 @@ const directRegistration = `
   AND jsonb_array_length(COALESCE(identifier->'evidence', '[]')) > 0
 `;
 
+const reviewedCertificates = `SELECT item->'business' AS certificate FROM jsonb_array_elements(object.reviewed) item
+    WHERE item->>'kind' = 'registration'`;
+const sourceCertificateName = `CASE WHEN NOT EXISTS (SELECT 1 FROM (${reviewedCertificates}) proofs
+  WHERE certificate->>'number' = object.certificate_number) THEN object.certificate_name END`;
+const reviewedNames = `SELECT item->'business'->>'name' AS name FROM jsonb_array_elements(object.reviewed) item
+    WHERE item->>'kind' = 'enterprise'
+    UNION ALL SELECT certificate->>'registrant' FROM (${reviewedCertificates}) proofs WHERE certificate->>'status' = 'current'`;
 const registrationMatches = (value: string) => `((object.udi->'registrations') ? (${value}) OR EXISTS (
   SELECT 1 FROM jsonb_array_elements(object.snapshot->'identifiers') AS identifier
   WHERE ${directRegistration} AND identifier->>'value' = ${value}
-))`;
+) OR EXISTS (SELECT 1 FROM (${reviewedCertificates}) proofs WHERE certificate->>'number' = ${value}))`;
 const insuranceMatches = (identity: string) => `object.kind = 'product_spec'
   AND (object.namespace, object.value, object.snapshot->>'model', object.snapshot->>'specification') =
       (${identity}->>'namespace', ${identity}->>'value', ${identity}->>'model', ${identity}->>'specification')
@@ -265,6 +292,7 @@ const includes = (sql: string, value: string) => `strpos(${normalized(sql)}, ${n
 const registrationValues = `ARRAY(
   SELECT identifier->>'value' FROM jsonb_array_elements(object.snapshot->'identifiers') identifier WHERE ${directRegistration}
   UNION ALL SELECT jsonb_array_elements_text(object.udi->'registrations')
+  UNION ALL SELECT certificate->>'number' FROM (${reviewedCertificates}) proofs
 )`;
 const diValues = `ARRAY(
   SELECT object.udi->>'di' WHERE object.udi IS NOT NULL
@@ -282,9 +310,11 @@ const searchJoin = `
       CASE WHEN object.kind = 'system' THEN object.value END,
       object.udi->>'nmpa_classification_code', object.udi->>'registrant_credit_code',
       object.snapshot->>'name', object.udi->>'product_name', object.udi->>'model_specification', object.udi->>'trade_name', object.category, object.insurance_classification->>'aggregate_code', object.insurance_classification->>'generic_name',
-      object.certificate_name,
+      ${sourceCertificateName},
       object.enterprise, object.registrant, insurance.company]
-      || codes.registration || codes.di || object.historical_insurance AS fields
+      || codes.registration || codes.di || object.historical_insurance
+      || ARRAY(SELECT certificate->>'product_name' FROM (${reviewedCertificates}) proofs)
+      || ARRAY(${reviewedNames}) AS fields
   ) keywords
 `;
 
@@ -302,9 +332,11 @@ export async function searchWebCatalog(db: Db, filters: WebFilters): Promise<Web
     name: p => includes("object.snapshot->>'name'", p),
     category: p => `(object.category = ${p} OR object.insurance_classification->>'path' = ${p})`,
     registration: p => `${p} = ANY(codes.registration)`,
-    certificate: p => includes("object.certificate_name", p),
+    certificate: p => `(${includes(sourceCertificateName, p)} OR EXISTS (
+      SELECT 1 FROM (${reviewedCertificates}) proofs WHERE ${includes("certificate->>'product_name'", p)}))`,
     enterprise: p => `(${includes("object.enterprise", p)} OR ${includes("object.registrant", p)}
-      OR ${includes("insurance.company", p)})`
+      OR ${includes("insurance.company", p)} OR EXISTS (
+        SELECT 1 FROM (${reviewedNames}) proof WHERE ${includes("proof.name", p)}))`
   };
   const constraints = [`($2::text = 'all' OR CASE WHEN $2 = 'system' THEN object.kind = 'system' ELSE object.kind <> 'system' END)`,
     `NOT EXISTS (SELECT 1 FROM unnest($4::text[]) term
@@ -318,20 +350,31 @@ export async function searchWebCatalog(db: Db, filters: WebFilters): Promise<Web
     constraints.push(fieldSql[key](parameter));
   }
   if (fields.registration && fields.certificate) {
-    constraints.push("object.certificate_number = " + fieldParameters.get("registration")!);
+    const number = fieldParameters.get("registration")!;
+    const name = fieldParameters.get("certificate")!;
+    constraints.push(`((object.certificate_number = ${number} AND ${includes("object.certificate_name", name)}
+      AND NOT EXISTS (SELECT 1 FROM (${reviewedCertificates}) proofs WHERE certificate->>'number' = ${number}))
+      OR EXISTS (SELECT 1 FROM (${reviewedCertificates}) proofs
+        WHERE certificate->>'number' = ${number} AND ${includes("certificate->>'product_name'", name)}))`);
   }
   const exactTerm = `$3::text <> '' AND EXISTS (
     SELECT 1 FROM unnest(keywords.fields) field WHERE ${normalized("field")} = ${normalized("$3")}
   )`;
   const fuzzyFields = {
     specification: ["object.specification", "object.original_specification"], manufacturer: ["object.udi->>'manufacturer_reference'"],
-    name: ["object.snapshot->>'name'"], certificate: ["object.certificate_name"],
+    name: ["object.snapshot->>'name'"], certificate: [sourceCertificateName],
     enterprise: ["object.enterprise", "object.registrant", "insurance.company"]
   };
   const exactFields = Object.entries(fuzzyFields).flatMap(([field, columns]) => {
     const parameter = fieldParameters.get(field);
     return parameter ? columns.map(column => `${normalized(column)} = ${normalized(parameter)}`) : [];
   });
+  const exactReviewedCertificate = fieldParameters.get("certificate");
+  if (exactReviewedCertificate) exactFields.push(`EXISTS (SELECT 1 FROM (${reviewedCertificates}) proofs
+    WHERE ${normalized("certificate->>'product_name'")} = ${normalized(exactReviewedCertificate)})`);
+  const exactReviewedEnterprise = fieldParameters.get("enterprise");
+  if (exactReviewedEnterprise) exactFields.push(`EXISTS (SELECT 1 FROM (${reviewedNames}) proof
+    WHERE ${normalized("proof.name")} = ${normalized(exactReviewedEnterprise)})`);
   const priority = `CASE WHEN ${exactTerm} THEN 0 WHEN $3::text <> '' THEN 1
     WHEN (${exactFields.join(" OR ") || "false"}) THEN 0 ELSE 1 END`;
   const { rows: selected, previous, next } = await objectPage(db, constraints.join(" AND "), parameters, filters,
@@ -357,6 +400,33 @@ export async function searchWebCatalog(db: Db, filters: WebFilters): Promise<Web
   };
 }
 
+function archiveCertificates(row: ObjectRow): DossierCertificate[] {
+  return publicIdentifiers(row, authorityOf(row)).registration.map(number => {
+    const approved = row.reviewed.find(record => record.kind === "registration" && record.business.number === number);
+    if (approved?.kind === "registration") return { ...approved.business, source: approved.source };
+    const observed = directRegistrations(row.snapshot).find(identifier => identifier.value === number);
+    const identifier = observed?.scheme === "registration_number" ? observed : undefined;
+    const identity = row.certificate_number === number;
+    const udi = row.udi?.registrations.includes(number) ? row.udi : null;
+    const evidence = (identity ? row.certificate_evidence ?? row.identity_evidence : null) ?? identifier?.evidence[0];
+    return {
+      number,
+      product_name: identity ? row.certificate_name : null,
+      registrant: (identity ? row.registrant : null) ?? udi?.registrant ?? null,
+      version: null,
+      status: identifier?.id === "former-cert" ? "historical" : identifier?.id === "current-cert" ? "current" : "unverified",
+      valid_from: identifier?.certificate?.valid_from ?? null,
+      valid_to: identifier?.certificate?.valid_to ?? null,
+      source: evidence ? sourceOf(evidence) : udi?.source ?? null
+    };
+  });
+}
+
+function certificateNames(row: ObjectRow) {
+  const names = archiveCertificates(row).flatMap(({ product_name }) => product_name ? [product_name] : []);
+  return [...new Set(names)].join(" · ") || null;
+}
+
 function enterpriseRecords(row: ObjectRow, authority: WebAuthorityRecords) {
   const source = row.kind === "product_spec" ? row.certificate_evidence : row.identity_evidence ?? row.snapshot.evidence;
   const directorySource = source && sourceOf(source);
@@ -368,11 +438,16 @@ function enterpriseRecords(row: ObjectRow, authority: WebAuthorityRecords) {
   add(row.enterprise, row.enterprise_role, directorySource);
   add(row.registrant, "医疗器械注册人", directorySource);
   for (const record of authority.nhsa) add(record.company, "医保耗材企业", record.source);
+  for (const record of row.reviewed) {
+    if (record.kind === "enterprise") add(record.business.name, record.business.role, record.source);
+    if (record.kind === "registration" && record.business.status === "current") {
+      add(record.business.registrant, "医疗器械注册人", record.source);
+    }
+  }
   return records;
 }
 
-export async function webCatalogArchive(db: Db, kind: WebObjectKind, namespace: string, value: string):
-  Promise<WebCatalogArchive | null> {
+async function exactObject(db: Db, kind: WebObjectKind, namespace: string, value: string, allowAlias = false) {
   const view = objectSources.find(([sourceKind]) => sourceKind === kind)?.[1];
   if (!view && kind !== "udi") return null;
   const isUdi = kind === "udi" && namespace === "nmpa";
@@ -380,8 +455,51 @@ export async function webCatalogArchive(db: Db, kind: WebObjectKind, namespace: 
     ? udiProjection + " UNION ALL " + objectProjection("product_spec", "catalog_specification_v1") : udiProjection;
   const { rows: [object] } = await db.query<ObjectRow>(`
     SELECT * FROM (${source}) AS object
-    WHERE (kind, namespace, value) = ($3, $1, $2) ${isUdi ? "OR alias_id = $2" : ""}
+    WHERE (kind, namespace, value) = ($3, $1, $2) ${isUdi && allowAlias ? "OR alias_id = $2" : ""}
   `, [namespace, value, kind]);
+  return object ?? null;
+}
+
+async function relatedComponents(db: Db, row: ObjectRow): Promise<WebCatalogArchive["related_components"]> {
+  if (row.kind === "component" || row.kind === "udi") return [];
+  const snapshot = row.snapshot;
+  const via = "component" in snapshot ? snapshot.identifiers.flatMap(id =>
+    id.scheme === "registration_number" && id.via_component ? [id.value] : []) : [];
+  const references = "members" in snapshot ? snapshot.members.map(member => member.component) :
+    "component" in snapshot && snapshot.component ? [snapshot.component] : [];
+  if (!references.length) return [];
+  const { rows } = await db.query<{ namespace: string; value: string; name: string; numbers: string[] }>(`
+    SELECT source.namespace,source.value,source.snapshot->>'name' AS name,ARRAY(
+      SELECT identifier->>'value' FROM jsonb_array_elements(source.snapshot->'identifiers') AS identifier
+      WHERE ${directRegistration}
+      UNION SELECT d.business->>'number' FROM orth_catalog.dossier_v1 d
+      WHERE (d.object_kind,d.namespace,d.value,d.kind) = ('component',source.namespace,source.value,'registration')
+    ) AS numbers
+    FROM orth_catalog.catalog_component_v1 source
+    WHERE EXISTS (SELECT 1 FROM jsonb_to_recordset($1) AS key(namespace text,value text)
+      WHERE (key.namespace,key.value) = (source.namespace,source.value))
+    ORDER BY source.namespace,source.value
+  `, [JSON.stringify(references)]);
+  const own = publicIdentifiers(row, authorityOf(row)).registration;
+  return rows.map(({ namespace, value, name, numbers }) => ({
+    object: { kind: "component", key: { namespace, value } }, name,
+    certificates: numbers.filter(number => !own.includes(number) && (row.kind === "system" || via.includes(number)))
+  }));
+}
+
+async function relatedSpecifications(db: Db, row: ObjectRow): Promise<WebCatalogArchive["related_specifications"]> {
+  if (row.kind !== "component") return [];
+  const { rows } = await db.query<{ namespace: string; value: string; name: string }>(`
+    SELECT namespace,value,snapshot->>'name' AS name FROM orth_catalog.catalog_specification_v1
+    WHERE (snapshot#>>'{component,namespace}',snapshot#>>'{component,value}') = ($1,$2)
+    ORDER BY snapshot->>'model',snapshot->>'specification',namespace,value LIMIT 20
+  `, [row.namespace, row.value]);
+  return rows.map(({ namespace, value, name }) => ({ kind: "product_spec", key: { namespace, value }, name }));
+}
+
+export async function webCatalogArchive(db: Db, kind: WebObjectKind, namespace: string, value: string):
+  Promise<WebCatalogArchive | null> {
+  const object = await exactObject(db, kind, namespace, value, true);
   if (!object) return null;
   const { snapshot } = object;
   const [price] = object.kind === "udi" ? [missingPrices]
@@ -389,51 +507,103 @@ export async function webCatalogArchive(db: Db, kind: WebObjectKind, namespace: 
   const specification = specificationOf(object);
   const authority = authorityOf(object);
   const enterprises = enterpriseRecords(object, authority);
+  const { rows: materials } = await db.query<ProductMaterial>(`
+    SELECT id, kind, business->>'name' AS name, business->>'version' AS version,
+      business->>'certificate_number' AS certificate_number, business->>'certificate_version' AS certificate_version
+    FROM orth_catalog.dossier_v1 WHERE (object_kind,namespace,value) = ($1,$2,$3)
+      AND kind IN ('instructions','manual','certificate-photo')
+    ORDER BY kind, business->>'certificate_number'
+  `, [object.kind, object.namespace, object.value]);
+  const { rows: hospital } = await db.query<{ business: DossierHospital; source: WebSource | null }>(`
+    SELECT business,source FROM orth_catalog.dossier_v1 WHERE (object_kind,namespace,value,kind) = ($1,$2,$3,'hospital')
+    ORDER BY business->>'date' DESC,business->>'name',id
+  `, [object.kind, object.namespace, object.value]);
+  const identity = webRow(object, price, authority);
   return {
-    object: webRow(object, price, authority),
+    object: identity,
     status: snapshot.status.kind,
     model: specification?.model ?? null,
     specification: object.governed_specification ?? specification?.specification ?? object.udi?.model_specification ?? null,
     ...(object.insurance_classification ? { insurance_classification: object.insurance_classification } : {}),
     authority_records: authority,
-    manufacturer: enterprises.find(record => record.name === object.enterprise && record.role === object.enterprise_role) ?? null,
-    enterprise_records: enterprises
+    manufacturer: enterprises.find(record => record.name === identity.enterprise && record.role === identity.enterprise_role) ?? null,
+    enterprise_records: enterprises,
+    certificates: archiveCertificates(object),
+    related_components: await relatedComponents(db, object),
+    related_specifications: await relatedSpecifications(db, object),
+    hospital_records: hospital.map(({ business, source }) => source ? { ...business, source } : business),
+    materials: materials.map(({ certificate_number, certificate_version, ...file }) =>
+      certificate_number ? { ...file, certificate_number, certificate_version } : file)
   };
 }
 
 async function registrationOverview(db: Db, number: string) {
   const { rows: [summary] } = await db.query<{
-    product_name: string | null; registrant: string | null; evidence: WorkbookEvidence | null; udi_source: WebSource | null;
+    product_name: string | null; registrant: string | null; evidence: WorkbookEvidence | null; public_source: WebSource | null;
   }>(`
     WITH objects AS NOT MATERIALIZED (${objects}), facts AS MATERIALIZED (
-      SELECT namespace, value, certificate_name, registrant, COALESCE(certificate_evidence, identity_evidence) AS evidence,
-             udi->'source' AS udi_source
+      SELECT namespace, value,
+        CASE WHEN proof.certificate IS NOT NULL THEN proof.certificate->>'product_name'
+             WHEN object.certificate_number = $1 THEN object.certificate_name END AS product_name,
+        CASE WHEN proof.certificate IS NOT NULL THEN proof.certificate->>'registrant'
+             WHEN object.certificate_number = $1 THEN object.registrant
+             WHEN (object.udi->'registrations') ? $1 THEN object.udi->>'registrant' END AS registrant,
+        CASE WHEN proof.certificate IS NULL AND object.certificate_number = $1
+             THEN COALESCE(certificate_evidence, identity_evidence) END AS evidence,
+        CASE WHEN proof.certificate IS NOT NULL THEN NULLIF(proof.source, 'null'::jsonb)
+             WHEN (object.udi->'registrations') ? $1 THEN object.udi->'source' END AS public_source
       FROM objects AS object
-      WHERE (object.certificate_number = $1 OR object.kind = 'udi') AND ${registrationMatches("$1")}
+      LEFT JOIN LATERAL (
+        SELECT item->'business' AS certificate, item->'source' AS source FROM jsonb_array_elements(object.reviewed) item
+        WHERE item->>'kind' = 'registration' AND item->'business'->>'number' = $1
+      ) proof ON true
+      WHERE ${registrationMatches("$1")}
     ), consensus AS (
-      SELECT CASE WHEN min(certificate_name) = max(certificate_name) THEN min(certificate_name) END AS product_name,
+      SELECT CASE WHEN min(product_name) = max(product_name) THEN min(product_name) END AS product_name,
              CASE WHEN min(registrant) = max(registrant) THEN min(registrant) END AS registrant
       FROM facts
     ), verified AS (
-      SELECT CASE WHEN facts.certificate_name = consensus.product_name THEN facts.certificate_name END AS product_name,
+      SELECT CASE WHEN facts.product_name = consensus.product_name THEN facts.product_name END AS product_name,
              CASE WHEN facts.registrant = consensus.registrant THEN facts.registrant END AS registrant,
-             facts.evidence, facts.udi_source, facts.namespace, facts.value
+             facts.evidence,facts.public_source,facts.namespace,facts.value
       FROM facts CROSS JOIN consensus
-      WHERE facts.evidence IS NOT NULL OR facts.udi_source IS NOT NULL
     )
-    SELECT product_name, registrant, evidence, udi_source FROM verified
+    SELECT product_name, registrant, evidence, public_source FROM verified
     WHERE product_name IS NOT NULL OR registrant IS NOT NULL
-    ORDER BY ((product_name IS NOT NULL)::int + (registrant IS NOT NULL)::int) DESC, namespace, value
+    ORDER BY ((product_name IS NOT NULL)::int + (registrant IS NOT NULL)::int) DESC,
+      (evidence IS NOT NULL OR public_source IS NOT NULL) DESC, namespace, value
     LIMIT 1
   `, [number]);
   return summary;
 }
 
-export async function webEntityArchive(db: Db, kind: WebEntityKind, value: string, page: WebPage): Promise<WebEntityArchive | null> {
+function entityProduct(row: ObjectRow, enterprise?: string) {
+  const specification = specificationOf(row);
+  const authority = authorityOf(row);
+  return {
+    kind: row.kind, key: { namespace: row.namespace, value: row.value }, name: catalogName(row),
+    model: specification?.model ?? null,
+    specification: row.governed_specification ?? specification?.specification ?? row.udi?.model_specification ?? null,
+    ...publicIdentifiers(row, authority),
+    enterprise_roles: enterprise ? enterpriseRecords(row, authority)
+      .flatMap(record => record.name === enterprise && record.role ? [record.role] : []) : []
+  };
+}
+
+export async function webEntityArchive(db: Db, kind: WebEntityKind, value: string, page: WebPage,
+  target?: WebObjectKey): Promise<WebEntityArchive | null> {
+  if (kind === "registration" && target) {
+    const object = await exactObject(db, target.kind, target.key.namespace, target.key.value);
+    const certificate = object && archiveCertificates(object).find(record => record.number === value);
+    if (!object || !certificate) return null;
+    return { kind, number: value, product_name: certificate.product_name, registrant: certificate.registrant,
+      source: certificate.source, certificate, items: [entityProduct(object)], previous: null, next: null };
+  }
   const insurance = kind === "insurance" ? findOfficialInsuranceCode(value) : null;
 
   const officialCompany = kind === "enterprise" ? findOfficialCompanyProducts(value) : [];
-  const publishedCompany = "(object.enterprise = $1 OR object.registrant = $1)";
+  const publishedCompany = `(object.enterprise = $1 OR object.registrant = $1
+    OR EXISTS (SELECT 1 FROM (${reviewedNames}) proof WHERE proof.name = $1))`;
   const publishedHistory = "object.alias_id IS NOT NULL AND $1 = ANY(object.historical_insurance)";
   const condition = {
     enterprise: officialCompany.length ? `(${publishedCompany} OR ${matchesOfficialCompany("$2")})` : publishedCompany,
@@ -447,24 +617,18 @@ export async function webEntityArchive(db: Db, kind: WebEntityKind, value: strin
     ? (await objectPage(db, condition, parameters, { boundary: null, backwards: false })).rows[0]
     : rows[0];
   if (!first) return null;
-  const products = { previous, next, items: rows.map(row => {
-    const specification = specificationOf(row);
-    const authority = authorityOf(row);
-    return {
-      kind: row.kind, key: { namespace: row.namespace, value: row.value }, name: catalogName(row),
-      model: specification?.model ?? null, specification: row.governed_specification ?? specification?.specification ?? row.udi?.model_specification ?? null,
-      ...publicIdentifiers(row, authority),
-      enterprise_roles: kind === "enterprise" ? enterpriseRecords(row, authority)
-        .flatMap(record => record.name === value && record.role ? [record.role] : []) : []
-    };
-  }) };
+  const products = { previous, next, items: rows.map(row => entityProduct(row, kind === "enterprise" ? value : undefined)) };
   if (kind === "enterprise") return { ...products, kind, name: value };
   if (kind === "registration") {
+    const single = rows.length === 1 && !page.boundary && !next;
+    const certificate = single ? archiveCertificates(first).find(record => record.number === value) : undefined;
+    if (certificate?.version) return { ...products, kind, number: value, product_name: certificate.product_name,
+      registrant: certificate.registrant, source: certificate.source, certificate };
     const identifier = directRegistrations(first.snapshot).find(id => id.value === value);
     const reference = identifier?.evidence[0];
     const summary = await registrationOverview(db, value);
     const source = summary?.evidence ? sourceOf(summary.evidence)
-      : summary?.udi_source ?? (reference ? sourceOf(reference) : null);
+      : summary?.public_source ?? (reference ? sourceOf(reference) : null);
     return { ...products, kind, number: value, product_name: summary?.product_name ?? null,
       registrant: summary?.registrant ?? null, source };
   }

@@ -1,3 +1,4 @@
+import { createProductMaterialsRouter } from "./product-materials.ts";
 import { createCatalogFieldRouter } from "./catalog-field-governance.ts";
 import { createCodeAssociationRouter } from "./code-association.ts";
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -49,6 +50,7 @@ export function createGovernanceApi({ pool, publisherPool, dataDir, operator }: 
     }
     next();
   });
+  router.use("/materials", createProductMaterialsRouter(pool, publisherPool, operator.user));
   router.use("/catalog-fields", createCatalogFieldRouter(pool, publisherPool, operator.user));
   router.use("/associations", createCodeAssociationRouter(pool, publisherPool, operator.user));
   router.use("/nhsa", createNhsaRouter(pool, dataDir, operator.user));
