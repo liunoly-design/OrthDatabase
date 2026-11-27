@@ -96,6 +96,18 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
         <p role="status">正在加载编码关联审核…</p></div></body></html>`);
   });
 
+  router.get("/policies", async (req, res) => {
+    if (!await requestApi(req, res, "policies")) return;
+    res.set("Content-Security-Policy", operationsCsp.replace("style-src 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline'; img-src 'self'"));
+    res.type("html").send(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>政策采集 · OrthDatabase</title><link rel="icon" href="/ops/nhsa/assets/english-short-light.svg">
+      <link rel="stylesheet" href="/ops/nhsa/assets/nhsa.css"><script src="/ops/nhsa/assets/policies.js" defer></script>
+      </head><body><div id="policy-intake-root" data-application-origin="${applicationOrigin?.origin ?? ""}">
+        <p role="status">正在加载政策采集…</p></div></body></html>`);
+  });
+
   router.get("/materials", async (req, res) => {
     if (!await requestApi(req, res, "materials")) return;
     res.set("Content-Security-Policy", operationsCsp.replace("style-src 'unsafe-inline'",
@@ -123,18 +135,21 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
     });
   }
 
-  router.all(/^\/(nhsa|udi|associations|master|options|materials)\/data\/([a-z0-9._/-]{1,130})$/, async (req, res) => {
+  router.all(/^\/(nhsa|udi|associations|master|options|materials|policies)\/data\/([a-z0-9._/-]{1,130})$/, async (req, res) => {
     const [source, path] = [req.params[0], req.params[1]];
     const isNhsa = source === "nhsa";
     const allowed = isNhsa
       ? /^(batches(?:\/[a-f0-9-]{36}(?:\/(?:original|confirm))?)?|records(?:\/[a-f0-9-]{36}\.\d{1,7})?|facets|preflight)$/
       : source === "master" ? /^(?:products|summaries|matches\/hc_[a-f0-9]{32}(?:\/publish)?)$/
       : source === "options" ? /^(?:products|specifications\/hc_[a-f0-9]{32}(?:\/(?:publish|original|governed))?)$/
+      : source === "policies" ? /^versions(?:\/[a-f0-9-]{36}(?:\/(?:convert|publish|withdraw|original|attachments\/[a-f0-9-]{36}))?)?$/
       : source === "materials" ? /^(?:targets(?:\/(?:hc|udi)_[a-f0-9]{32})?|submissions(?:\/[a-f0-9-]{36}\/(?:publish|reject|file))?)$/
       : source === "associations" ? /^matters(?:\/(?:hc|raw|udi)_[a-f0-9]{32}(?:\/decision)?)?$/
       : /^(batches(?:\/[a-f0-9-]{36}(?:\/(?:original|archive))?)?|records(?:\/[a-f0-9-]{36}\.\d{1,6}(?:\/confirm)?)?|facets|preflight|originals\/[a-f0-9]{64})$/;
     if (!allowed.test(path)) { res.sendStatus(404); return; }
-    const post = path === "submissions" || path.endsWith("/reject") || path === "preflight" || path.endsWith("/confirm") || path.endsWith("/decision") || path.endsWith("/publish");
+    const policyPost = source === "policies" && (path === "versions"
+      ? req.method === "POST" : /\/(?:convert|withdraw)$/.test(path));
+    const post = policyPost || path === "submissions" || path.endsWith("/reject") || path === "preflight" || path.endsWith("/confirm") || path.endsWith("/decision") || path.endsWith("/publish");
     const put = path.startsWith("originals/");
     const method = req.method;
     if (post ? method !== "POST" : put ? method !== "PUT" : !["GET", "HEAD"].includes(method)) {
@@ -162,7 +177,8 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
       const value = response.headers.get(name);
       if (value) res.set(name, value);
     }
-    if (source === "materials" && path.endsWith("/file")) {
+    if ((source === "materials" && path.endsWith("/file")) ||
+        (source === "policies" && (path.endsWith("/original") || path.includes("/attachments/")))) {
       for (const name of ["content-security-policy", "cross-origin-resource-policy"]) {
         const value = response.headers.get(name);
         if (value) res.set(name, value);

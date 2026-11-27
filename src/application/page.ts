@@ -7,6 +7,7 @@ export const siteHeader = `<header class="site-header">
   <div class="site-header-inner">
     <a class="wordmark" href="/"><img src="${assets}/english-short-light.svg" width="84" height="38" alt="Jie Lab"></a>
     <a class="site-name" href="/">骨科集采查价</a>
+    <a href="/policies">政策文件</a>
   </div>
 </header>`;
 

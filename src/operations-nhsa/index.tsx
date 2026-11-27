@@ -94,7 +94,7 @@ function TypeTabs({ kind, view }: { kind: NhsaKind; view: string }) {
       key={type}>{labels[type].tab}</a>)}
     <a href="/ops/udi">药监 · UDI</a>
     <a href="/ops/master">分类主数据</a><a href="/ops/options">品规选项</a>
-  <a href="/ops/materials">产品资料</a></nav>;
+  <a href="/ops/materials">产品资料</a><a href="/ops/policies">政策采集</a></nav>;
 }
 
 function Crumb({ kind, title, back }: { kind: NhsaKind; title: string; back?: string }) {

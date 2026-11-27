@@ -65,6 +65,7 @@ export function procurementPage(filters: ProcurementFilters, results: Procuremen
   ${siteHeader}
   <main>
     <h1>政策与执行价</h1>
+    <p><a href="/policies">进入政策文件库，搜索与下载全文</a></p>
     <form action="/procurement" method="get" role="search" class="procurement-filters">
       <label>品类<input name="category" placeholder="如人工关节" value="${h(category ?? "")}" maxlength="200"></label>
       <label>地区<input name="region" placeholder="如湖南省" value="${h(region ?? "")}" maxlength="200"></label>

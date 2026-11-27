@@ -138,3 +138,36 @@ code { overflow-wrap: anywhere; }
 .material-customer-preview { margin-bottom: 12px; }
 .material-slot-list { list-style: none; margin: 0; padding: 0; }
 .material-slot-list small { display: block; color: #52647c; }
+
+.policy-ops { display: grid; gap: 13px; }
+.policy-ops .nhsa-heading { margin-bottom: 0; }
+.policy-ops-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.policy-ops-columns { display: grid; align-items: start; gap: 15px; grid-template-columns: minmax(15rem, 1fr) minmax(0, 2fr); }
+.policy-ops-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; max-width: 62rem; }
+.policy-ops-form .ant-form-item { margin: 0; min-width: 0; }
+.policy-ops-wide { grid-column: 1 / -1; }
+.policy-ops-submit { justify-self: start; }
+.policy-ops-file, .policy-ops-convert, .policy-ops-attachments { display: grid; gap: 8px; justify-items: start; }
+.policy-ops-upload { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; overflow-wrap: anywhere; }
+.policy-ops-version-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-bottom: 10px; }
+.policy-ops-version-search label { grid-column: 1 / -1; }
+.policy-ops-attachments { border-top: 1px solid #d8e2ed; padding-top: 12px; }
+.policy-ops-attachments h3.ant-typography { font-size: 16px; margin: 0; }
+.policy-ops-attachment { display: grid; gap: 8px; min-width: 0; width: min(100%, 42rem); padding: 10px; border: 1px solid #c3d0df; border-radius: 8px; }
+.policy-ops-attachment > label, .policy-ops-convert > label { width: 100%; overflow-wrap: anywhere; }
+.policy-ops-versionlist, .policy-ops-filelist { list-style: none; margin: 0; padding: 0; }
+.policy-ops-versionlist li, .policy-ops-filelist li { padding-block: 8px; overflow-wrap: anywhere; }
+.policy-ops-versionlist li + li, .policy-ops-filelist li + li { border-top: 1px solid #d8e2ed; }
+.policy-ops-attachment-hash, .policy-ops-versionlist small, .policy-ops-preview small { display: block; color: #52647c; }
+.policy-ops-review { display: grid; gap: 12px; overflow-wrap: anywhere; }
+.policy-ops-review h3.ant-typography { font-size: 20px; margin: 0; }
+.policy-ops-preview { max-height: 28rem; overflow: auto; border: 1px solid #c3d0df; border-radius: 8px; padding: 12px; }
+.policy-ops-preview p, .policy-ops-preview h5 { margin-block: 4px 12px; }
+@media (max-width: 760px) {
+  .policy-ops-columns { grid-template-columns: minmax(0, 1fr); }
+  .policy-ops-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 440px) {
+  .policy-ops-form { grid-template-columns: minmax(0, 1fr); }
+  .policy-ops .ant-card-body { padding: 14px; }
+}

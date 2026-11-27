@@ -23,7 +23,7 @@ function validEntityKey(kind: WebEntityKind, value: string) {
   return kind !== "insurance" || /^[A-Z0-9]{27}$/.test(value);
 }
 
-function webShell(res: Response, title: string) {
+export function webShell(res: Response, title: string, bundle = "catalog") {
   const nonce = randomBytes(18).toString("base64");
   res.set("Content-Security-Policy", pageCsp.replace("style-src 'self'", `style-src 'self' 'nonce-${nonce}'`));
   res.send(`<!doctype html>
@@ -33,7 +33,7 @@ function webShell(res: Response, title: string) {
   <title>${title} · 骨科集采</title>
   <link rel="stylesheet" href="/assets/price-query/price.css">
   <link rel="stylesheet" href="/assets/price-query/catalog-web/catalog.css">
-  <script src="/assets/price-query/catalog-web/catalog.js" defer></script>
+  <script src="/assets/price-query/catalog-web/${bundle}.js" defer></script>
 </head>
 <body class="catalog-web">
   ${siteHeader}

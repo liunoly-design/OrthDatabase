@@ -71,7 +71,8 @@ test("从已发布湖南原价的 007 库升级，重复执行目录迁移各登
   await db.migrate();
   assert.deepEqual((await db.owner.query("SELECT filename FROM orth_migrations.applied ORDER BY filename"))
     .rows.map(({ filename }) => filename), [...prior, catalogMigration, webIdentityMigration, ...archiveMigrations, "012-nhsa-intake.sql",
-      "013-udi-intake.sql", "014-code-association.sql", "015-catalog-field-governance.sql", "016-catalog-price-scope.sql", "017-product-materials.sql"]);
+      "013-udi-intake.sql", "014-code-association.sql", "015-catalog-field-governance.sql", "016-catalog-price-scope.sql",
+      "017-product-materials.sql", "018-policy-library.sql"]);
   // Earlier catalog pilot databases used the SQL file directly before migration registration.
   const sql = await readFile("db/" + catalogMigration, "utf8");
   await db.owner.query(sql);
@@ -79,6 +80,9 @@ test("从已发布湖南原价的 007 库升级，重复执行目录迁移各登
   await db.migrate();
   assert.equal((await db.owner.query("SELECT 1 FROM orth_migrations.applied WHERE filename = $1", [catalogMigration])).rowCount, 1);
   assert.equal((await db.owner.query("SELECT 1 FROM orth_migrations.applied WHERE filename = $1", [webIdentityMigration])).rowCount, 1);
+  const policies = await fetch(app + "/api/v1/policies");
+  assert.equal(policies.status, 200);
+  assert.deepEqual((await policies.json()).items, []);
   const after = await (await fetch(priceUrl)).json();
   assert.deepEqual(after, before);
   const reverse = await (await fetch(app + "/api/v1/catalog/prices/" + price_id + "/systems")).json();

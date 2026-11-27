@@ -2,7 +2,10 @@ import { readFile } from "node:fs/promises";
 import { build } from "esbuild";
 
 await build({
-  entryPoints: { catalog: "src/application/web-catalog/index.tsx" },
+  entryPoints: {
+    catalog: "src/application/web-catalog/index.tsx",
+    policies: "src/application/web-catalog/policies.tsx"
+  },
   bundle: true,
   minify: true,
   target: "es2022",

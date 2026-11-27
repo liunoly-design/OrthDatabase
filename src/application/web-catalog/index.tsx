@@ -1,5 +1,6 @@
+import { catalogTheme } from "../../web-ant-theme.ts";
 import { Alert, Button, Card, Collapse, ConfigProvider, Descriptions, Empty, Form, Input, Pagination, Select, Spin, Table, Tabs, Tag } from "antd";
-import type { DescriptionsProps, TableColumnsType, ThemeConfig } from "antd";
+import type { DescriptionsProps, TableColumnsType } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
@@ -37,19 +38,6 @@ type SearchInput = WebSearchFields & { q?: string };
 const initialFilters: SearchInput = { ...Object.fromEntries(searchFields.map(([field]) => [field, searchState.get(field) ?? undefined])),
   q: searchState.get("q") ?? undefined };
 const kind = searchState.get("kind") ?? "all";
-const theme: ThemeConfig = {
-  token: {
-    colorPrimary: "#286BCC", colorInfo: "#286BCC", colorLink: "#286BCC", colorText: "#1E293B",
-    colorTextSecondary: "#5A6A7F", colorBgLayout: "#F8FAFC", colorBgContainer: "#FFFFFF",
-    colorBorder: "#71839B", colorBorderSecondary: "#CCD8E7", colorWarning: "#895100", colorError: "#B42332",
-    borderRadius: 8, fontFamily: 'system-ui, "PingFang SC", "Microsoft YaHei", sans-serif'
-  },
-  components: {
-    Table: { headerBg: "#EDF3FB", borderColor: "#CCD8E7", cellPaddingBlock: 14 },
-    Alert: { defaultPadding: "12px 16px" }
-  }
-};
-
 const archiveLocation = /^\/catalog\/(?:archive\/(?:system|component|product_spec|udi)\/[^/?#]+\/[^/?#]+|entities\/(?:enterprise|registration|insurance)\/[^/?#]+)(?:\?[^#]*)?$/;
 const returnDepth = 4;
 
@@ -781,7 +769,7 @@ function QuotePage() {
 
 const mount = document.getElementById("catalog-web");
 if (mount) createRoot(mount).render(
-  <ConfigProvider locale={zhCN} button={{ autoInsertSpace: false }} theme={theme} csp={{ nonce: mount.dataset.styleNonce }}>
+  <ConfigProvider locale={zhCN} button={{ autoInsertSpace: false }} theme={catalogTheme} csp={{ nonce: mount.dataset.styleNonce }}>
     {location.pathname.startsWith("/catalog/entities/") ? <EntityArchivePage /> :
       location.pathname.startsWith("/catalog/archive/") ? <ArchivePage /> :
       location.pathname.startsWith(quotePath) ? <QuotePage /> : <SearchPage />}
