@@ -28,9 +28,17 @@ const rows = [
     nhsaRow: 15, di: "06921814268520", nmpaKey: "5fe74b47-ef2d-4fd8-9335-974595d327bf" }
 ];
 
+const insuranceBinding = (row: typeof rows[number]) =>
+  ({ namespace, value: row.key, model, specification: row.specification, registration });
+
+export function findOfficialCompanyProducts(name: string, exact = true) {
+  const matches = exact ? name === company : company.toLowerCase().includes(name.toLowerCase());
+  return matches ? rows.map(insuranceBinding) : [];
+}
+
 export function findOfficialInsuranceCode(code: string) {
   const row = rows.find(entry => entry.nhsaCode === code);
-  return row ? { namespace, value: row.key, model, specification: row.specification, registration } : null;
+  return row ? insuranceBinding(row) : null;
 }
 
 export function officialArchiveRecords(specification: CatalogSpecification | null): WebAuthorityRecords {

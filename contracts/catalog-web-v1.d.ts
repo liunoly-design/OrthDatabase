@@ -47,7 +47,14 @@ export interface WebCatalogArchive {
   model: string | null;
   specification: string | null;
   authority_records: WebAuthorityRecords;
-  manufacturer: { name: string; role: string | null; source: WebSource | null } | null;
+  manufacturer: WebEnterpriseRecord | null;
+  enterprise_records: WebEnterpriseRecord[];
+}
+
+export interface WebEnterpriseRecord {
+  name: string;
+  role: string | null;
+  source: WebSource | null;
 }
 
 export interface WebNhsaRecord {
@@ -82,3 +89,24 @@ export interface WebAuthorityRecords {
   nhsa: WebNhsaRecord[];
   nmpa: WebNmpaRecord[];
 }
+
+export type WebEntityKind = "enterprise" | "registration" | "insurance";
+
+export interface WebEntityProduct extends WebObjectKey {
+  name: string;
+  model: string | null;
+  specification: string | null;
+  enterprise_roles: string[];
+}
+
+export interface WebEntityProducts {
+  items: WebEntityProduct[];
+  previous: string | null;
+  next: string | null;
+}
+
+export type WebEntityArchive = WebEntityProducts & (
+  | { kind: "enterprise"; name: string }
+  | { kind: "registration"; number: string; product_name: string | null; registrant: string | null; source: WebSource | null }
+  | { kind: "insurance"; record: WebNhsaRecord }
+);

@@ -23,6 +23,8 @@
 .catalog-section-head p { margin: 0; font-size: 13px; }
 .catalog-table .ant-table-wrapper { border-radius: inherit; overflow: hidden; }
 .catalog-table .ant-table-cell { overflow-wrap: anywhere; }
+.catalog-field-link { text-decoration: underline; text-decoration-thickness: from-font; }
+.catalog-identifiers { display: inline-flex; flex-wrap: wrap; gap: 0 8px; }
 .catalog-table .ant-table-thead > tr > th { white-space: nowrap; }
 .catalog-result-name a { font-weight: 690; }
 .catalog-result-name > div { margin-top: 4px; }
@@ -38,7 +40,7 @@
 .catalog-return span { color: #5a6a7f; border-left: 1px solid #ccd8e7; padding-left: 14px; }
 .catalog-identity { padding: 16px 20px; }
 .catalog-title-label { display: flex; flex-wrap: wrap; }
-.catalog-identity h1 { margin-block: 6px 14px; font-size: clamp(24px,2.6vw,32px); }
+.catalog-identity h1 { margin-block: 6px 14px; font-size: clamp(24px,2.6vw,32px); overflow-wrap: anywhere; }
 .catalog-identity .ant-descriptions-item-label,
 .catalog-archive-tabs .ant-descriptions-item-label { font-size: 13px; }
 .catalog-archive-tabs { margin-top: 16px; }
@@ -54,3 +56,5 @@
   .catalog-web .site-header-inner, .catalog-web main { padding-inline: 12px; }
   .catalog-search-panel, .catalog-identity, .catalog-archive-tabs .ant-tabs-tabpane { padding-inline: 12px; }
 }
+
+.catalog-role-tags { display: flex; flex-wrap: wrap; gap: 4px; }

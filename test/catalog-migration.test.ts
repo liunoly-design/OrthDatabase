@@ -15,8 +15,9 @@ import { checkWebPricePage } from "./web-price-preview.ts";
 const run = promisify(execFile);
 const catalogMigration = "008-catalog-governance.sql";
 const webIdentityMigration = "009-catalog-web-identity.sql";
+const archiveMigrations = ["010-catalog-web-registrant.sql", "011-catalog-web-identity-published-layout.sql"];
 
-test("从已发布湖南原价的 007 库升级，重复执行 008 和 009 各登记一次且旧详情和分享可用", async (t) => {
+test("从已发布湖南原价的 007 库升级，重复执行目录迁移各登记一次且旧详情和分享可用", async (t) => {
   const db = await testDatabase(t);
   const files = await readdir("db");
   const prior = files.filter(filename => /^00[1-7]-.*\.sql$/.test(filename)).sort();
@@ -64,7 +65,7 @@ test("从已发布湖南原价的 007 库升级，重复执行 008 和 009 各�
   await Promise.all([db.migrate(), db.migrate()]);
   await db.migrate();
   assert.deepEqual((await db.owner.query("SELECT filename FROM orth_migrations.applied ORDER BY filename"))
-    .rows.map(({ filename }) => filename), [...prior, catalogMigration, webIdentityMigration]);
+    .rows.map(({ filename }) => filename), [...prior, catalogMigration, webIdentityMigration, ...archiveMigrations]);
   // Earlier catalog pilot databases used the SQL file directly before migration registration.
   const sql = await readFile("db/" + catalogMigration, "utf8");
   await db.owner.query(sql);

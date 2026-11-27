@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { createApplicationApp } from "../src/application/app.ts";
-import type { WebCatalogArchive, WebCatalogSearch } from "../contracts/catalog-web-v1.d.ts";
+import type { WebCatalogArchive, WebCatalogSearch, WebEntityArchive } from "../contracts/catalog-web-v1.d.ts";
 import { httpBase } from "./catalog-integration.ts";
 import { review, sample, seedWebCatalog } from "./catalog-web-fixture.ts";
 import { testDatabase } from "./postgres.ts";
@@ -221,4 +221,132 @@ test("公开医保与 UDI 只展示当前品规官方记录", async (t) => {
   assert.deepEqual(system.authority_records, { nhsa: [], nmpa: [] });
   const unrelated = await archive("/component/gh-hd2024-1/0e2a4ca3-da00-11e9-953f-fa163e0a8baf");
   assert.deepEqual(unrelated.authority_records, { nhsa: [], nmpa: [] });
+});
+
+test("客户按完整企业名打开独立厂家档案，逐页浏览每个有归属证据的产品", async (t) => {
+  const { base, owner } = await start(t);
+  const company = "天津正天医疗器械有限公司";
+  const source = sample.systems.find(system => system.key.value === systemId)!;
+  const added = await owner.query<{ value: string }>(`
+    INSERT INTO orth_catalog.catalog_fact (kind, namespace, value, snapshot, review_id)
+    SELECT 'system', $1, 'test-enterprise-' || lpad(row::text, 2, '0'),
+           jsonb_set($2::jsonb, '{key,value}', to_jsonb('test-enterprise-' || lpad(row::text, 2, '0'))),
+           $3
+    FROM generate_series(1, 22) AS row
+    RETURNING value
+  `, [source.key.namespace, source, review]);
+  const url = base + "/api/v1/catalog/entities/enterprise/" + encodeURIComponent(company);
+  const first = await fetch(url);
+  assert.equal(first.status, 200);
+  const head = await first.json() as WebEntityArchive;
+  assert.equal(head.kind, "enterprise");
+  assert.equal(head.name, company);
+  assert.equal(head.items.length, 20);
+  assert.ok(head.next && !head.previous);
+  assert.deepEqual(head.items.find(item => item.key.value === systemId)?.enterprise_roles, ["申报企业"]);
+  const tail = await (await fetch(url + "?after=" + head.next)).json() as WebEntityArchive;
+  assert.ok(tail.previous && !tail.next);
+  const items = [...head.items, ...tail.items];
+  assert.equal(new Set(items.map(item => JSON.stringify([item.kind, item.key]))).size, items.length);
+  for (const { value } of added.rows) assert.ok(items.some(item => item.key.value === value));
+  assert.ok(items.every(item => item.enterprise_roles.length > 0 && item.enterprise_roles.every(role =>
+    ["申报企业", "医疗器械注册人", "医保耗材企业"].includes(role))));
+  assert.equal((await fetch(base + "/api/v1/catalog/entities/enterprise/" + encodeURIComponent("天津正天"))).status, 404);
+  assert.equal((await fetch(base + "/catalog/entities/enterprise/" + encodeURIComponent(company))).status, 200);
+});
+
+test("注册证档案只列证号已核验的对象，医保编码详情只列官方库证实的品规", async (t) => {
+  const { base } = await start(t);
+  const endpoint = (kind: string, key: string) => base + "/api/v1/catalog/entities/" + kind + "/" + encodeURIComponent(key);
+  const certResponse = await fetch(endpoint("registration", cert));
+  assert.equal(certResponse.status, 200);
+  const certificate = await certResponse.json() as WebEntityArchive;
+  assert.equal(certificate.kind, "registration");
+  assert.equal(certificate.number, cert);
+  assert.equal(certificate.product_name, "髋关节假体");
+  assert.equal(certificate.registrant, "天津正天医疗器械有限公司");
+  assert.match(certificate.source?.location ?? "", /^产品表 · 第 \d+ 行$/);
+  assert.ok(certificate.items.some(item => item.key.value === productCode));
+  assert.equal(certificate.items.filter(item => item.kind === "product_spec").length, 5);
+  assert.ok(certificate.items.every(item => item.kind !== "system"));
+
+  const formerCertificate = await (await fetch(endpoint("registration", "国械注准20173460995"))).json() as WebEntityArchive;
+  assert.ok(formerCertificate.items.length > 0);
+  assert.ok(formerCertificate.items.every(item => item.kind !== "product_spec"));
+
+  const insuranceResponse = await fetch(endpoint("insurance", code));
+  assert.equal(insuranceResponse.status, 200);
+  const insurance = await insuranceResponse.json() as WebEntityArchive;
+  assert.equal(insurance.kind, "insurance");
+  assert.equal(insurance.record.code, code);
+  assert.equal(insurance.record.release_version, "20261120");
+  assert.ok(insurance.record.source.url.startsWith("https://code.nhsa.gov.cn/"));
+  assert.deepEqual(insurance.items.map(item => [item.kind, item.model, item.specification]), [["product_spec", "GB-6", "154mm"]]);
+  assert.equal((await fetch(endpoint("insurance", oldSupplyCode))).status, 404);
+  assert.equal((await fetch(endpoint("insurance", "06921814268520"))).status, 400);
+  assert.equal((await fetch(endpoint("registration", "国械注准99999999999"))).status, 404);
+});
+
+test("厂家档案分别保留同一部件的申报企业和注册人，也收录官方医保库核验的品规", async (t) => {
+  const { base, owner, archive, search } = await start(t);
+  const unrelatedName = "验收注册人医疗器械有限公司 ";
+  await owner.query(`
+    UPDATE orth_governance.catalog_replay_row
+    SET original_cells = jsonb_set(original_cells, '{G}', to_jsonb($2::text))
+    WHERE kind = 'component' AND value = $1
+  `, [productCode, unrelatedName]);
+  const enterpriseUrl = (name: string) => base + "/api/v1/catalog/entities/enterprise/" + encodeURIComponent(name);
+  const matchedRegistrant = await fetch(enterpriseUrl(unrelatedName));
+  assert.equal(matchedRegistrant.status, 200);
+  const registrant = await matchedRegistrant.json() as WebEntityArchive;
+  assert.deepEqual(registrant.items.find(item => item.key.value === productCode)?.enterprise_roles, ["医疗器械注册人"]);
+  assert.equal((await fetch(base + "/catalog/entities/enterprise/" + encodeURIComponent(unrelatedName))).status, 200);
+  assert.equal((await search({ enterprise: unrelatedName.trim() })).items.find(item => item.key.value === productCode)?.enterprise,
+    unrelatedName);
+  const applicant = await (await fetch(enterpriseUrl("天津正天医疗器械有限公司"))).json() as WebEntityArchive;
+  assert.deepEqual(applicant.items.find(item => item.key.value === productCode)?.enterprise_roles, ["申报企业"]);
+  assert.ok(applicant.items.some(item => item.specification === "125mm" && item.enterprise_roles.includes("医保耗材企业")));
+  const component = await archive("/component/gh-hd2024-1/" + productCode);
+  assert.ok(component.enterprise_records.some(record => record.name === unrelatedName && record.role === "医疗器械注册人"));
+});
+
+test("同一已核验表结构的另一已发布批次也列入厂家档案", async (t) => {
+  const { base, owner } = await start(t);
+  const component = sample.components.find(item => item.key.value === productCode)!;
+  const nextReplay = "f".repeat(64);
+  const nextNamespace = "test-other-round";
+  const nextReview = "c".repeat(64);
+  const snapshot = { ...component, key: { namespace: nextNamespace, value: productCode },
+    evidence: { ...component.evidence, sha256: nextReplay }, scope: { ...component.scope, round_id: "TEST-OTHER" } };
+  await owner.query(`
+    INSERT INTO orth_governance.catalog_replay (replay_id, parser_version, evidence_version, scope, supply_source, award_source)
+    VALUES ($1, 'joint-catalog-xlsx/1', $1, '{}', jsonb_build_object('sha256', $1::text), '{}')
+  `, [nextReplay]);
+  await owner.query(`
+    INSERT INTO orth_governance.catalog_review
+      (review_id, replay_id, items, submitted_by, reviewed_at, reviewed_by, published_at, published_by)
+    VALUES ($3, $1, jsonb_build_array(jsonb_build_object('kind', 'component', 'value', $2::text)),
+      'test', now(), 'test', now(), 'test')
+  `, [nextReplay, productCode, nextReview]);
+  await owner.query(`
+    INSERT INTO orth_governance.catalog_replay_row (replay_id, sheet_name, row_number, kind, value, original_cells, disposition)
+    SELECT $1, sheet_name, row_number, kind, value, original_cells, disposition
+    FROM orth_governance.catalog_replay_row WHERE replay_id <> $1 AND kind = 'component' AND value = $2
+  `, [nextReplay, productCode]);
+  await owner.query(`
+    INSERT INTO orth_catalog.catalog_fact (kind, namespace, value, snapshot, review_id)
+    VALUES ('component', $1, $2, $3, $4)
+  `, [nextNamespace, productCode, snapshot, nextReview]);
+  const url = base + "/api/v1/catalog/entities/enterprise/" + encodeURIComponent("天津正天医疗器械有限公司");
+  const archiveResponse = await fetch(url);
+  assert.equal(archiveResponse.status, 200);
+  let docket = await archiveResponse.json() as WebEntityArchive;
+  const items = [...docket.items];
+  while (docket.next) {
+    const response = await fetch(url + "?after=" + docket.next);
+    assert.equal(response.status, 200);
+    docket = await response.json() as WebEntityArchive;
+    items.push(...docket.items);
+  }
+  assert.ok(items.some(item => item.key.namespace === nextNamespace && item.key.value === productCode));
 });

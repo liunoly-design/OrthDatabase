@@ -2,14 +2,27 @@ import { randomBytes } from "node:crypto";
 import express from "express";
 import type { Response } from "express";
 import type { Pool } from "pg";
+import type { WebEntityKind } from "../../contracts/catalog-web-v1.d.ts";
 import { pageCsp, siteHeader } from "./page.ts";
 import { validCatalogKeyPart } from "./catalog-system-query.ts";
-import { isWebObjectKind, parseWebFilters, searchWebCatalog, webCatalogArchive } from "./catalog-web-query.ts";
+import { isWebObjectKind, parseEntityPage, parseWebFilters, searchWebCatalog, webCatalogArchive, webEntityArchive } from "./catalog-web-query.ts";
 import { readPriceSnapshot } from "./procurement-query.ts";
 
-function webShell(res: Response, archive: boolean) {
+const entityTitles = {
+  enterprise: "厂家档案", registration: "注册证档案", insurance: "医保编码详情"
+} satisfies Record<WebEntityKind, string>;
+
+function isEntityKind(kind: string): kind is WebEntityKind {
+  return Object.hasOwn(entityTitles, kind);
+}
+
+function validEntityKey(kind: WebEntityKind, value: string) {
+  if (!validCatalogKeyPart(value) || /[\u0000-\u001f]/.test(value)) return false;
+  return kind !== "insurance" || /^[A-Z0-9]{27}$/.test(value);
+}
+
+function webShell(res: Response, title: string) {
   const nonce = randomBytes(18).toString("base64");
-  const title = archive ? "耗材档案" : "骨科耗材查询";
   res.set("Content-Security-Policy", pageCsp.replace("style-src 'self'", `style-src 'self' 'nonce-${nonce}'`));
   res.send(`<!doctype html>
 <html lang="zh-CN">
@@ -32,14 +45,33 @@ function webShell(res: Response, archive: boolean) {
 
 export function createWebCatalogRouter(pool: Pool) {
   const router = express.Router();
-  router.get("/catalog/search", (_req, res) => { webShell(res, false); });
+  router.get("/catalog/search", (_req, res) => { webShell(res, "骨科耗材查询"); });
   router.get("/catalog/archive/:kind/:namespace/:value", (req, res) => {
     const { kind, namespace, value } = req.params;
     if (!isWebObjectKind(kind) || !validCatalogKeyPart(namespace) || !validCatalogKeyPart(value)) {
       res.status(400).type("text").send("档案标识无效。");
       return;
     }
-    webShell(res, true);
+    webShell(res, "耗材档案");
+  });
+  router.get("/catalog/entities/:kind/:value", (req, res) => {
+    const { kind, value } = req.params;
+    if (!isEntityKind(kind) || !validEntityKey(kind, value)) {
+      res.status(400).type("text").send("档案标识无效。");
+      return;
+    }
+    webShell(res, entityTitles[kind]);
+  });
+  router.get("/api/v1/catalog/entities/:kind/:value", async (req, res) => {
+    const { kind, value } = req.params;
+    const page = parseEntityPage(req.query);
+    if (!isEntityKind(kind) || !validEntityKey(kind, value) || !page) {
+      res.status(400).json({ error: "invalid_catalog_archive" });
+      return;
+    }
+    const result = await readPriceSnapshot(pool, db => webEntityArchive(db, kind, value, page));
+    if (result) res.json(result);
+    else res.status(404).json({ error: "catalog_archive_not_found" });
   });
   router.get("/api/v1/catalog/search", async (req, res) => {
     const filters = parseWebFilters(req.query);

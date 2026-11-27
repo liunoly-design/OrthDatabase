@@ -4,7 +4,7 @@
 
 ## Web 查询与档案规格
 
-首页从「骨科耗材查询」进入 Ant Design 目录查询。查询表、档案、国采价格口径与组件行为以 [Web 查询与档案规格](docs/web-catalog-search-and-archive.md) 为准。现有功能的基线见 [#26 联合验收](docs/issue-26-acceptance.md)。
+首页从「骨科耗材查询」进入 Ant Design 目录查询。查询表、档案、国采价格口径与组件行为以 [Web 查询与档案规格](docs/web-catalog-search-and-archive.md) 为准。厂家、产品、注册证和医保编码的使用路径见 [档案使用说明](docs/catalog-archives.md)。验收与开发过程见 [开发记录](docs/development-log.md) 和 [#26 联合验收](docs/issue-26-acceptance.md)。
 
 ## 真实样本
 
