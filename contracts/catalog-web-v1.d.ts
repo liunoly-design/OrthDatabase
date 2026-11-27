@@ -1,6 +1,4 @@
 import type { CatalogKey, CatalogPrice, CatalogStatus } from "./catalog-v1.d.ts";
-import type { EvidenceReference, WorkbookEvidence } from "./price-v1.d.ts";
-import type { ProcurementEvent } from "./procurement-v1.d.ts";
 
 export type WebObjectKind = "system" | "component" | "product_spec";
 export type WebSearchField = "insurance" | "name" | "category" | "registration" | "certificate" | "enterprise";
@@ -21,8 +19,6 @@ export interface WebNationalPrice {
   subject_kind: CatalogPrice["subject_kind"];
   category_price: boolean;
   source: WebSource;
-  association?: WorkbookEvidence;
-  award: ProcurementEvent;
 }
 export interface WebNationalPrices {
   kind: "verified" | "multiple" | "unverified";
@@ -34,10 +30,8 @@ export interface WebCatalogRow extends WebObjectKey {
   enterprise: string | null;
   enterprise_role: string | null;
   certificate_name: string | null;
-  certificate_number: string | null;
   insurance: string[];
   registration: string[];
-  match: "direct" | "related" | null;
   national_price: WebNationalPrices;
 }
 
@@ -47,69 +41,13 @@ export interface WebCatalogSearch {
   previous: string | null;
   next: string | null;
 }
-export interface WebObjectRelation extends WebObjectKey {
-  name: string;
-  role: string;
-  evidence: WorkbookEvidence;
-  supporting_evidence?: WorkbookEvidence;
-}
-
-export type WebArchiveLevel = "national" | "alliance" | "province" | "city" | "hospital";
-export type WebArchiveEvent = ProcurementEvent & { level: WebArchiveLevel };
-
 export interface WebCatalogArchive {
   object: WebCatalogRow;
-  scope: { round_id: string; source_region: string | null; source_version: string | null };
-  status: CatalogStatus;
-  evidence: WorkbookEvidence;
-  identity_evidence: WorkbookEvidence[];
+  status: CatalogStatus["kind"];
   model: string | null;
   specification: string | null;
-  identifiers: WebArchiveIdentifier[];
   authority_records: WebAuthorityRecords;
-  related_identifiers: WebArchiveLinkedIdentifiers[];
-  related_identifiers_limited: boolean;
-  manufacturer: WebManufacturerArchive | null;
-  hospital_clues: WebHospitalClue[];
-  related_matches: WebObjectRelation[];
-  matched_identifiers: WebCatalogArchive["identifiers"];
-  relations: WebObjectRelation[];
-  events: WebArchiveEvent[];
-}
-
-export interface WebArchiveIdentifier {
-  id: string;
-  scheme: string;
-  value: string;
-  evidence: EvidenceReference[];
-  via_component?: string;
-  certificate?: { valid_from: string | null; valid_to: string | null };
-  packaging?: { description: string; quantity: number | null };
-}
-
-export interface WebArchiveLinkedIdentifiers extends WebObjectRelation {
-  model: string | null;
-  specification: string | null;
-  identifiers: WebArchiveIdentifier[];
-  authority_records: WebAuthorityRecords;
-}
-
-export interface WebManufacturerArchive {
-  name: string;
-  role: string | null;
-  evidence: WorkbookEvidence[];
-  links: (WebSource & { kind: "company" | "group" | "regulator" })[];
-}
-
-export interface WebHospitalClue {
-  name: string;
-  region: string;
-  official_website: string;
-  codes: { scheme: "nhsa_institution" | "social_credit" | "regional_platform"; value: string; source: WebSource }[];
-  model: string;
-  published_on: string;
-  source: WebSource;
-  related: WebObjectRelation | null;
+  manufacturer: { name: string; role: string | null; source: WebSource | null } | null;
 }
 
 export interface WebNhsaRecord {
@@ -117,13 +55,11 @@ export interface WebNhsaRecord {
   classification_code: string;
   classification: string;
   insurance_name: string;
-  insurance_name_code: string;
   product_name: string;
   company: string;
   registration: string;
   model: string;
   specification: string;
-  udi_di: string;
   release_version: string;
   source: WebSource;
 }

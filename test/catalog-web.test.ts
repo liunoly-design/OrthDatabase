@@ -6,11 +6,11 @@ import { httpBase } from "./catalog-integration.ts";
 import { review, sample, seedWebCatalog } from "./catalog-web-fixture.ts";
 import { testDatabase } from "./postgres.ts";
 
-const awardId = "aj_f627116755ca95eb79f372547034d66a";
 const productCode = "cc20e421-0a13-11ea-99e3-fa163e0a8baf";
 const systemId = "GH0101003129";
 const systemPath = "/system/gh-hd2024-1/" + systemId;
-const code = "C03440210701011018840000657";
+const code = "C03440110714145018840000015";
+const oldSupplyCode = "C03440210701011018840000657";
 const cert = "国械注准20173130995";
 
 async function start(t: TestContext) {
@@ -50,29 +50,27 @@ test("公开 Web 首页可进入河南字段查询，系统类别价带原单位
   assert.equal(system.national_price.kind, "verified");
   assert.deepEqual([system.national_price.candidates[0].amount, system.national_price.candidates[0].unit], ["5896.00", "元/套"]);
   const detail = await archive(systemPath);
-  assert.ok(detail.events.some(event => event.effective_from === "2024-10-12"));
-  assert.ok(detail.events.some(event => event.effective_from === "2024-10-15"));
+  assert.equal("events" in detail, false);
   assert.equal(detail.object.national_price.candidates[0].source.location, "附件中选结果表 · G2");
-  assert.equal(detail.object.national_price.candidates[0].association?.price_cell, "J9734");
+  assert.equal("association" in detail.object.national_price.candidates[0], false);
   assert.equal((await archive("/system/gh-hd2024-1/GH0101003117")).object.national_price.kind, "unverified");
 });
 
-test("目录编码、证书名称、企业角色与关联命中保持各自口径", async (t) => {
+test("公开查询只按当前对象的核验字段命中", async (t) => {
   const { search, archive, base, appRole } = await start(t);
   const result = await search({ insurance: code, name: "股骨柄", category: "02-一体式股骨柄",
     registration: cert, certificate: "髋关节假体", enterprise: "天津正天" });
-  const spec = result.items.find(row => row.match === "direct");
-  assert.ok(spec);
+  assert.equal(result.items.length, 1);
+  const [spec] = result.items;
+  assert.equal(spec.kind, "product_spec");
+  assert.deepEqual(spec.insurance, [code]);
+  assert.equal("match" in spec, false);
   assert.equal(spec.name, "髋关节假体-股骨柄");
   assert.equal(spec.certificate_name, "髋关节假体");
   assert.equal(spec.enterprise_role, "医疗器械注册人");
   assert.equal(spec.national_price.kind, "unverified");
-  const system = result.items.find(row => row.key.value === systemId);
-  assert.ok(system);
-  assert.deepEqual([system.match, system.insurance, system.registration, system.certificate_name], ["related", [], [], null]);
-  const matched = await archive(systemPath, { insurance: code, registration: cert });
-  assert.ok(matched.related_matches.some(relation => relation.key.value === spec.key.value &&
-    relation.evidence.row_number === 9734 && relation.supporting_evidence?.row_number === 99454));
+  assert.equal((await search({ insurance: oldSupplyCode })).items.length, 0);
+  assert.equal((await search({ kind: "system", registration: cert })).items.length, 0);
   assert.equal((await search({ insurance: code, registration: "国械注准20183130522" })).items.length, 0);
   assert.equal((await search({ insurance: productCode })).items.length, 0);
 
@@ -119,7 +117,7 @@ test("目录分页稳定且同一对象有多条未区分国采金额时保持�
   `, [other, systemId, review]);
   const detail = await archive(systemPath);
   assert.equal(detail.object.national_price.kind, "multiple");
-  assert.ok(detail.object.national_price.candidates.some(candidate => candidate.price_id === awardId));
+  assert.deepEqual(detail.object.national_price.candidates, []);
 });
 
 test("省级附件借用国家公告也不能进入国采价列", async (t) => {
@@ -191,43 +189,36 @@ test("已复核的正式国采更正替代列表摘要并保留原始价格入�
   assert.equal(previous.amount, "5896.00");
 });
 
-test("档案区分品规原始标识、系统关联品规、厂家出处和医院型号线索", async (t) => {
+test("客户档案省略跨对象资料和医院型号线索，保留直接核验的厂商字段", async (t) => {
   const { archive } = await start(t);
-  const specificationPath = "/product_spec/gh-hd2024-1/7d1c8d5a-da96-11e9-953f-fa163e0a8baf";
+  const specificationPath = "/product_spec/gh-hd2024-1/7d1c83c1-da96-11e9-953f-fa163e0a8baf";
   const spec = await archive(specificationPath);
-  assert.ok(spec.identifiers.some(item => item.scheme === "udi_di" && item.value === "06921814258644"));
-  assert.ok(spec.identifiers.some(item => item.scheme === "nhsa_27" && item.value === "C03440210701011018840000653"));
   const system = await archive(systemPath);
-  assert.equal(system.identifiers.some(item => item.scheme === "udi_di" || item.scheme === "nhsa_27"), false);
-  const linked = system.related_identifiers.find(item => item.key.value === spec.object.key.value);
-  assert.ok(linked?.identifiers.some(item => item.scheme === "udi_di"));
-  assert.equal(linked?.evidence.row_number, 9734);
-  assert.equal(system.hospital_clues[0]?.related?.evidence.row_number, 9734);
-  assert.ok(system.manufacturer?.links.some(link => link.kind === "group" && link.url === "https://www.naton.cn/walknt.html"));
-  const hospital = spec.hospital_clues[0];
-  assert.equal(hospital.name, "连州市人民医院");
-  assert.deepEqual(hospital.codes.map(item => [item.scheme, item.value]), [["social_credit", "12441882455883081W"]]);
-  assert.equal(hospital.model, "GB-6");
-  assert.equal(hospital.source.location.includes("GB-6"), true);
-  const unrelated = await archive("/component/gh-hd2024-1/0e2a4ca3-da00-11e9-953f-fa163e0a8baf");
-  assert.equal(unrelated.hospital_clues.length, 0);
+  for (const docket of [spec, system]) {
+    for (const field of ["related_identifiers", "related_matches", "relations", "hospital_clues", "identifiers", "events"]) {
+      assert.equal(field in docket, false, field);
+    }
+    assert.equal(docket.manufacturer?.name, "天津正天医疗器械有限公司");
+    assert.doesNotMatch(JSON.stringify(docket), /连州市人民医院|naton.cn/);
+  }
+  assert.equal(system.manufacturer?.role, "申报企业");
+  assert.equal(spec.manufacturer?.role, "医疗器械注册人");
+  assert.equal(spec.manufacturer?.source?.url, spec.authority_records.nmpa[0].source.url);
 });
 
-test("医保与 UDI 档案各取官方原件并保留供应清单编码的出处", async (t) => {
+test("公开医保与 UDI 只展示当前品规官方记录", async (t) => {
   const { archive } = await start(t);
   const specPath = "/product_spec/gh-hd2024-1/7d1c8d5a-da96-11e9-953f-fa163e0a8baf";
   const spec = await archive(specPath);
   assert.deepEqual(spec.authority_records.nhsa.map(record => [record.code, record.release_version, record.specification]),
     [["C03440110714145018840000011", "20261120", "125mm"]]);
-  assert.equal(spec.authority_records.nhsa[0].udi_di, "06921814258644");
+  assert.equal("udi_di" in spec.authority_records.nhsa[0], false);
   assert.ok(spec.authority_records.nhsa[0].source.url.startsWith("https://code.nhsa.gov.cn/"));
-  assert.ok(spec.identifiers.some(item => item.scheme === "nhsa_27" && item.value === "C03440210701011018840000653"));
+  assert.doesNotMatch(JSON.stringify(spec), /C03440210701011018840000653/);
   assert.deepEqual(spec.authority_records.nmpa.map(record => [record.di, record.issuer, record.version, record.package_quantity]),
     [["06921814258644", "GS1", "6", 1]]);
   const system = await archive(systemPath);
   assert.deepEqual(system.authority_records, { nhsa: [], nmpa: [] });
-  assert.equal(system.related_identifiers.filter(item => item.authority_records.nhsa.length > 0).length, 5);
-  assert.equal(system.related_identifiers.filter(item => item.authority_records.nmpa.length > 0).length, 2);
   const unrelated = await archive("/component/gh-hd2024-1/0e2a4ca3-da00-11e9-953f-fa163e0a8baf");
   assert.deepEqual(unrelated.authority_records, { nhsa: [], nmpa: [] });
 });

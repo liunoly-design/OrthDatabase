@@ -2,39 +2,19 @@ import type { PoolClient } from "pg";
 import type { CatalogPrice, CatalogSystem } from "../../contracts/catalog-v1.d.ts";
 import type { EvidenceReference } from "../../contracts/price-v1.d.ts";
 import type { ProcurementEvent } from "../../contracts/procurement-v1.d.ts";
-import type { WebArchiveEvent, WebArchiveLevel, WebNationalPrice, WebNationalPrices, WebObjectKind, WebSource } from "../../contracts/catalog-web-v1.d.ts";
+import type { WebNationalPrice, WebNationalPrices, WebObjectKind, WebSource } from "../../contracts/catalog-web-v1.d.ts";
 
 type Db = Pick<PoolClient, "query">;
-export const nationalAwardPublisher = "国家组织高值医用耗材联合采购办公室";
+const nationalAwardPublisher = "国家组织高值医用耗材联合采购办公室";
 
-const levels = ["national", "alliance", "province", "city", "hospital"] as const;
-const provinces = new Set(["北京市", "天津市", "河北省", "山西省", "内蒙古自治区", "辽宁省", "吉林省", "黑龙江省",
-  "上海市", "江苏省", "浙江省", "安徽省", "福建省", "江西省", "山东省", "河南省", "湖北省", "湖南省", "广东省",
-  "广西壮族自治区", "海南省", "重庆市", "四川省", "贵州省", "云南省", "西藏自治区", "陕西省", "甘肃省", "青海省",
-  "宁夏回族自治区", "新疆维吾尔自治区"]);
-
-function publicationLevel(event: ProcurementEvent): WebArchiveLevel | undefined {
-  // The published event can carry an explicitly reviewed publisher tier. Older
-  // records only establish a tier when scope and publisher agree.
-  const explicit = (event.evidence as ProcurementEvent["evidence"] & { publisher_tier?: unknown }).publisher_tier;
-  if (typeof explicit === "string") {
-    return levels.find(level => level === explicit);
-  }
-  if (event.region === null && event.source.publisher === nationalAwardPublisher) return "national";
-  if (event.region && provinces.has(event.region) && event.source.publisher.startsWith(event.region) &&
-      /医疗保障局|公共资源交易中心|药品和医用耗材集中采购中心|药械联合采购中心/.test(event.source.publisher)) return "province";
-}
-
-export async function catalogEvents(db: Db, rounds: string[]): Promise<WebArchiveEvent[]> {
+export async function catalogAwards(db: Db, rounds: string[]) {
   if (!rounds.length) return [];
-  const { rows } = await db.query<ProcurementEvent>(`
+  return (await db.query<ProcurementEvent>(`
     SELECT * FROM orth_catalog.procurement_event_v1
-    WHERE round_id = ANY($1::text[]) ORDER BY announced_on DESC, event_id
-  `, [rounds]);
-  return rows.flatMap(event => {
-    const level = publicationLevel(event);
-    return level ? [{ ...event, level }] : [];
-  });
+    WHERE round_id = ANY($1::text[]) AND event_type = 'official_award' AND region IS NULL
+      AND (source->>'publisher' = $2 OR evidence->>'publisher_tier' = 'national')
+    ORDER BY announced_on DESC, event_id
+  `, [rounds, nationalAwardPublisher])).rows;
 }
 
 interface PriceSubject {
@@ -123,7 +103,7 @@ function nationalCandidates(subject: PriceSubject, available: CurrentPrice[], aw
       if (source) return [{
         price_id: price.price_id, amount: price.amount, unit: price.unit, round_id: price.round_id,
         subject: priceSubject, subject_kind: price.subject_kind, category_price: price.subject_kind === "kit_category",
-        source, association: link?.evidence, award
+        source
       }];
     }
     return [];
@@ -157,7 +137,7 @@ async function tracePriceReferences(db: Db, objects: PriceSubject[]) {
   }));
 }
 
-export async function nationalPrices(db: Db, objects: PriceSubject[], events: WebArchiveEvent[]) {
+export async function nationalPrices(db: Db, objects: PriceSubject[], awards: ProcurementEvent[]) {
   const tracePrices = await tracePriceReferences(db, objects);
   const ids = new Set(objects.flatMap(({ snapshot }) =>
     [...(snapshot.price_links?.map(link => link.price_id) ?? []), ...(snapshot.price_ids ?? [])]));
@@ -180,12 +160,11 @@ export async function nationalPrices(db: Db, objects: PriceSubject[], events: We
     WHERE NOT EXISTS (SELECT 1 FROM orth_catalog.price_v1 WHERE supersedes_price_id = version.price_id)
     ORDER BY linked_id
   `, [[...ids]])).rows : [];
-  const awards = events.filter(event => event.event_type === "official_award" && event.level === "national" && event.region === null);
   return objects.map(object => {
     const candidates = nationalCandidates(object, prices, awards, tracePrices);
     const choice: WebNationalPrices = {
       kind: candidates.length === 1 ? "verified" : candidates.length > 1 ? "multiple" : "unverified",
-      candidates
+      candidates: candidates.length === 1 ? candidates : []
     };
     return choice;
   });

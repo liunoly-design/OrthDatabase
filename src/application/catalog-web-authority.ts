@@ -6,6 +6,8 @@ const classification = "骨、软骨及软组织材料/髋关节置换植入材�
 const company = "天津正天医疗器械有限公司";
 const registration = "国械注准20173130995";
 const release = "20261120";
+const namespace = "gh-hd2024-1";
+const model = "GB-6";
 const nhsaDetail = new URL("https://code.nhsa.gov.cn/hc/stdYgbData/toHcList2.html");
 nhsaDetail.search = new URLSearchParams({
   specificationCode: categoryCode, releaseVersion: release, catalogname: classification, companyName: company
@@ -26,9 +28,14 @@ const rows = [
     nhsaRow: 15, di: "06921814268520", nmpaKey: "5fe74b47-ef2d-4fd8-9335-974595d327bf" }
 ];
 
+export function findOfficialInsuranceCode(code: string) {
+  const row = rows.find(entry => entry.nhsaCode === code);
+  return row ? { namespace, value: row.key, model, specification: row.specification, registration } : null;
+}
+
 export function officialArchiveRecords(specification: CatalogSpecification | null): WebAuthorityRecords {
   const records: WebAuthorityRecords = { nhsa: [], nmpa: [] };
-  if (!specification || specification.key.namespace !== "gh-hd2024-1" || specification.model !== "GB-6" ||
+  if (!specification || specification.key.namespace !== namespace || specification.model !== model ||
       !specification.identifiers.some(id => id.scheme === "registration_number" && id.value === registration &&
         !id.via_component && id.evidence.length > 0)) return records;
 
@@ -36,8 +43,8 @@ export function officialArchiveRecords(specification: CatalogSpecification | nul
   if (!matched) return records;
   records.nhsa.push({
     code: matched.nhsaCode, classification_code: categoryCode, classification,
-    insurance_name: "股骨柄（初次/一体式）", insurance_name_code: "107419", product_name: "髋关节假体-股骨柄",
-    company, registration, model: specification.model, specification: matched.specification, udi_di: matched.di,
+    insurance_name: "股骨柄（初次/一体式）", product_name: "髋关节假体-股骨柄",
+    company, registration, model: specification.model, specification: matched.specification,
     release_version: release,
     source: { url: nhsaDetail.href, title: "国家医保局医用耗材库 · 规格型号查看",
       location: `批次 ${release} · 第 1 页第 ${matched.nhsaRow} 行 · ${matched.nhsaCode}` }

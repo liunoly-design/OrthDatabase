@@ -56,7 +56,7 @@ export function createWebCatalogRouter(pool: Pool) {
       res.status(400).json({ error: "invalid_catalog_archive" });
       return;
     }
-    const result = await readPriceSnapshot(pool, (db) => webCatalogArchive(db, kind, namespace, value, filters.fields));
+    const result = await readPriceSnapshot(pool, (db) => webCatalogArchive(db, kind, namespace, value));
     if (result) res.json(result);
     else res.status(404).json({ error: "catalog_archive_not_found" });
   });
