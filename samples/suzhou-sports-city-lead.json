@@ -1,0 +1,27 @@
+{
+  "province_code": "32",
+  "round_id": "national-sports-2023",
+  "check": {
+    "checked_at": "2026-11-27T04:03:34Z",
+    "source_url": "https://ybj.jiangsu.gov.cn/art/2025/1/20/art_73935_11478375.html",
+    "source_title": "江苏省医疗保障局关于新增国家组织集中带量采购中选产品有关事项的通知",
+    "outcome": "needs_follow_up",
+    "summary": "省级通知确认本轮项目编号 GH-HD2023-1。本次地方覆盖仅核对苏州市政府公开正文，省内其他地区仍待查。",
+    "evidence": [
+      {
+        "title": "江苏省医疗保障局增补通知",
+        "url": "https://ybj.jiangsu.gov.cn/art/2025/1/20/art_73935_11478375.html",
+        "locator": "正文首段，核对人工晶体类及运动医学类项目编号 GH-HD2023-1"
+      }
+    ]
+  },
+  "lead": {
+    "scope_type": "city",
+    "scope_name": "苏州市",
+    "evidence": {
+      "title": "人工晶体类及运动医学类耗材集采落地苏州 平均降价70%",
+      "url": "https://www.suzhou.gov.cn/szsrmzf/bmdt/202406/21579f75ae0244a0834a9d4704c7b640.shtml",
+      "locator": "苏州市医保局供稿，发布日期 2024-06-03，正文第 2 段的人工晶体和运动医学国采。登记范围为市级公开引用。"
+    }
+  }
+}

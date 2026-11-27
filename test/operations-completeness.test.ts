@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
 import { read, utils, write } from "xlsx";
+import { createApp } from "../src/app.ts";
 import { sha256 } from "../src/attachments.ts";
 import { runMonitor } from "../src/collection-monitor.ts";
 import { createGovernanceApi } from "../src/governance-api.ts";
@@ -41,7 +42,7 @@ async function operations(t: TestContext) {
   });
   const run = (readDocument: NonNullable<Parameters<typeof runMonitor>[0]["readDocument"]>) =>
     runMonitor({ pool: worker.pool, dataDir, due: true, readDocument });
-  return { open, get, post, run, apiPath, headers };
+  return { db, open, get, post, run, apiPath, headers };
 }
 
 function link(view: ParentNode, name: string) {
@@ -169,4 +170,46 @@ test("运营 Web 从附件对账异常定位到巡查任务、工作表和原始
     operation: "initial", sheet_name: "Sheet1", row_number: 5
   })).status, 409);
   assert.deepEqual(await (await fetch(apiPath + "/candidates", { headers })).json(), []);
+});
+
+test("苏州真实市级公开引用可沿江苏父任务回查，范围限一条线索", async (t) => {
+  const { db, open, post, apiPath, headers } = await operations(t);
+  const sample = JSON.parse(await readFile("samples/suzhou-sports-city-lead.json", "utf8"));
+  const taskPath = `/survey/tasks/${sample.province_code}/${sample.round_id}`;
+  const created = await post(taskPath + "/checks", sample.check);
+  assert.equal(created.status, 201);
+  const { check_id } = await created.json();
+  assert.equal((await post(taskPath + "/leads", { ...sample.lead, check_id })).status, 201);
+  const task = await (await fetch(apiPath + taskPath, { headers })).json();
+  assert.equal(task.province_name, "江苏省");
+  assert.equal(task.round_id, "national-sports-2023");
+  assert.equal(task.status, "gap");
+  assert.equal(task.checks.length, 1);
+  assert.deepEqual(task.leads.map(({ check_id, scope_type, scope_name, evidence }: Record<string, unknown>) => ({
+    check_id, scope_type, scope_name, evidence
+  })), [{ ...sample.lead, check_id }]);
+
+  const index = await open("/ops/monitor");
+  const ledger = await open(link(index, "省级查证台账"));
+  const gaps = await open(link(ledger, "有缺口"));
+  const row = gaps.querySelector("tbody tr");
+  assert.ok(row);
+  assert.equal(gaps.querySelectorAll("tbody tr").length, 1);
+  assert.match(row.textContent ?? "", /江苏省/);
+  const taskLink = row.querySelector("a")?.getAttribute("href");
+  assert.equal(taskLink, "/ops" + taskPath);
+  const page = await open(taskLink!);
+  assert.equal(link(page, sample.check.source_title), "https://ybj.jiangsu.gov.cn/art/2025/1/20/art_73935_11478375.html");
+  assert.match(page.textContent ?? "", /GH-HD2023-1/);
+  const leads = [...page.querySelectorAll("section")].find(section => section.querySelector("h2")?.textContent === "地方线索");
+  assert.ok(leads);
+  assert.equal(leads.querySelectorAll("li").length, 1);
+  assert.match(leads.textContent ?? "", /苏州市.*市级公开引用/s);
+  assert.equal(link(leads, sample.lead.evidence.title),
+    "https://www.suzhou.gov.cn/szsrmzf/bmdt/202406/21579f75ae0244a0834a9d4704c7b640.shtml");
+
+  assert.deepEqual(await (await fetch(apiPath + "/candidates", { headers })).json(), []);
+  const application = await db.login("orth_application");
+  const publicApi = await httpBase(t, createApp({ applicationPool: application.pool }));
+  assert.deepEqual((await (await fetch(publicApi + "/api/v1/prices")).json()).prices, []);
 });
