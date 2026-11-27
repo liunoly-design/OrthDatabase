@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { promisify } from "node:util";
 import { gunzipSync } from "node:zlib";
+import { JSDOM } from "jsdom";
 import type { ProcurementResponse } from "../contracts/procurement-v1.d.ts";
 import { createApplicationApp } from "../src/application/app.ts";
 import { sha256 } from "../src/attachments.ts";
@@ -195,6 +196,42 @@ test("两地金额由真实原件导入、复核和发布，各自按执行日�
   assert.doesNotMatch(html, /#page=1#/);
   assert.match(html, /show14438\.html/);
   assert.doesNotMatch(html, /湖南省医疗保障局/);
+
+  const quotePage = await fetch(`${base}/catalog/quotes?${new URLSearchParams({ q: "天津正天" })}`);
+  assert.equal(quotePage.status, 200);
+  const { window } = new JSDOM(await quotePage.text());
+  t.after(() => window.close());
+  const quoteCard = (id: string) => {
+    const card = window.document.querySelector(`a[href="/prices/${id}"]`)?.closest("article");
+    assert.ok(card, id);
+    return card;
+  };
+  const fujianCard = quoteCard(fujianId);
+  const hunanCard = quoteCard(hunanId);
+  assert.match(fujianCard.textContent ?? "", /福建省[\s\S]*执行期\s*自 2024-10-12 执行/);
+  assert.match(hunanCard.textContent ?? "", /湖南省[\s\S]*执行期\s*自 2024-10-15 执行/);
+  assert.match(fujianCard.textContent ?? "", /按引用的国家正式中选价执行/);
+  assert.ok(fujianCard.querySelector(`a[href="${officialFujianNotice}"]`));
+  assert.ok(fujianCard.querySelector(`a[href="${officialNationalAward}"]`));
+  assert.ok(fujianCard.querySelector('a[href$="P020240918628974592265.pdf#page=1"]'));
+  assert.ok(hunanCard.querySelector(`a[href="${officialHunanNotice}"]`));
+  assert.match(fujianCard.textContent ?? "", /G2/);
+  assert.match(hunanCard.textContent ?? "", /G5/);
+  assert.doesNotMatch(hunanCard.textContent ?? "", /福建省|2024-10-12/);
+  assert.match(html, /计价对象<\/dt>\s*<dd>产品系统类别/);
+
+  const fujianDetail = await fetch(`${base}/prices/${fujianId}`);
+  assert.equal(fujianDetail.status, 200);
+  const localDetail = new JSDOM(await fujianDetail.text(), { url: fujianDetail.url, runScripts: "outside-only" }).window;
+  t.after(() => localDetail.close());
+  const detailScript = localDetail.document.querySelector<HTMLScriptElement>("script[src]");
+  assert.ok(detailScript);
+  localDetail.fetch = (path: string) => fetch(new URL(path, base));
+  await localDetail.eval(await (await fetch(detailScript.src)).text());
+  assert.equal(localDetail.document.querySelector("#region")?.textContent, "福建省");
+  assert.equal(localDetail.document.querySelector("#subject-kind")?.textContent, "产品系统类别");
+  assert.ok(localDetail.document.querySelector('#local-award-link[href$="P020240918628974592265.pdf#page=1"]'));
+  assert.ok(localDetail.document.querySelector("#national-execution[hidden]"));
 
   await t.test("正式更正仍可按所属地区的执行政策回查，保留新旧价各自的有效日期", async () => {
     const manifest = JSON.parse(await readFile("samples/fujian-joint-results.json", "utf8"));

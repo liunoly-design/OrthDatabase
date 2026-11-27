@@ -5,6 +5,7 @@ import type { ProcurementResponse } from "../../contracts/procurement-v1.d.ts";
 const pageSize = 30;
 const filterNames = ["category", "region", "round_id", "date", "after"] as const;
 export type ProcurementFilters = Partial<Record<typeof filterNames[number], string>>;
+export type ProcurementPriceContext = Pick<ProcurementResponse["prices"][number], "execution" | "applicable_to">;
 
 export function procurementFilters(query: express.Request["query"]): ProcurementFilters | null {
   const filters: ProcurementFilters = {};
@@ -50,6 +51,16 @@ export async function queryProcurement(
     contract_version: 1, events, prices: prices.slice(0, pageSize),
     next_price_cursor: prices.length > pageSize ? prices[pageSize - 1].price_id : null
   };
+}
+
+export async function queryProcurementPriceContexts(pool: Pool, priceIds: readonly string[]) {
+  if (!priceIds.length) return new Map<string, ProcurementPriceContext>();
+  const { rows } = await pool.query<ProcurementPriceContext & { price_id: string }>(`
+    SELECT price_id, result->'execution' AS execution, applicable_to
+    FROM orth_catalog.procurement_price_v1
+    WHERE price_id = ANY($1::text[])
+  `, [priceIds]);
+  return new Map(rows.map(({ price_id, execution, applicable_to }) => [price_id, { execution, applicable_to }]));
 }
 
 export function createProcurementQueryRouter(pool: Pool) {

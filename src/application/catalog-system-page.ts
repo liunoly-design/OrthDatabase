@@ -7,6 +7,10 @@ import type { EvidenceReference, WorkbookEvidence } from "../../contracts/price-
 import { escapeHtml as h } from "../http.ts";
 import { catalogPricePeriod } from "./catalog-period.ts";
 import { publicPage, searchStatus } from "./page.ts";
+import {
+  officialLink, priceSubjectLabels, procurementDisclosureLabels, procurementPricePeriod, publishedPriceEvidence
+} from "./price-card.ts";
+import { queryProcurementPriceContexts, type ProcurementPriceContext } from "./procurement-query.ts";
 import { searchSystemPrices } from "./price-query.ts";
 import {
   catalogSystemStatus, priceSystemFilters, queryCatalogPrice, queryCatalogPricedComponents, queryCatalogSystem,
@@ -15,19 +19,9 @@ import {
 
 const systemsPath = "/catalog/systems";
 const keyPath = ({ namespace, value }: CatalogKey) => `${encodeURIComponent(namespace)}/${encodeURIComponent(value)}`;
-const subjectLabels = {
-  kit_category: "产品系统类别", kit: "具体产品系统", component: "部件", product_spec: "品规"
-} satisfies Record<CatalogPrice["subject_kind"], string>;
 
 function catalogPage(title: string, content: string) {
   return publicPage(title, `<h1>${h(title)}</h1>${content}`);
-}
-
-function officialLink(title: string, url: string) {
-  const destination = URL.parse(url);
-  return destination?.protocol === "https:" && !destination.username && !destination.password
-    ? `<a href="${h(destination.href)}">${h(title)}</a>`
-    : h(title);
 }
 
 function evidenceLocation(evidence: EvidenceReference) {
@@ -60,36 +54,45 @@ function systemResults(
   return `${items}${next ? `<p><a href="${h(next)}">下一页系统</a></p>` : ""}`;
 }
 
-function priceEvidence(price: CatalogPrice) {
-  if (!("source" in price)) {
-    return price.evidence.map(ref => `<p class="source">${officialLink(ref.title, ref.url)} · ${h(evidenceLocation(ref))}</p>`).join("");
-  }
-  const source = price.source;
-  return `<p class="source">${h(source.publisher)} · ${officialLink(source.notice_title, source.notice_url)}</p>
-    <p class="source">${officialLink(source.attachment_title, source.attachment_url)}</p>
-    <p class="location">${h(source.sheet_name)} · 第 ${h(source.row_number)} 行 · ${h(source.price_cell)}</p>`;
+function priceEvidence(price: CatalogPrice, execution?: ProcurementPriceContext["execution"]) {
+  return "source" in price ? publishedPriceEvidence(price.source, execution) :
+    price.evidence.map(ref => `<p class="source">${officialLink(ref.title, ref.url)} · ${h(evidenceLocation(ref))}</p>`).join("");
 }
 
-function priceCard(price: CatalogPrice, evidence?: WorkbookEvidence) {
+function priceCard(
+  price: CatalogPrice & { superseded_by_price_id?: string | null },
+  context?: ProcurementPriceContext,
+  association?: WorkbookEvidence
+) {
+  const nationalAward = price.region === "全国" && price.price_type === "正式中选价";
+  const detail = `/prices/${encodeURIComponent(price.price_id)}`;
+  const localLookup = price.round_id && `/procurement?${new URLSearchParams({ round_id: price.round_id })}`;
   return `<article class="card">
+    ${"source" in price ? `<h3><a href="${detail}">${h(price.product_system)}</a></h3>
+    <p>${h(price.applicant)}</p>` : ""}
     <p class="price-type">${h(price.price_type)}</p>
+    <p>${nationalAward ? "发布范围 · 全国（国采中选结果）" : `适用地区 · ${h(price.region || "未披露")}`}</p>
     <p class="amount">${h(price.amount)} ${h(price.unit ?? "元")}</p>
-    ${"source" in price ? `<p>${h(price.applicant)} · ${h(price.product_system)}</p>` : ""}
+    ${price.superseded_by_price_id ? '<p class="state state-warning">已被官方更正</p>' : ""}
     <dl>
       <dt>原价格编码</dt><dd>${h(price.price_id)}</dd>
-      <dt>计价对象</dt><dd>${h(subjectLabels[price.subject_kind])}</dd>
-      <dt>适用地区</dt><dd>${h(price.region)}</dd>
+      <dt>计价对象</dt><dd>${h(priceSubjectLabels[price.subject_kind])}</dd>
       ${price.hospital_id ? `<dt>适用医院</dt><dd>${h(price.hospital_id)}</dd>` : ""}
-      <dt>适用期</dt><dd>${h(catalogPricePeriod(price, "，"))}</dd>
+      <dt>${context ? "执行期" : "适用期"}</dt>
+      <dd>${h(context ? procurementPricePeriod(price.effective_from, context.applicable_to) : catalogPricePeriod(price, "，"))}</dd>
       ${price.unit === null ? "<dt>计价单位</dt><dd>计价单位未披露</dd>" : ""}
     </dl>
-    ${"source" in price ? `<p><a href="/prices/${encodeURIComponent(price.price_id)}">查看原价详情</a></p>` : ""}
-    ${priceEvidence(price)}
-    ${evidence ? `<details class="source"><summary>核对系统与报价的关联证据</summary>${workbookEvidence(evidence)}</details>` : ""}
+    ${nationalAward ? `<p>地方执行日期以当地政策为准。${localLookup ? `<a href="${h(localLookup)}">查看本轮地方执行依据</a>` : ""}</p>` : ""}
+    ${context ? `<p>${h(procurementDisclosureLabels[context.execution.price_disclosure])}</p>` : ""}
+    ${priceEvidence(price, context?.execution)}
+    ${association ? `<details class="source"><summary>核对系统与报价的关联证据</summary>${workbookEvidence(association)}</details>` : ""}
   </article>`;
 }
 
-function detailPage({ system, prices }: CatalogSystemResponse, pricedComponents: CatalogKey[]) {
+function detailPage(
+  { system, prices }: CatalogSystemResponse, pricedComponents: CatalogKey[],
+  priceContexts: ReadonlyMap<string, ProcurementPriceContext>
+) {
   const members = system.members.map(member => {
     const priced = pricedComponents.some(({ namespace, value }) =>
       namespace === member.component.namespace && value === member.component.value);
@@ -102,7 +105,7 @@ function detailPage({ system, prices }: CatalogSystemResponse, pricedComponents:
     </article>`;
   }).join("");
   const linkedPrices = prices.map(price =>
-    priceCard(price, system.price_links.find(link => link.price_id === price.price_id)?.evidence)).join("");
+    priceCard(price, priceContexts.get(price.price_id), system.price_links.find(link => link.price_id === price.price_id)?.evidence)).join("");
   return catalogPage(system.name, `
     <p><a href="${systemsPath}">按系统查</a></p>
     <section class="card" aria-label="系统信息">
@@ -164,6 +167,7 @@ export function createCatalogSystemPageRouter(pool: Pool) {
     const results = await searchSystemPrices(pool, req.query);
     if (!results) res.status(400);
     const next = results?.next_cursor && new URLSearchParams({ q, after: results.next_cursor });
+    const contexts = await queryProcurementPriceContexts(pool, results?.prices.map(price => price.price_id) ?? []);
     res.send(catalogPage("查询套价", `
       <p><a href="${systemsPath}">按名称或编码查具体系统</a></p>
       <form method="get" action="/catalog/quotes" role="search" data-catalog-search>
@@ -175,13 +179,7 @@ export function createCatalogSystemPageRouter(pool: Pool) {
       </form>
       ${searchStatus}
       ${results ? `<section aria-label="套价查询结果" data-catalog-results>
-        ${results.prices.map((price) => `<article class="card">
-          <h3><a href="/prices/${encodeURIComponent(price.price_id)}">${h(price.product_system)}</a></h3>
-          <p>${h(price.applicant)} · ${h(price.region)} · ${h(price.price_type)}</p>
-          <p class="amount">${h(price.amount)} ${h(price.unit)}</p>
-          ${price.superseded_by_price_id ? '<p class="state state-warning">已被官方更正</p>' : ""}
-          <p class="location">价格编码 ${h(price.price_id)}</p>
-        </article>`).join("") || '<p class="state state-info">暂无匹配的已发布套价。</p>'}
+        ${results.prices.map(price => priceCard(price, contexts.get(price.price_id))).join("") || '<p class="state state-info">暂无匹配的已发布套价。</p>'}
         ${next ? `<p><a href="/catalog/quotes?${h(next.toString())}">下一页套价</a></p>` : ""}
       </section>` : '<p class="state state-error" role="alert">查询条件无效，请检查输入。</p>'}`));
   });
@@ -196,7 +194,11 @@ export function createCatalogSystemPageRouter(pool: Pool) {
       res.status(404).send(catalogPage("系统详情", `<p class="state state-info">暂无这条已发布系统。</p><p><a href="${systemsPath}">返回按系统查</a></p>`));
       return;
     }
-    res.send(detailPage(detail, await queryCatalogPricedComponents(pool, detail.system)));
+    const [components, contexts] = await Promise.all([
+      queryCatalogPricedComponents(pool, detail.system),
+      queryProcurementPriceContexts(pool, detail.prices.map(price => price.price_id))
+    ]);
+    res.send(detailPage(detail, components, contexts));
   });
   router.get("/prices/:priceId/systems", async (req, res) => {
     const filters = priceSystemFilters(req.query);
@@ -212,9 +214,12 @@ export function createCatalogSystemPageRouter(pool: Pool) {
         <p><a href="/">返回价格查询</a></p>`));
       return;
     }
-    const results = await queryCatalogSystems(pool, filters, priceId);
+    const [results, contexts] = await Promise.all([
+      queryCatalogSystems(pool, filters, priceId),
+      queryProcurementPriceContexts(pool, [priceId])
+    ]);
     res.send(catalogPage("报价关联的具体系统", `
-      ${priceCard(price)}
+      ${priceCard(price, contexts.get(priceId))}
       <section aria-labelledby="verified-systems">
         <h2 id="verified-systems">已核验的具体系统</h2>
         ${systemResults(results, "暂无已核验的具体系统。", `/catalog/prices/${encodeURIComponent(priceId)}/systems`)}

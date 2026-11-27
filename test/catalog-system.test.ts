@@ -97,6 +97,26 @@ test("天津正天原类别价按原编码反查八个具体系统", async (t) =
   assert.deepEqual(prices, [fixture.prices[0]]);
 });
 
+test("套价查询结果卡区分国采中选结果与地方执行价，直接给出价格口径和原件", async (t) => {
+  const { base } = await start(t);
+  const page = await fetch(base + "/catalog/quotes?" + new URLSearchParams({ q: "天津正天" }));
+  assert.equal(page.status, 200);
+  const { window } = new JSDOM(await page.text(), { url: page.url });
+  t.after(() => window.close());
+  const card = window.document.querySelector(`a[href="/prices/${awardId}"]`)?.closest("article");
+  assert.ok(card);
+  const text = card.textContent ?? "";
+  assert.match(text, /正式中选价/);
+  assert.match(text, /计价对象\s*产品系统类别/);
+  assert.match(text, /5896\.00 元\/套/);
+  assert.match(text, /全国（国采中选结果）/);
+  assert.match(text, /地方执行日期以当地政策为准/);
+  assert.match(text, /适用期未披露/);
+  assert.match(text, /G2/);
+  assert.ok(card.querySelector('a[href="https://hc.tjmpc.cn:10128/public/show14438.html"]'));
+  assert.ok(card.querySelector('a[href="/procurement?round_id=GH-HD2024-1"]'));
+});
+
 test("从原价格页打开目录系统，逐级看到组成标签、证据与产品入口", async (t) => {
   const { base } = await start(t);
   const response = await fetch(`${base}/prices/${awardId}`);
@@ -106,6 +126,10 @@ test("从原价格页打开目录系统，逐级看到组成标签、证据与�
   assert.ok(script);
   window.fetch = (input: string) => fetch(new URL(input, window.location.href));
   await window.eval(await (await fetch(script.src)).text());
+  const priceDetail = window.document.querySelector("#price-detail");
+  assert.match(priceDetail?.textContent ?? "", /计价对象\s*产品系统类别/);
+  assert.match(priceDetail?.textContent ?? "", /发布范围\s*全国（国采中选结果）/);
+  assert.match(priceDetail?.textContent ?? "", /地方执行日期以当地政策为准/);
   const reverseLink = window.document.querySelector<HTMLAnchorElement>(
     `a[href="/catalog/prices/${awardId}/systems"]`
   );

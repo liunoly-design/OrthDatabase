@@ -135,7 +135,7 @@ function priceCard(price: CatalogPrice, componentPath?: string) {
     <p class="amount">${h(amountText)} 元</p>
     <dl>
       <dt>计价单位</dt><dd>${h(unit ?? "计价单位未披露")}</dd>
-      <dt>适用地区</dt><dd>${h(region)}</dd>
+      <dt>适用地区</dt><dd>${h(region || "未披露")}</dd>
       ${hospital_id ? `<dt>适用医院</dt><dd>${h(hospital_id)}</dd>` : ""}
       ${round_id ? `<dt>采购轮次</dt><dd>${h(round_id)}</dd>` : ""}
       <dt>适用期</dt><dd>${h(catalogPricePeriod(price))}</dd>

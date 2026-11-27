@@ -1,6 +1,9 @@
-import type { ProcurementEvent, ProcurementResponse, ProcurementSource } from "../../contracts/procurement-v1.d.ts";
+import type { ProcurementEvent, ProcurementResponse } from "../../contracts/procurement-v1.d.ts";
 import { escapeHtml as h } from "../http.ts";
 import { siteHeader } from "./page.ts";
+import {
+  priceSubjectLabels, procurementDisclosureLabels, procurementPricePeriod, procurementSourceLink, publishedPriceEvidence
+} from "./price-card.ts";
 import type { ProcurementFilters } from "./procurement-query.ts";
 
 const eventLabels = {
@@ -13,59 +16,40 @@ const eventLabels = {
   product_information_notice: "产品信息公示"
 } satisfies Record<ProcurementEvent["event_type"], string>;
 
-const disclosureLabels = {
-  not_disclosed: "当期公告未披露正式中选价",
-  disclosed: "官方来源已披露价格",
-  referenced: "按引用的国家正式中选价执行",
-  not_stated: "该节点未说明价格披露情况"
-} satisfies Record<ProcurementEvent["price_disclosure"], string>;
-
-function sourceLink({ title, url, location }: ProcurementSource) {
-  const link = url.startsWith("https://") ? `<a href="${h(url)}">${h(title)}</a>` : h(title);
-  return `${link} · ${h(location)}`;
-}
-
 function eventCard(event: ProcurementEvent) {
   const { evidence, effective_from: from, effective_to: to } = event;
   const schedule = from ? `<p>节点起日 ${h(from)}${to ? ` · 截至 ${h(to)}（不含当日）` : ""}</p>` : "";
-  const attachments = evidence.attachments?.map((attachment) => `<li>${sourceLink(attachment)}</li>`).join("");
+  const attachments = evidence.attachments?.map((attachment) => `<li>${procurementSourceLink(attachment)}</li>`).join("");
   return `<article class="card">
     <h3>${h(eventLabels[event.event_type])} · ${h(event.region ?? "国家层面")}</h3>
     <p>${h(event.round_title)} · ${h(event.round_id)}</p>
     <p>公开日期 ${h(event.announced_on)}</p>
     ${schedule}
     <p>${h(event.summary)}</p>
-    <p>${h(disclosureLabels[event.price_disclosure])}</p>
+    <p>${h(procurementDisclosureLabels[event.price_disclosure])}</p>
     ${evidence.applicable_price_basis ? `<p>${h(evidence.applicable_price_basis)}</p>` : ""}
-    <p class="source">${h(event.source.publisher)} · ${sourceLink(event.source)}</p>
-    ${evidence.pricing_unit_source ? `<p class="source">计价单位依据 · ${sourceLink(evidence.pricing_unit_source)}</p>` : ""}
+    <p class="source">${h(event.source.publisher)} · ${procurementSourceLink(event.source)}</p>
+    ${evidence.pricing_unit_source ? `<p class="source">计价单位依据 · ${procurementSourceLink(evidence.pricing_unit_source)}</p>` : ""}
     ${attachments ? `<ul>${attachments}</ul>` : ""}
   </article>`;
 }
 
 function priceCard(price: ProcurementResponse["prices"][number]) {
   const { execution, source } = price;
-  const localAward = source.local_award_reference;
-  const { effective_from: from, applicable_to: to } = price;
-  const period = from && to && to <= from ? "执行期已由更正覆盖" :
-    `自 ${h(from ?? "待核实")} 执行${to ? ` · 截至 ${h(to)}（不含当日）` : ""}`;
   return `<article class="card">
     <h3><a href="/prices/${encodeURIComponent(price.price_id)}">${h(price.product_system)}</a></h3>
-    <p>${h(price.applicant)} · ${h(price.region)} · ${period}</p>
-    <p><strong>${h(price.amount)} ${h(price.unit)}</strong> · ${h(price.price_type)} · ${h(price.service_fee_basis)}</p>
-    <p>${h(disclosureLabels[execution.price_disclosure])}</p>
-    <p class="source">${sourceLink(execution.source)}</p>
-    ${source.notice_url !== execution.source.url ? `<p class="source">${sourceLink({
-      title: source.notice_title, url: source.notice_url, location: "价格记录公告"
-    })}</p>` : ""}
-    ${localAward ? `<p class="source">${sourceLink({
-      title: localAward.title, url: localAward.url + "#page=" + localAward.page,
-      location: `PDF第${localAward.page}页序号${localAward.serial_number}`
-    })}</p>` : ""}
-    <p class="source">${sourceLink({
-      title: source.attachment_title, url: source.attachment_url,
-      location: `${source.sheet_name} · 第 ${source.row_number} 行 · ${source.price_cell}`
-    })}</p>
+    <p>${h(price.applicant)}</p>
+    <p class="price-type">${h(price.price_type)}</p>
+    <p class="amount">${h(price.amount)} ${h(price.unit)}</p>
+    <dl>
+      <dt>计价对象</dt><dd>${h(priceSubjectLabels[price.subject_kind])}</dd>
+      <dt>适用地区</dt><dd>${h(price.region)}</dd>
+      ${price.hospital_id ? `<dt>适用医院</dt><dd>${h(price.hospital_id)}</dd>` : ""}
+      <dt>执行期</dt><dd>${h(procurementPricePeriod(price.effective_from, price.applicable_to))}</dd>
+      <dt>伴随服务费</dt><dd>${h(price.service_fee_basis)}</dd>
+    </dl>
+    <p>${h(procurementDisclosureLabels[execution.price_disclosure])}</p>
+    ${publishedPriceEvidence(source, execution)}
   </article>`;
 }
 
