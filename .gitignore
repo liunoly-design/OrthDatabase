@@ -6,3 +6,5 @@ project.private.config.json
 dist/
 
 src/application/public/catalog-web/
+
+src/operations-public/

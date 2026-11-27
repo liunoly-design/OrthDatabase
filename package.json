@@ -17,7 +17,7 @@
     "start:application": "node src/application/start.ts",
     "build:service": "tsc --ignoreConfig --target ES2023 --module NodeNext --strict --skipLibCheck --types node --rewriteRelativeImportExtensions --rootDir src",
     "build:governance": "npm run build:service -- --outDir dist/governance src/start-governance.ts",
-    "build:operations": "npm run build:service -- --outDir dist/operations src/start-operations.ts",
+    "build:operations": "npm run build:operations-web && npm run build:service -- --outDir dist/operations src/start-operations.ts && cp -R src/operations-public dist/operations/",
     "build:worker": "npm run build:service -- --outDir dist/worker src/start-worker.ts",
     "build:application": "npm run build:catalog-web && npm run build:service -- --outDir dist/application src/application/start.ts && cp -R src/application/public dist/application/application/",
     "build:catalog-worker": "npm run build:service -- --outDir dist/catalog-worker/src src/start-catalog-worker.ts && mkdir -p dist/catalog-worker/samples && cp samples/national-joint-results.html.gz samples/joint-specification-trace.official.json dist/catalog-worker/samples/",
@@ -25,8 +25,9 @@
     "test:worker": "node --test --test-name-pattern='独立 Worker' test/governance.test.ts",
     "test:governance": "node --test test/governance.test.ts test/permissions.test.ts",
     "test": "node --test test/*.test.ts",
-    "typecheck": "tsc -p tsconfig.json && tsc -p miniprogram/tsconfig.json && tsc -p src/application/web-catalog/tsconfig.json",
-    "build:catalog-web": "esbuild catalog=src/application/web-catalog/index.tsx catalog=src/application/web-catalog/catalog.css --bundle --minify --target=es2022 --jsx=automatic --outdir=src/application/public/catalog-web"
+    "typecheck": "tsc -p tsconfig.json && tsc -p miniprogram/tsconfig.json && tsc -p src/application/web-catalog/tsconfig.json && tsc -p src/operations-nhsa/tsconfig.json",
+    "build:catalog-web": "esbuild catalog=src/application/web-catalog/index.tsx catalog=src/application/web-catalog/catalog.css --bundle --minify --target=es2022 --jsx=automatic --outdir=src/application/public/catalog-web",
+    "build:operations-web": "esbuild nhsa=src/operations-nhsa/index.tsx nhsa=src/operations-nhsa/nhsa.css --bundle --minify --target=es2022 --jsx=automatic --outdir=src/operations-public && cp src/application/public/english-short-light.svg src/operations-public/"
   },
   "dependencies": {
     "antd": "6.7.2",

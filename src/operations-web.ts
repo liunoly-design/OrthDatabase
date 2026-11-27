@@ -1,8 +1,12 @@
+import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import type { ErrorRequestHandler, Request, Response } from "express";
 import { publishedPriceId, type ReviewCandidate } from "./price-store.ts";
 import { candidatePage, queuePage, sourcesPage, tasksPage, workbenchScript } from "./workbench.ts";
+
+const operationsCsp = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
   const app = express();
@@ -12,7 +16,7 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
   app.use((_req, res, next) => {
     res.set({
       "Cache-Control": "no-store",
-      "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      "Content-Security-Policy": operationsCsp,
       "X-Content-Type-Options": "nosniff"
     });
     next();
@@ -50,6 +54,57 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
     }
     return response;
   }
+
+  router.get("/nhsa", async (req, res) => {
+    const response = await requestApi(req, res, "nhsa");
+    if (!response) return;
+    res.set("Content-Security-Policy", operationsCsp.replace(
+      "style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'; img-src 'self'"
+    ));
+    res.type("html").send(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>医保采集数据 · OrthDatabase</title><link rel="icon" href="/ops/nhsa/assets/english-short-light.svg">
+      <link rel="stylesheet" href="/ops/nhsa/assets/nhsa.css"><script src="/ops/nhsa/assets/nhsa.js" defer></script>
+      </head><body><div id="nhsa-root"><p role="status">正在加载医保采集数据…</p></div></body></html>`);
+  });
+  router.use("/nhsa/assets", express.static(fileURLToPath(new URL("./operations-public/", import.meta.url)), {
+    index: false, redirect: false, fallthrough: false
+  }));
+  router.all(/^\/nhsa\/data\/(batches(?:\/[a-f0-9-]{36}(?:\/(?:original|confirm))?)?|records(?:\/[a-f0-9-]{36}\.\d{1,7})?|facets|preflight)$/,
+    async (req, res) => {
+      const path = req.params[0];
+      const post = req.method === "POST";
+      if (post ? path !== "preflight" && !path.endsWith("/confirm") : !["GET", "HEAD"].includes(req.method)) {
+        res.sendStatus(405);
+        return;
+      }
+      if (post && !req.is("application/json")) {
+        res.sendStatus(415);
+        return;
+      }
+      const headers = new Headers();
+      const authorization = req.get("authorization");
+      if (authorization) headers.set("authorization", authorization);
+      if (post) headers.set("content-type", "application/json");
+      const url = new URL("nhsa/" + path, api);
+      url.search = new URL(req.originalUrl, "http://operations.invalid").search;
+      const request: RequestInit & { duplex?: "half" } = {
+        headers, method: req.method, redirect: "error",
+        signal: AbortSignal.timeout(post ? 240_000 : 30_000)
+      };
+      if (post) {
+        request.body = Readable.toWeb(req) as ReadableStream<Uint8Array>;
+        request.duplex = "half";
+      }
+      const response = await fetch(url, request);
+      for (const name of ["content-type", "content-disposition", "www-authenticate"]) {
+        const value = response.headers.get(name);
+        if (value) res.set(name, value);
+      }
+      res.status(response.status);
+      if (response.body && req.method !== "HEAD") await pipeline(response.body, res);
+      else res.end();
+    });
 
   router.get("/", async (req, res) => {
     const response = await requestApi(req, res, "candidates");
@@ -107,8 +162,8 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
       next(error);
       return;
     }
-    if (error.status === 400) {
-      res.sendStatus(400);
+    if (error.status === 400 || error.status === 404) {
+      res.sendStatus(error.status);
       return;
     }
     console.error(error);

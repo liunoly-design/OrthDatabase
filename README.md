@@ -51,7 +51,7 @@ curl -i http://127.0.0.1:3000/api/v1/prices/aj_8ccf6bc8657afcaaa14a3a3e901056fc/
 
 | PostgreSQL 运行角色 | 授权 |
 | --- | --- |
-| `orth_governance` | 读取官方信源、采集任务和候选，记录复核结果，读取正式区的候选发布状态和发布人。兼容手工导入入口沿用此登录，进入与 Worker 相同的采集流程。 |
+| `orth_governance` | 读取官方信源、采集任务和候选，记录复核结果，读取正式区的候选发布状态和发布人。兼容手工导入入口沿用此登录，进入与 Worker 相同的采集流程。医保采集可登记只读原件证据、写入预检行并更新批次预检和留档状态。 |
 | `orth_worker` | 登记官方信源和采集任务，读写导入所需候选字段。 |
 | `orth_publisher` | 通过 `orth_catalog.publish_price` 和 `orth_catalog.publish_specification` 事务发布已复核候选和证据。 |
 | `orth_application` | 通过正式发布视图只读查价、价格证据、品规追溯及政策与执行价，读写 `orth_app.account`。该表为应用账号区提供独立授权入口。 |
@@ -97,6 +97,7 @@ npm run start:governance
 运营 Web 把登录请求和操作交给治理 API，使用服务端配置的 API 地址。浏览器在 HTTP Basic 登录提示中输入运营用户名和密码。两个服务默认绑定回环地址。跨主机通信和对外入口应使用 HTTPS，治理 API 应部署在受限网络。
 
 ```sh
+npm run build:operations-web
 ORTH_GOVERNANCE_API_URL='http://127.0.0.1:3001/api/governance/v1' ORTH_APPLICATION_API_ORIGIN='http://127.0.0.1:3000' npm run start:operations
 ```
 
@@ -109,6 +110,12 @@ export ORTH_WORKER_DATABASE_URL='postgresql://orth_worker_login:PASSWORD@localho
 export ORTH_DATA_DIR="$PWD/.orth-data"
 npm run start:worker -- samples/hunan-joint-results.json
 ```
+
+### 医保采集与逐行预检
+
+在运营 Web「医保采集数据」打开 `/ops/nhsa`。登记公告、版本和原件链接后，选择国家医保公开分类 PDF（20 位汇总）或湖北历史供应 XLSX（27 位品规，含「规格型号表」），原件上限 32 MiB。批次版本使用 `YYYYMMDD` 或 `YYYY-MM-DD` 的发布日期，当前规则以医保 20261120 与湖北 20241115 版表头为基线。治理 API 主机需要 Poppler 的 `pdftotext` 命令读取 PDF 的文字层。部署的反向代理需允许 44 MiB 的 JSON 请求体及最多 240 秒的预检响应时间。
+
+预检生成可分页的逐行落位，显示原件定位、缺失和冲突。确认留档后可从信源、批次或记录 ID 回查。相同来源、版本与文件指纹复用批次和记录；医保 PDF 的公告 MD5 缺失或不一致时，保留实收文件并标明待核。留档数据和待关联记录留在治理系统。
 
 ### 数据应用系统
 
