@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { pipeline } from "node:stream/promises";
 import express from "express";
 import type { ErrorRequestHandler, Request, Response } from "express";
-import { monitorActions, monitorPage, monitorVersionPage } from "./operations/monitor-page.ts";
+import { monitorActions, monitorPage, monitorRunPage, monitorVersionPage } from "./operations/monitor-page.ts";
 import { surveyNoticeActions, surveyTaskPage, surveyTasksPage } from "./operations/survey-page.ts";
 import { publishedPriceId, type ReviewCandidate } from "./price-store.ts";
 import { candidatePage, queuePage, sourcesPage, tasksPage, workbenchScript } from "./workbench.ts";
@@ -110,6 +110,10 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
     }
     const response = await requestApi(req, res, `monitor/versions/${versionId}/${document}`);
     if (response) await download(req, res, response);
+  });
+  router.get("/monitor/runs/:runId", async (req, res) => {
+    const run = await requestApi(req, res, `monitor/runs/${req.params.runId}`);
+    if (run) res.type("html").send(monitorRunPage(await run.json()));
   });
   router.get("/monitor/runs/:runId/notice", async (req, res) => {
     const response = await requestApi(req, res, `monitor/runs/${req.params.runId}/notice`);

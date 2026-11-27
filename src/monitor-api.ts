@@ -51,11 +51,11 @@ export function createMonitorRouter(pool: Pool, dataDir: string, operator: strin
 
   router.get("/sources", async (_req, res) => {
     const { rows: [summary] } = await pool.query(`
-      SELECT finished_at AS last_checked_at, error AS last_error,
+      SELECT run_id AS last_run_id, finished_at AS last_checked_at, error AS last_error,
         (SELECT max(finished_at) FROM orth_governance.monitor_run WHERE source_id = $1 AND status = 'succeeded') AS last_success_at
       FROM (SELECT 1) AS source
       LEFT JOIN LATERAL (
-        SELECT finished_at, error FROM orth_governance.monitor_run
+        SELECT run_id, finished_at, error FROM orth_governance.monitor_run
         WHERE source_id = $1 AND finished_at IS NOT NULL ORDER BY requested_at DESC, run_id DESC LIMIT 1
       ) AS last_run ON true
     `, [monitoredSource.source_id]);
@@ -81,7 +81,7 @@ export function createMonitorRouter(pool: Pool, dataDir: string, operator: strin
   router.get("/runs/:runId", async (req, res) => {
     const { rows: [run] } = uuid.test(req.params.runId)
       ? await pool.query(`${runQuery} WHERE run.run_id = $1`, [req.params.runId]) : { rows: [] };
-    if (run) res.json(run);
+    if (run) res.json({ ...run, notice_url: monitoredSource.notice_url });
     else res.status(404).json({ error: "run_not_found" });
   });
   router.get("/runs/:runId/notice", async (req, res) => {
@@ -96,7 +96,13 @@ export function createMonitorRouter(pool: Pool, dataDir: string, operator: strin
   });
   router.get("/versions/:versionId", async (req, res) => {
     const { rows: [version] } = uuid.test(req.params.versionId)
-      ? await pool.query(`SELECT ${versionColumns} FROM orth_governance.monitor_version AS v ${versionProposals} WHERE v.version_id = $1`, [req.params.versionId])
+      ? await pool.query(`
+        SELECT ${versionColumns}, (
+          SELECT first_run.run_id FROM orth_governance.monitor_run AS first_run
+          WHERE first_run.version_id = v.version_id ORDER BY first_run.requested_at, first_run.run_id LIMIT 1
+        ) AS first_run_id
+        FROM orth_governance.monitor_version AS v ${versionProposals} WHERE v.version_id = $1
+      `, [req.params.versionId])
       : { rows: [] };
     if (version) res.json({ ...version, notice_url: monitoredSource.notice_url, sheet_name: monitoredSource.sheet_name, row_number: monitoredSource.row_number });
     else res.status(404).json({ error: "version_not_found" });

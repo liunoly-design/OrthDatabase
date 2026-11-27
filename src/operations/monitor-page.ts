@@ -7,6 +7,7 @@ interface SourceSummary {
   notice_url: string;
   publisher: string;
   last_checked_at: string | null;
+  last_run_id: string | null;
   last_success_at: string | null;
   last_error: string | null;
 }
@@ -26,6 +27,12 @@ interface Run {
   error: string | null;
 }
 
+interface RunDetail extends Run {
+  started_at: string | null;
+  notice_url: string;
+  attachment_url: string | null;
+}
+
 interface Version {
   version_id: string;
   notice_url: string;
@@ -33,6 +40,7 @@ interface Version {
   attachment_url: string;
   attachment_sha256: string;
   first_seen_at: string;
+  first_run_id: string | null;
   status: keyof typeof versionStatus;
   parser_version: string;
   skill_version: string;
@@ -42,20 +50,26 @@ interface Version {
   acknowledgment: string | null;
 }
 
+interface ReconciliationRow {
+  row_number: number;
+  cells: Record<string, string>;
+  disposition: string;
+  reason?: string;
+  related_row_number?: number;
+  proposal: { candidate_id: string; candidate_status: string } | null;
+}
+
 interface Reconciliation {
   counts: { source_rows: number; candidate_rows: number; duplicate_rows: number; archive_only_rows: number; anomaly_rows: number };
   sheets: {
     sheet_name: string;
-    rows: {
-      row_number: number;
-      cells: Record<string, string>;
-      disposition: string;
-      proposal: { candidate_id: string; candidate_status: string } | null;
-    }[];
+    rows: ReconciliationRow[];
   }[];
 }
 
 const monitorPath = "/ops/monitor";
+const stage = { queued: "排队中", discovering: "发现公告", downloading: "下载附件", parsing: "解析行", complete: "完成" };
+const runStatus = { queued: "排队中", running: "运行中", succeeded: "巡查成功", failed: "巡查失败" };
 const versionStatus = {
   pending_review: "待复核", in_review: "逐行复核中", published: "可形成候选的行均已发布",
   acknowledged: "已确认留档", needs_attention: "等待解析或处理异常"
@@ -72,17 +86,17 @@ function page(title: string, content: string) {
 }
 
 export function monitorPage(sources: SourceSummary[], runs: Run[]) {
-  const stage = { queued: "排队中", discovering: "发现公告", downloading: "下载附件", parsing: "解析行", complete: "完成" };
   const outcome = { new_version: "新版本", unchanged: "内容未变", known_version: "已留档版本再次出现" };
   const sourceCards = sources.map((source) => `<section>
     <h2>${h(source.publisher)}</h2><p><a href="${h(source.notice_url)}">${h(source.notice_title)}</a></p>
     <dl><dt>最近检查</dt><dd>${timestamp(source.last_checked_at)}</dd><dt>最近成功</dt><dd>${timestamp(source.last_success_at)}</dd>
-    ${source.last_error ? `<dt>最近失败原因</dt><dd class="failure">${h(source.last_error)}</dd>` : ""}</dl>
+    ${source.last_error ? `<dt>最近失败原因</dt><dd><span class="failure">${h(source.last_error)}</span>
+      ${source.last_run_id ? `· <a href="${monitorPath}/runs/${h(source.last_run_id)}">查看最近失败任务</a>` : ""}</dd>` : ""}</dl>
     <button type="button" data-rerun="${monitorPath}/sources/${h(source.source_id)}/rerun">手工重跑</button>
     <p class="muted">任务入队后由 Worker 执行。</p><p role="status"></p></section>`).join("");
   const rows = runs.map((run) => `<tr><th scope="row">${run.trigger === "manual" ? "手工" : "每周"}</th>
     <td>${timestamp(run.requested_at)}<br>${timestamp(run.finished_at)}</td>
-    <td>${stage[run.stage]}${run.error ? `<br><span class="failure">${h(run.error)}</span>` : ""}</td>
+    <td><a href="${monitorPath}/runs/${h(run.run_id)}">${stage[run.stage]}</a>${run.error ? `<br><span class="failure">${h(run.error)}</span>` : ""}</td>
     <td>${run.version_id ? `<a href="${monitorPath}/versions/${h(run.version_id)}">${run.outcome ? outcome[run.outcome] : "查看留档"}</a>`
       : run.notice_sha256 ? `<a href="${monitorPath}/runs/${h(run.run_id)}/notice">下载留档公告</a>` : "—"}</td>
     <td>${run.version_status ? h(versionStatus[run.version_status]) : "—"}${run.proposed_row_count ? `<br>已生成 ${run.proposed_row_count} 行候选` : ""}</td></tr>`).join("");
@@ -91,6 +105,50 @@ export function monitorPage(sources: SourceSummary[], runs: Run[]) {
     <table><thead><tr><th scope="col">触发</th><th scope="col">请求 / 完成</th><th scope="col">处理进度</th>
     <th scope="col">版本与原件</th><th scope="col">复核发布</th></tr></thead><tbody>${rows}</tbody></table></div>`
     : "<p>暂无巡查记录。</p>"}</section>`);
+}
+
+export function monitorRunPage(run: RunDetail) {
+  const path = `${monitorPath}/runs/${h(run.run_id)}`;
+  const version = run.version_id ? `${monitorPath}/versions/${h(run.version_id)}` : null;
+  const notice = run.notice_sha256
+    ? `<a href="${path}/notice" download>下载留档公告</a><br>SHA-256 <code>${h(run.notice_sha256)}</code>`
+    : "本次无留档公告。";
+  return page("巡查任务", `<p><a href="${monitorPath}">官方信源巡查</a></p><h1>巡查任务</h1>
+    <section><h2>${runStatus[run.status]}</h2><dl>
+      <dt>任务编号</dt><dd><code>${h(run.run_id)}</code></dd>
+      <dt>处理阶段</dt><dd>${stage[run.stage]}</dd>
+      <dt>请求时间</dt><dd>${timestamp(run.requested_at)}</dd>
+      <dt>开始／完成</dt><dd>${timestamp(run.started_at)} ／ ${timestamp(run.finished_at)}</dd>
+      ${run.error ? `<dt>失败原因</dt><dd class="failure">${h(run.error)}</dd>` : ""}
+    </dl></section>
+    <section><h2>证据</h2><dl>
+      <dt>公告</dt><dd><a href="${h(run.notice_url)}">官方公告</a><br>${notice}</dd>
+      ${run.attachment_url ? `<dt>附件入口</dt><dd><a href="${h(run.attachment_url)}">官方附件</a></dd>` : ""}
+      ${version ? `<dt>留档版本</dt><dd><a href="${version}">查看巡查版本</a> · <a href="${version}/attachment" download>下载留档附件</a></dd>` : ""}
+    </dl></section>`);
+}
+
+const anomalyReasons: Record<string, string> = {
+  missing_or_invalid_price: "缺少或无法核验中选价格",
+  missing_or_invalid_award_scope: "缺少或无法核验中选口径",
+  conflicting_award_rows: "同一主体的中选记录冲突"
+};
+
+function anomalySection(rows: (ReconciliationRow & { sheet_name: string })[], version: Version, path: string) {
+  if (!rows.length) return "";
+  return `<section id="reconciliation-anomalies"><h2>附件对账异常</h2>
+    <p><a href="${h(version.attachment_url)}">官方附件</a> · <a href="${path}/attachment" download>下载留档附件</a>
+    ${version.first_run_id ? `· <a href="${monitorPath}/runs/${h(version.first_run_id)}">查看对应巡查任务</a>` : ""}</p>
+    <div class="table" tabindex="0" role="region" aria-label="异常行和原始坐标">
+    <table><thead><tr><th scope="col">原表位置</th><th scope="col">异常原因</th><th scope="col">原始单元格</th></tr></thead>
+    <tbody>${rows.map(row => {
+      const location = row.reason === "missing_or_invalid_price"
+        ? `${row.sheet_name}!G${row.row_number}` : `${row.sheet_name} 第 ${row.row_number} 行`;
+      const reason = row.reason ? anomalyReasons[row.reason] : undefined;
+      const cells = Object.entries(row.cells).map(([cell, value]) => `<li><code>${h(cell)}</code> · ${h(value)}</li>`).join("");
+      return `<tr><th scope="row">${h(location)}</th><td>${h(reason ?? "待核验")}
+        ${row.related_row_number ? `<br>关联第 ${row.related_row_number} 行` : ""}</td><td><ul>${cells}</ul></td></tr>`;
+    }).join("")}</tbody></table></div></section>`;
 }
 
 export function monitorVersionPage(version: Version, report?: Reconciliation) {
@@ -121,9 +179,11 @@ export function monitorVersionPage(version: Version, report?: Reconciliation) {
       <button type="submit">生成价格候选</button><p role="status"></p>
     </form>` : "";
   const counts = report?.counts;
+  const anomalies = rows.filter(row => row.disposition === "anomaly");
   const reconciliation = counts ? `${report.sheets.length} 张表 · 原始数据行 ${counts.source_rows} · 可形成候选 ${counts.candidate_rows}
     · 重复 ${counts.duplicate_rows} · 仅留档 ${counts.archive_only_rows} · 异常 ${counts.anomaly_rows}<br>
-    <a href="${path}/reconciliation" download>下载逐行对账</a>` : "等待整表对账";
+    <a href="${path}/reconciliation" download>下载逐行对账</a>
+    ${anomalies.length ? `· <a href="${path}#reconciliation-anomalies">查看异常行（${anomalies.length}）</a>` : ""}` : "等待整表对账";
   return page("巡查版本", `<p><a href="${monitorPath}">官方信源巡查</a></p><h1>巡查版本</h1>
     <section><h2>原始证据</h2><dl>
       <dt>首次发现</dt><dd>${timestamp(version.first_seen_at)}</dd>
@@ -134,6 +194,7 @@ export function monitorVersionPage(version: Version, report?: Reconciliation) {
       <dt>对账范围</dt><dd>${reconciliation}</dd>
       <dt>处理版本</dt><dd>${h(version.parser_version)} · ${h(version.skill_version)}</dd>
     </dl></section>
+    ${anomalySection(anomalies, version, path)}
     <section><h2>复核发布</h2><p>${h(versionStatus[version.status])}</p>${version.acknowledgment ? `<p>${h(version.acknowledgment)}</p>` : ""}
     ${legacy}${proposed.length ? `<ul>${proposed.join("")}</ul>` : ""}${action}</section>`);
 }
