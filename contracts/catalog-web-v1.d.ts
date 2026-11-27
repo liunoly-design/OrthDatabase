@@ -1,0 +1,75 @@
+import type { CatalogKey, CatalogPrice, CatalogStatus } from "./catalog-v1.d.ts";
+import type { EvidenceReference, WorkbookEvidence } from "./price-v1.d.ts";
+import type { ProcurementEvent } from "./procurement-v1.d.ts";
+
+export type WebObjectKind = "system" | "component" | "product_spec";
+export type WebSearchField = "insurance" | "name" | "category" | "registration" | "certificate" | "enterprise";
+export type WebSearchFields = Partial<Record<WebSearchField, string>>;
+export interface WebObjectKey { kind: WebObjectKind; key: CatalogKey }
+
+export interface WebSource {
+  url: string;
+  title: string;
+  location: string;
+}
+export interface WebNationalPrice {
+  price_id: string;
+  amount: string;
+  unit: string;
+  round_id: string;
+  subject: string;
+  subject_kind: CatalogPrice["subject_kind"];
+  category_price: boolean;
+  source: WebSource;
+  association?: WorkbookEvidence;
+  award: ProcurementEvent;
+}
+export interface WebNationalPrices {
+  kind: "verified" | "multiple" | "unverified";
+  candidates: WebNationalPrice[];
+}
+export interface WebCatalogRow extends WebObjectKey {
+  name: string;
+  category: string | null;
+  enterprise: string | null;
+  enterprise_role: string | null;
+  certificate_name: string | null;
+  certificate_number: string | null;
+  insurance: string[];
+  registration: string[];
+  match: "direct" | "related" | null;
+  national_price: WebNationalPrices;
+}
+
+export interface WebCatalogSearch {
+  items: WebCatalogRow[];
+  categories: string[];
+  previous: string | null;
+  next: string | null;
+}
+export interface WebObjectRelation extends WebObjectKey {
+  name: string;
+  role: string;
+  evidence: WorkbookEvidence;
+  supporting_evidence?: WorkbookEvidence;
+}
+
+export type WebArchiveLevel = "national" | "alliance" | "province" | "city" | "hospital";
+export type WebArchiveEvent = ProcurementEvent & { level: WebArchiveLevel };
+
+export interface WebCatalogArchive {
+  object: WebCatalogRow;
+  scope: { round_id: string; source_region: string | null; source_version: string | null };
+  status: CatalogStatus;
+  evidence: WorkbookEvidence;
+  identity_evidence: WorkbookEvidence[];
+  model: string | null;
+  specification: string | null;
+  identifiers: { scheme: string; value: string; evidence: EvidenceReference[]; via_component?: string;
+    certificate?: { valid_from: string | null; valid_to: string | null };
+    packaging?: { description: string; quantity: number | null } }[];
+  related_matches: WebObjectRelation[];
+  matched_identifiers: WebCatalogArchive["identifiers"];
+  relations: WebObjectRelation[];
+  events: WebArchiveEvent[];
+}

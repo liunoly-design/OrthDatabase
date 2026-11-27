@@ -19,17 +19,21 @@
     "build:governance": "npm run build:service -- --outDir dist/governance src/start-governance.ts",
     "build:operations": "npm run build:service -- --outDir dist/operations src/start-operations.ts",
     "build:worker": "npm run build:service -- --outDir dist/worker src/start-worker.ts",
-    "build:application": "npm run build:service -- --outDir dist/application src/application/start.ts && cp -R src/application/public dist/application/application/",
+    "build:application": "npm run build:catalog-web && npm run build:service -- --outDir dist/application src/application/start.ts && cp -R src/application/public dist/application/application/",
     "build:catalog-worker": "npm run build:service -- --outDir dist/catalog-worker/src src/start-catalog-worker.ts && mkdir -p dist/catalog-worker/samples && cp samples/national-joint-results.html.gz samples/joint-specification-trace.official.json dist/catalog-worker/samples/",
     "test:governance-api": "node --test --test-name-pattern='独立治理 API' test/governance.test.ts",
     "test:worker": "node --test --test-name-pattern='独立 Worker' test/governance.test.ts",
     "test:governance": "node --test test/governance.test.ts test/permissions.test.ts",
     "test": "node --test test/*.test.ts",
-    "typecheck": "tsc -p tsconfig.json && tsc -p miniprogram/tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json && tsc -p miniprogram/tsconfig.json && tsc -p src/application/web-catalog/tsconfig.json",
+    "build:catalog-web": "esbuild catalog=src/application/web-catalog/index.tsx catalog=src/application/web-catalog/catalog.css --bundle --minify --target=es2022 --jsx=automatic --outdir=src/application/public/catalog-web"
   },
   "dependencies": {
+    "antd": "6.7.2",
     "express": "^5.3.0",
     "pg": "^8.23.1",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
@@ -37,6 +41,9 @@
     "@types/jsdom": "^30.0.0",
     "@types/node": "^24.19.4",
     "@types/pg": "^8.23.1",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "esbuild": "0.28.2",
     "jsdom": "^29.1.1",
     "miniprogram-api-typings": "^5.3.1",
     "miniprogram-compiler": "0.2.3",

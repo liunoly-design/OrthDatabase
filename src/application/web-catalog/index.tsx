@@ -1,0 +1,384 @@
+import { Alert, Anchor, Button, Collapse, ConfigProvider, Descriptions, Empty, Form, Input, Pagination, Select, Spin, Table, Tag } from "antd";
+import type { TableColumnsType, ThemeConfig } from "antd";
+import zhCN from "antd/locale/zh_CN";
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import type { EvidenceReference, WorkbookEvidence } from "../../../contracts/price-v1.d.ts";
+import type { ProcurementEvent } from "../../../contracts/procurement-v1.d.ts";
+import type {
+  WebCatalogArchive, WebCatalogRow, WebCatalogSearch, WebNationalPrice, WebNationalPrices,
+  WebObjectKey, WebObjectRelation, WebSearchField, WebSearchFields
+} from "../../../contracts/catalog-web-v1.d.ts";
+
+const searchPath = "/catalog/search";
+const searchFields = [
+  ["insurance", "耗材医保编码"], ["name", "产品名称"], ["category", "产品分类"], ["registration", "注册证号"],
+  ["certificate", "注册证产品名称"], ["enterprise", "企业名称"]
+] as const satisfies readonly [WebSearchField, string][];
+const labels = { system: "系统", component: "部件", product_spec: "品规" };
+const statusLabels = { awarded: "中选", not_awarded: "未中选", not_bid: "未投标", outside_scope: "非招标范围",
+  revoked: "取消资格", unknown: "待确认" };
+const procurementTypes: Record<ProcurementEvent["event_type"], string> = {
+  submission: "采购申报", official_award: "公布中选", annual_renewal: "年度续签", local_execution: "地方执行",
+  product_information_maintenance: "产品信息维护", product_information_confirmation: "产品信息确认",
+  product_information_notice: "产品信息公告"
+};
+const searchState = new URLSearchParams(location.search);
+const searchQuery = searchState.size ? "?" + searchState.toString() : "";
+const currentPage = /^(?:[1-9]\d{0,6})$/.test(searchState.get("page") ?? "") ? Number(searchState.get("page")) : 1;
+const initialFilters: WebSearchFields = Object.fromEntries(searchFields.map(([field]) => [field, searchState.get(field) ?? undefined]));
+const kind = searchState.get("kind") ?? "all";
+const theme: ThemeConfig = {
+  token: {
+    colorPrimary: "#286BCC", colorInfo: "#286BCC", colorLink: "#286BCC", colorText: "#1E293B",
+    colorTextSecondary: "#5A6A7F", colorBgLayout: "#F8FAFC", colorBgContainer: "#FFFFFF",
+    colorBorder: "#71839B", colorBorderSecondary: "#CCD8E7", colorWarning: "#895100", colorError: "#B42332",
+    borderRadius: 8, fontFamily: 'system-ui, "PingFang SC", "Microsoft YaHei", sans-serif'
+  },
+  components: {
+    Table: { headerBg: "#EDF3FB", borderColor: "#CCD8E7", cellPaddingBlock: 14 },
+    Alert: { defaultPadding: "12px 16px" }
+  }
+};
+
+const archiveUrl = ({ kind, key }: WebObjectKey) => "/catalog/archive/" +
+  [kind, key.namespace, key.value].map(encodeURIComponent).join("/") + searchQuery;
+const fallback = (value: string | null | undefined) => value?.trim() ? value : "—";
+const money = ({ amount, unit }: WebNationalPrice) => amount.replace(/\B(?=(\d{3})+(?!\d)(?=\.|$))/g, ",") + " " + unit;
+
+function dataUrl(params: URLSearchParams) {
+  return searchPath + (params.size ? "?" + params.toString() : "");
+}
+
+function selectPage(direction: "after" | "before", result: WebCatalogSearch) {
+  const boundary = direction === "after" ? result.next : result.previous;
+  if (!boundary) return;
+  const next = new URLSearchParams(searchState);
+  next.delete("after");
+  next.delete("before");
+  next.set(direction, boundary);
+  next.set("page", String(direction === "after" ? currentPage + 1 : Math.max(1, currentPage - 1)));
+  location.assign(dataUrl(next));
+}
+
+function StateMessage({ children }: { children: ReactNode }) {
+  return <div className="catalog-message">{children}</div>;
+}
+
+function usePublicData<T>(path: string) {
+  const [state, setState] = useState<{ data?: T; error?: number }>({});
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const abort = new AbortController();
+    fetch(path, { signal: abort.signal }).then(async response => {
+      if (response.ok) setState({ data: await response.json() as T });
+      else setState({ error: response.status });
+    }).catch(() => { if (!abort.signal.aborted) setState({ error: 500 }); });
+    return () => abort.abort();
+  }, [path, attempt]);
+  return { ...state, retry: () => { setState({}); setAttempt(value => value + 1); } };
+}
+
+function PriceCell({ price, detail = false }: { price: WebNationalPrices; detail?: boolean }) {
+  if (price.kind === "unverified") return <span className="catalog-muted">暂无可核验国采价</span>;
+  if (price.kind === "multiple") return <span className="catalog-muted">
+    {detail ? <a href="#catalog-national">多条国采记录，见国家层</a> : "多条国采记录，查看档案"}</span>;
+  const [quote] = price.candidates;
+  return <div className="catalog-price-cell">
+    <strong>{money(quote)}</strong>
+    {quote.category_price && <span className="catalog-muted">系统类别价</span>}
+  </div>;
+}
+
+function IdentifierCell({ values }: { values: string[] }) {
+  if (!values.length) return <span className="catalog-muted">—</span>;
+  return <span className="catalog-mono" title={values.join(" · ")}>{values[0]}
+    {values.length > 1 && <span className="catalog-muted"> 等 {values.length} 项</span>}</span>;
+}
+
+const columns: TableColumnsType<WebCatalogRow> = [
+  { title: "耗材医保编码", key: "insurance", width: 176, render: (_, row) => <IdentifierCell values={row.insurance} /> },
+  { title: "产品代码", dataIndex: ["key", "value"], width: 146, render: (value: string) => <span className="catalog-mono">{value}</span> },
+  { title: "产品名称", key: "name", width: 258, render: (_, row) => <div className="catalog-result-name">
+    <a href={archiveUrl(row)}>{row.name}</a>
+    <div><Tag>{labels[row.kind]}</Tag>{row.match && <Tag color={row.match === "related" ? "gold" : "blue"}>
+      {row.match === "related" ? "关联命中" : "直接命中"}</Tag>}</div>
+  </div> },
+  { title: "分类名称", dataIndex: "category", width: 127, render: fallback },
+  { title: "注册证号", key: "registration", width: 176, render: (_, row) => <IdentifierCell values={row.registration} /> },
+  { title: "注册证产品名称", dataIndex: "certificate_name", width: 140, render: fallback },
+  { title: "企业名称", dataIndex: "enterprise", width: 185, render: fallback },
+  { title: "国采中选价", key: "price", width: 175, render: (_, row) => <PriceCell price={row.national_price} /> }
+];
+
+function SearchPage() {
+  const result = usePublicData<WebCatalogSearch>("/api/v1" + searchPath + searchQuery);
+  const [form] = Form.useForm<WebSearchFields>();
+  function submit(fields: WebSearchFields, selectedKind = kind) {
+    const query = new URLSearchParams();
+    for (const [field] of searchFields) {
+      const value = fields[field]?.trim();
+      if (value) query.set(field, value);
+    }
+    if (selectedKind !== "all") query.set("kind", selectedKind);
+    location.assign(dataUrl(query));
+  }
+  const categories = result.data?.categories ?? [];
+  const current = initialFilters.category;
+  const options = current && !categories.includes(current) ? [current, ...categories] : categories;
+  return <>
+    <section className="catalog-query-hero">
+      <h1>骨科耗材查询</h1>
+      <p>查询耗材目录和国采中选价，点击产品名称查看档案。</p>
+    </section>
+    <section className="catalog-panel catalog-search-panel" aria-label="查询条件">
+      <Form form={form} layout="vertical" initialValues={initialFilters} onFinish={values => submit(values)}>
+        <div className="catalog-filters">
+          {searchFields.map(([field, label]) => <Form.Item key={field} name={field} label={label}
+            rules={[{ max: 200, message: "最多输入 200 个字符。" }]}>
+            {field === "category" ? <Select allowClear showSearch options={options.map(item => ({ value: item, label: item }))}
+              placeholder="全部分类" /> : <Input allowClear maxLength={200} placeholder={`填写${label}`} />}
+          </Form.Item>)}
+        </div>
+        <div className="catalog-search-actions">
+          <div className="catalog-modes" role="group" aria-label="对象范围">
+            {[["all", "全部对象"], ["system", "按系统查"], ["products", "按产品查"]].map(([value, label]) =>
+              <Button key={value} type={kind === value ? "primary" : "default"} ghost={kind === value}
+                aria-pressed={kind === value} onClick={() => submit(initialFilters, value)}>{label}</Button>)}
+          </div>
+          <div className="catalog-actions">
+            <Button onClick={() => submit({}, kind === "system" || kind === "products" ? kind : "all")}>清空</Button>
+            <Button type="primary" htmlType="submit">查询</Button>
+          </div>
+        </div>
+      </Form>
+    </section>
+    <section className="catalog-results" aria-labelledby="catalog-results-title">
+      <header className="catalog-section-head">
+        <h2 id="catalog-results-title">查询结果</h2>
+        {result.data && <p className="catalog-muted" role="status">本页 {result.data.items.length} 条</p>}
+      </header>
+      {result.error ? <StateMessage><Alert showIcon type={result.error === 400 ? "warning" : "error"}
+        title={result.error === 400 ? "查询条件无效" : "查询暂未完成"}
+        description={result.error === 400 ? "清空后可重新提交查询。" : "暂时无法读取目录，请重试。"}
+        action={<Button onClick={() => result.error === 400 ? submit({}, "all") : result.retry()}>
+          {result.error === 400 ? "清空条件" : "重试"}</Button>} /></StateMessage>
+        : <div className="catalog-panel catalog-table">
+          <Table<WebCatalogRow> rowKey={row => JSON.stringify([row.kind, row.key.namespace, row.key.value])}
+            columns={columns} dataSource={result.data?.items ?? []} loading={!result.data}
+            pagination={false} scroll={{ x: 1383 }} locale={{ emptyText: result.data ? <Empty description="没有匹配的产品">
+              <Button onClick={() => submit({})}>清空条件</Button>
+            </Empty> : <span role="status">正在查询目录…</span> }} />
+          {result.data && (result.data.previous || result.data.next || currentPage > 1) &&
+            <div className="catalog-pager">
+              {(searchState.has("page") || !result.data.previous) && <span className="catalog-muted">第 {currentPage} 页</span>}
+              <CursorPagination result={result.data} />
+              {!result.data.items.length && <a href={dataUrl(new URLSearchParams([...searchState].filter(([key]) =>
+                key !== "after" && key !== "before" && key !== "page")))}>回到第一页</a>}
+            </div>}
+        </div>}
+      {result.data?.items.length ? <p className="catalog-table-note">每行对应一个目录对象。原表缺证字段显示「—」。</p> : null}
+    </section>
+  </>;
+}
+
+function CursorPagination({ result }: { result: WebCatalogSearch }) {
+  const current = result.previous ? 2 : 1;
+  return <Pagination simple={{ readOnly: true }} current={current} pageSize={1}
+    total={current + Number(!!result.next)} onChange={page => {
+      if (page === current + 1) selectPage("after", result);
+      else if (page === current - 1) selectPage("before", result);
+    }} />;
+}
+
+function officialUrl(url: string) {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function SourceLink({ url, children }: { url: string; children: ReactNode }) {
+  const href = officialUrl(url);
+  return href ? <a href={href} target="_blank" rel="noopener noreferrer">{children} ↗</a> : <span>{children}</span>;
+}
+
+function sourceLocation(reference: EvidenceReference | WorkbookEvidence) {
+  if ("sheet_name" in reference) return [reference.sheet_name, `第 ${reference.row_number} 行`, reference.cells.join("、")].filter(Boolean).join(" · ");
+  if ("page" in reference) return `第 ${reference.page} 页`;
+  return reference.section;
+}
+
+function SourceRow({ reference }: { reference: EvidenceReference | WorkbookEvidence }) {
+  return <li><SourceLink url={reference.url}>{reference.title}</SourceLink>
+    <span className="catalog-muted"> · {sourceLocation(reference)}</span></li>;
+}
+
+function Relations({ relations }: { relations: WebObjectRelation[] }) {
+  return <ul className="catalog-evidence-list">
+    {relations.map((relation, index) => <li key={archiveUrl(relation) + index}>
+      <a href={archiveUrl(relation)}>{relation.name}</a>
+      <span className="catalog-muted"> · {relation.role} · </span>
+      <SourceLink url={relation.evidence.url}>{sourceLocation(relation.evidence)}</SourceLink>
+      {relation.supporting_evidence && <> · <SourceLink url={relation.supporting_evidence.url}>
+        {sourceLocation(relation.supporting_evidence)}</SourceLink></>}
+    </li>)}
+  </ul>;
+}
+
+const levels = [["national", "国家"], ["alliance", "联盟"], ["province", "地区（省级）"], ["city", "城市"], ["hospital", "医院"]] as const;
+function EventCard({ event }: { event: ProcurementEvent }) {
+  const execution = event.event_type === "local_execution" || event.event_type === "annual_renewal";
+  const dateLabel = execution ? "执行" : event.event_type === "submission" ? "申报" : "节点";
+  return <article className="catalog-event">
+    <div className="catalog-event-head">
+      <h3>{event.region ?? "全国"} · {procurementTypes[event.event_type]}</h3>
+      <span className="catalog-muted">{event.source.publisher}</span>
+    </div>
+    <p>{event.summary}</p>
+    <p className="catalog-event-dates">
+      <span>公告发布 {event.announced_on}</span>
+      <span>{dateLabel}起日 {event.effective_from ?? "未披露"}</span>
+      <span>{dateLabel}止日 {event.effective_to ? `${event.effective_to}（不含）` : "未披露"}</span>
+    </p>
+    {event.evidence.execution_end_basis && <p className="catalog-muted">{event.evidence.execution_end_basis}</p>}
+    <p><SourceLink url={event.source.url}>{event.source.title}</SourceLink> <span className="catalog-muted">· {event.source.location}</span></p>
+    {!!event.evidence.attachments?.length && <ul className="catalog-evidence-list">
+      {event.evidence.attachments.map(attachment => <li key={attachment.url}>
+        <SourceLink url={attachment.url}>{attachment.title}</SourceLink>
+        <span className="catalog-muted"> · {attachment.location}</span>
+      </li>)}
+    </ul>}
+  </article>;
+}
+
+function NationalEvidence({ quote, multiple }: { quote: WebNationalPrice; multiple: boolean }) {
+  const pricePath = quote.subject_kind === "component" || quote.subject_kind === "product_spec" ?
+    "/api/v1/specifications/prices/" : "/prices/";
+  return <div className="catalog-event">
+    <h3>{multiple ? money(quote) + " · " : ""}{quote.category_price ? "系统类别价" : "正式中选价"} · {quote.round_id}</h3>
+    <p>{quote.subject} · <SourceLink url={quote.source.url}>{quote.source.title}</SourceLink> · {quote.source.location}</p>
+    {quote.association && <p>系统关联依据 <SourceLink url={quote.association.url}>{sourceLocation(quote.association)}</SourceLink></p>}
+    <a href={pricePath + encodeURIComponent(quote.price_id)}>打开原价格记录</a>
+  </div>;
+}
+
+function ArchiveContent({ data }: { data: WebCatalogArchive }) {
+  const { object, scope } = data;
+  const legacyComponent = object.kind === "component" ?
+    "/catalog/products/component/" + [object.key.namespace, object.key.value].map(encodeURIComponent).join("/") : null;
+  const national = object.national_price;
+  const verified = national.kind === "verified" ? national.candidates[0] : undefined;
+  useEffect(() => { document.title = data.object.name + " · 耗材档案"; }, [data.object.name]);
+  return <>
+    <section className="catalog-archive-hero">
+      <div className="catalog-panel catalog-identity">
+        <div className="catalog-title-label"><Tag color="blue">{labels[object.kind]}</Tag>
+          <span>{object.key.value}</span>{object.match === "related" && <Tag color="gold">关联命中</Tag>}</div>
+        <h1>{object.name}</h1>
+        <Descriptions column={{ xs: 1, sm: 2, xl: 3 }} size="small" colon={false} items={[
+          { key: "enterprise", label: "企业名称", children: object.enterprise ? object.enterprise + `（${object.enterprise_role}）` : "—" },
+          { key: "category", label: "分类名称", children: fallback(object.category) },
+          { key: "certificate", label: "注册证产品名称", children: fallback(object.certificate_name) },
+          { key: "namespace", label: "来源命名空间", children: object.key.namespace },
+          { key: "scope", label: "清单来源", children: [scope.source_region, scope.source_version].filter(Boolean).join(" · ") || "未披露" },
+          { key: "status", label: "目录状态", children: statusLabels[data.status.kind] },
+          ...(data.model || data.specification ? [{ key: "model", label: "型号规格",
+            children: [data.model, data.specification].filter(Boolean).join(" · ") }] : [])
+        ]} />
+      </div>
+      <aside className="catalog-quote catalog-panel">
+        <h2>国采中选价</h2>
+        <PriceCell price={national} detail />
+        {verified && <>
+          <p>{verified.subject} · {verified.round_id}</p>
+          <p><SourceLink url={verified.source.url}>{verified.source.location}</SourceLink></p>
+        </>}
+      </aside>
+    </section>
+    <section className="catalog-archive-grid">
+      <nav className="catalog-panel catalog-outline" aria-label="档案目录">
+        <h2>档案目录</h2>
+        <Anchor affix={false} items={[
+          ...levels.map(([key, title]) => ({ key, title, href: "#catalog-" + key })),
+          { key: "identity", title: "标识与组成", href: "#catalog-identifiers" }
+        ]} />
+      </nav>
+      <div className="catalog-archive-records">
+        <p className="catalog-archive-note">按发布主体排列。通知按文件范围展示，同轮次通知需核实具体对象与机构的适用情况。</p>
+        {levels.map(([key, name]) => {
+          const events = data.events.filter(event => event.level === key);
+          const quotes = key === "national" ? national.candidates : [];
+          const hasNationalAward = key === "national" && events.some(event => event.event_type === "official_award");
+          const additional = hasNationalAward ? events.filter(event => event.event_type !== "official_award") : [];
+          const shown = hasNationalAward ? events.filter(event => event.event_type === "official_award") : events;
+          return <section className="catalog-panel catalog-level" id={"catalog-" + key} key={key} aria-label={name}>
+            <h2>{name}</h2>
+            <div>{key === "province" && events.length > 0 && <p className="catalog-muted">同轮次省级执行通知</p>}
+              {quotes.map(quote => <NationalEvidence key={quote.price_id} quote={quote} multiple={national.kind === "multiple"} />)}
+              {shown.length ? <div className={key === "province" ? "catalog-province-events" : undefined}>
+                {shown.map(event => <EventCard event={event} key={event.event_id} />)}
+              </div> : !quotes.length && <p className="catalog-muted">暂无可核验记录</p>}
+              {additional.length > 0 && <Collapse size="small" ghost items={[{
+                key: "more", label: "其他国家采购节点",
+                children: additional.map(event => <EventCard event={event} key={event.event_id} />)
+              }]} />}
+            </div>
+          </section>;
+        })}
+        <section className="catalog-panel catalog-identifiers" id="catalog-identifiers">
+          <h2>标识与组成</h2>
+          <ul className="catalog-evidence-list">
+            <SourceRow reference={data.evidence} />
+            {data.identity_evidence.map((reference, index) => <SourceRow key={reference.url + index} reference={reference} />)}
+          </ul>
+          {object.match === "related" && data.related_matches.length > 0 && <>
+            <h3>本次查询的关联依据</h3><Relations relations={data.related_matches} />
+          </>}
+          {data.matched_identifiers.map(identifier => <div key={identifier.value}>
+            <strong>关联命中证号 {identifier.value}</strong>
+            <ul className="catalog-evidence-list">{identifier.evidence.map((reference, index) =>
+              <SourceRow key={reference.url + index} reference={reference} />)}</ul>
+          </div>)}
+          {data.identifiers.length > 0 && <>
+            <h3>核验标识</h3>
+            <ul className="catalog-evidence-list">{data.identifiers.map((identifier, index) => <li key={identifier.scheme + index}>
+              <strong>{{ nhsa_27: "耗材医保编码", registration_number: "注册证号", udi_di: "UDI-DI",
+                platform_component_code: "关联部件代码" }[identifier.scheme] ?? identifier.scheme}</strong>
+              {" · "}{identifier.value}{identifier.via_component ? "（经部件关联）" : ""}
+              {identifier.certificate && ` · 证照有效期 ${identifier.certificate.valid_from ?? "未披露"} 至 ${identifier.certificate.valid_to ?? "未披露"}`}
+              {identifier.packaging && ` · ${identifier.packaging.description} · 包装数量 ${identifier.packaging.quantity ?? "未披露"}`}
+              <ul className="catalog-evidence-list">{identifier.evidence.map((reference, i) =>
+                <SourceRow key={reference.url + i} reference={reference} />)}</ul>
+            </li>)}</ul>
+          </>}
+          {data.relations.length > 0 && <><h3>已核验目录关系</h3><Relations relations={data.relations} /></>}
+          {legacyComponent && <p><a href={legacyComponent}>查看部件完整品规与原记录</a></p>}
+        </section>
+      </div>
+    </section>
+  </>;
+}
+
+function ArchivePage() {
+  const result = usePublicData<WebCatalogArchive>("/api/v1" + location.pathname + searchQuery);
+  return <>
+    <nav className="catalog-return" aria-label="当前位置"><a href={searchPath + searchQuery}>← 返回查询结果</a>
+      <span>耗材档案</span></nav>
+    {result.data ? <ArchiveContent data={result.data} /> : result.error ?
+      <StateMessage><Alert showIcon type={result.error === 404 ? "warning" : "error"}
+        title={result.error === 404 ? "暂无可查看的耗材档案" : "暂时无法打开档案"}
+        action={result.error === 404 ? null : <Button onClick={result.retry}>重试</Button>} /></StateMessage>
+      : <StateMessage><Spin /><p role="status">正在加载耗材档案…</p></StateMessage>}
+  </>;
+}
+
+const mount = document.getElementById("catalog-web");
+if (mount) createRoot(mount).render(
+  <ConfigProvider locale={zhCN} theme={theme} csp={{ nonce: mount.dataset.styleNonce }}>
+    {location.pathname.startsWith("/catalog/archive/") ? <ArchivePage /> : <SearchPage />}
+  </ConfigProvider>
+);

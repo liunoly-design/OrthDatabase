@@ -4,7 +4,7 @@
 
 ## Web 查询与档案规格
 
-骨科耗材查询表、档案、国采价格口径与前端组件的后续实现以 [Web 查询与档案规格](docs/web-catalog-search-and-archive.md) 为准。现有功能的基线见 [#26 联合验收](docs/issue-26-acceptance.md)。
+首页从「骨科耗材查询」进入 Ant Design 目录查询。查询表、档案、国采价格口径与组件行为以 [Web 查询与档案规格](docs/web-catalog-search-and-archive.md) 为准。现有功能的基线见 [#26 联合验收](docs/issue-26-acceptance.md)。
 
 ## 真实样本
 
@@ -115,6 +115,7 @@ npm run start:worker -- samples/hunan-joint-results.json
 应用服务同时提供访客 Web 和查询 API，使用自己的数据库登录。应用默认监听 `127.0.0.1:3000`，治理 API 和采集 Worker 暂停时仍可查到最后一次发布的价格及证据。
 
 ```sh
+npm run build:catalog-web
 ORTH_APPLICATION_DATABASE_URL='postgresql://orth_application_login:PASSWORD@localhost/orthdatabase' npm run start:application
 ```
 
@@ -142,7 +143,7 @@ curl -i http://127.0.0.1:3000/api/v1/prices/aj_8ccf6bc8657afcaaa14a3a3e901056fc
 
 部署时分发对应的输出目录和根目录的 npm 清单及锁文件，执行 `npm ci --omit=dev` 安装运行依赖。HTTP 服务的监听地址和端口可用 `HOST` 和 `PORT` 配置。数据库迁移在部署前单独执行一次。
 
-数据应用系统可用 Node.js 24 执行 `npm run start:application`。分发 `src/application`、其导入的服务端文件与 npm 清单及锁文件，`src/application` 下的页面和静态资源保持原目录结构。
+数据应用系统可用 Node.js 24 执行 `npm run start:application`。分发 `src/application`、其导入的服务端文件与 npm 清单及锁文件。源码方式运行时先构建 Web 查询与档案资源，将生成的 `src/application/public/catalog-web` 随同其他静态资源分发。
 
 ## 验证
 

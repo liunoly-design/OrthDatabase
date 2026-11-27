@@ -6,6 +6,7 @@ import type { Pool } from "pg";
 import { createCatalogSystemPageRouter } from "./catalog-system-page.ts";
 import { createCatalogSystemQueryRouter } from "./catalog-system-query.ts";
 import { createCatalogProductRouter } from "./catalog-product-query.ts";
+import { createWebCatalogRouter } from "./catalog-web.ts";
 import { homePage, pageCsp, publicPage } from "./page.ts";
 import { pricePage } from "./price-page.ts";
 import { createPriceQueryRouter } from "./price-query.ts";
@@ -17,6 +18,7 @@ const assets = fileURLToPath(new URL("./public", import.meta.url));
 export function createApplicationApp(pool: Pool) {
   const app = createHttpApp();
 
+  app.use(createWebCatalogRouter(pool));
   app.use("/api/v1/specifications", createSpecificationQueryRouter(pool));
   app.use("/api/v1/prices", createPriceQueryRouter(pool));
   app.use("/api/v1/procurement", createProcurementQueryRouter(pool));
@@ -39,6 +41,9 @@ export function createApplicationApp(pool: Pool) {
     res.send(procurementPage(filters, await queryProcurement(pool, filters)));
   });
 
+  app.use("/assets/price-query/catalog-web", express.static(assets + "/catalog-web", {
+    index: false, setHeaders: res => res.setHeader("Cache-Control", "public, max-age=0, must-revalidate")
+  }));
   app.use("/assets/price-query", express.static(assets, { index: false }));
   app.use("/catalog", (_req, res, next) => {
     res.set("Content-Security-Policy", pageCsp);

@@ -4,3 +4,5 @@ node_modules/
 project.private.config.json
 .DS_Store
 dist/
+
+src/application/public/catalog-web/

@@ -39,6 +39,9 @@ export function priceCodeForm() {
 
 export const homePage = publicPage("公开价格查询", `
   <h1>查公开价格</h1>
+  <a class="card entry-path" href="/catalog/search">
+    <strong>骨科耗材查询</strong><span>查询目录、国采中选价和耗材档案</span>
+  </a>
   <nav class="entry-paths" aria-label="选择查询方式">
     <a class="card entry-path" href="/catalog/systems">
       <strong>按系统查</strong><span>查套价、具体系统和组成部件</span>
