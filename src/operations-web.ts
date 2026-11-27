@@ -89,7 +89,17 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
   }
   router.get("/monitor/versions/:versionId", async (req, res) => {
     const version = await requestApi(req, res, `monitor/versions/${req.params.versionId}`);
-    if (version) res.type("html").send(monitorVersionPage(await version.json()));
+    if (!version) return;
+    const details = await version.json();
+    const report = details.reconciliation_counts
+      ? await requestApi(req, res, `monitor/versions/${req.params.versionId}/reconciliation`) : undefined;
+    if (!details.reconciliation_counts || report) {
+      res.type("html").send(monitorVersionPage(details, await report?.json()));
+    }
+  });
+  router.get("/monitor/versions/:versionId/reconciliation", async (req, res) => {
+    const response = await requestApi(req, res, `monitor/versions/${req.params.versionId}/reconciliation`);
+    if (response) res.attachment("reconciliation.json").json(await response.json());
   });
   router.get("/monitor/versions/:versionId/:document", async (req, res) => {
     const { document, versionId } = req.params;

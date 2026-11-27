@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as wait } from "node:timers/promises";
 import { read, utils, write } from "xlsx";
 import { createApp } from "../src/app.ts";
 import { createGovernanceApi } from "../src/governance-api.ts";
 import { createOperationsWeb } from "../src/operations-web.ts";
+import { runMonitor } from "../src/collection-monitor.ts";
+import { monitoredSource } from "../src/monitor-source.ts";
 import { testDatabase } from "./postgres.ts";
 
 const auth = "Basic " + Buffer.from("reviewer:isolated-test").toString("base64");
@@ -59,6 +63,7 @@ test("巡查已配置入口，同版重跑复用留档，换版经复核发布�
   function controlledVersion(amount: number) {
     const sheet = read(checkedInBook).Sheets.Sheet1;
     sheet.G5 = { t: "n", v: amount };
+    sheet.G6 = { t: "n", v: 1350 };
     const book = utils.book_new(sheet, "Sheet1");
     return {
       notice: Buffer.from(`<html><title>隔离测试公告 ${amount}</title><a href="${source.attachment_url}">国家组织人工关节集中带量采购协议期满接续中选结果</a></html>`),
@@ -68,7 +73,6 @@ test("巡查已配置入口，同版重跑复用留档，换版经复核发布�
   const v1 = controlledVersion(1000);
   const v2 = controlledVersion(1200);
   let current = v1;
-  const { runMonitor } = await import("../src/collection-monitor.ts");
   const run = (due = false) => runMonitor({
     pool: worker.pool, dataDir, due,
     readDocument: async (url) => {
@@ -124,6 +128,23 @@ test("巡查已配置入口，同版重跑复用留档，换版经复核发布�
   assert.equal((await fetch(publicBase + initial.price_id)).status, 404);
   assert.equal((await action(initial.candidate_id, "publish")).status, 204);
   assert.equal((await (await fetch(publicBase + initial.price_id)).json()).amount, "1000.00");
+  const location = { operation: "initial", sheet_name: "Sheet1", row_number: 6 };
+  const [second, replayedSecond] = await Promise.all([
+    proposal(first.version_id, location), proposal(first.version_id, location)
+  ]);
+  assert.deepEqual(replayedSecond, second);
+  assert.notEqual(second.candidate_id, initial.candidate_id);
+  assert.equal((await fetch(publicBase + second.price_id)).status, 404);
+  assert.equal((await action(second.candidate_id, "publish")).status, 409);
+  assert.equal((await action(second.candidate_id, "review")).status, 204);
+  assert.equal((await fetch(publicBase + second.price_id)).status, 404);
+  assert.equal((await action(second.candidate_id, "publish")).status, 204);
+  const secondPrice = await (await fetch(publicBase + second.price_id)).json();
+  assert.equal(secondPrice.amount, "1350.00");
+  assert.equal(secondPrice.source.price_cell, "G6");
+  const report = await (await request(versionPath(first.version_id) + "/reconciliation")).json();
+  assert.deepEqual(report.proposal_progress, { proposed: 2, pending: 0, reviewed: 0, published: 2 });
+  assert.equal(report.sheets[0].rows.find((row: { row_number: number }) => row.row_number === 6).proposal.candidate_status, "已发布");
 
   current = v2;
   await queue();
@@ -135,6 +156,11 @@ test("巡查已配置入口，同版重跑复用留档，换版经复核发布�
   const versionPage = await (await page("/versions/" + changed.version_id)).text();
   assert.match(versionPage, /待复核/);
   assert.match(versionPage, /生成价格候选/);
+  assert.match(versionPage, /Sheet1 第 6 行/);
+  assert.doesNotMatch(versionPage, /Sheet1 第 16 行/);
+  const exportReport = await page("/versions/" + changed.version_id + "/reconciliation");
+  assert.match(exportReport.headers.get("content-disposition") ?? "", /attachment.*reconciliation\.json/);
+  assert.equal((await exportReport.json()).counts.source_rows, 188);
   assert.match(await (await page()).text(), /新版本/);
   assert.deepEqual(await bytes(first.version_id, "attachment"), v1.attachment);
   assert.deepEqual(await bytes(changed.version_id, "notice"), v2.notice);
@@ -152,7 +178,7 @@ test("巡查已配置入口，同版重跑复用留档，换版经复核发布�
   const published = await (await fetch(publicBase + corrected.price_id)).json();
   assert.equal(published.amount, "1200.00");
   assert.equal(published.supersedes_price_id, initial.price_id);
-  assert.equal((await (await request(versionPath(changed.version_id))).json()).status, "published");
+  assert.equal((await (await request(versionPath(changed.version_id))).json()).status, "in_review");
 
   const history = await (await request("/monitor/runs")).json();
   assert.deepEqual(history.map(({ outcome }: { outcome: string }) => outcome), ["new_version", "unchanged", "new_version"]);
@@ -270,4 +296,221 @@ test("省级任务按核心轮次建账，区分未核验、已核验和有缺�
     ({ check_id, scope_type, evidence })), [{ check_id, scope_type: "hospital", evidence }]);
   assert.equal((await (await get("?province_code=43")).json()).length, 8);
   assert.equal((await (await get("?status=unverified")).json()).length, 271);
+});
+
+test("湖南留档原件整表对账守恒，逐行标出出处并在重跑时复用报告", { timeout: 15_000 }, async (t) => {
+  const { worker, governance, publisher, dataDir } = await fixture(t);
+  await using api = createGovernanceApi({
+    pool: governance.pool, publisherPool: publisher.pool, dataDir,
+    operator: { user: "reviewer", password: "isolated-test" }
+  }).listen(0, "127.0.0.1");
+  const base = await address(api) + "/api/governance/v1";
+  const request = (path: string, body?: object) => fetch(base + path, body === undefined
+    ? { headers: { authorization: auth } }
+    : { method: "POST", headers: { authorization: auth, "content-type": "application/json" }, body: JSON.stringify(body) });
+  const [source] = await (await request("/monitor/sources")).json();
+  let attachment = await readFile("samples/hunan-joint-results.xls");
+  const notice = Buffer.from(`<title>隔离回放</title><a href="${source.attachment_url}">国家组织人工关节集中带量采购协议期满接续中选结果</a>`);
+  const run = (due = false) => runMonitor({ pool: worker.pool, dataDir, due,
+    readDocument: async (url) => url === source.notice_url ? notice : attachment
+  });
+  const first = await run(true);
+  assert.equal(first?.status, "succeeded");
+  const version = "/monitor/versions/" + first?.version_id;
+  const response = await request(version + "/reconciliation");
+  assert.equal(response.status, 200);
+  const report = await response.json();
+  assert.equal(report.attachment_sha256, "b6af63a9ad50d50b05025319225a000065c1b2ffc05505d49fa9e361a87bd7f5");
+  assert.deepEqual(report.sheets.map(({ sheet_name, counts }: { sheet_name: string; counts: object }) =>
+    [sheet_name, counts]), [
+    ["Sheet1", { source_rows: 188, candidate_rows: 167, duplicate_rows: 0, archive_only_rows: 21, anomaly_rows: 0 }],
+    ["Sheet2", { source_rows: 0, candidate_rows: 0, duplicate_rows: 0, archive_only_rows: 0, anomaly_rows: 0 }],
+    ["Sheet3", { source_rows: 0, candidate_rows: 0, duplicate_rows: 0, archive_only_rows: 0, anomaly_rows: 0 }]
+  ]);
+  const sheet = report.sheets[0];
+  assert.equal(sheet.rows.length, 188);
+  assert.deepEqual(sheet.header_rows, [1, 2, 3, 4]);
+  const continued = sheet.rows.find((row: { row_number: number }) => row.row_number === 16);
+  assert.equal(continued.disposition, "archive_only");
+  assert.equal(continued.reason, "registrant_continuation");
+  assert.equal(continued.related_row_number, 15);
+  assert.match(continued.cells.F16, /施乐辉/);
+  assert.equal(continued.cells.G16, undefined);
+  assert.equal(sheet.rows.at(-1).cells.G192, "5434");
+  assert.equal(sheet.rows.at(-1).disposition, "candidate");
+  assert.deepEqual(await (await request("/candidates")).json(), []);
+
+  const queued = await request(`/monitor/sources/${sourceId}/rerun`, {});
+  assert.equal(queued.status, 202);
+  const replay = await run();
+  assert.equal(replay?.version_id, first?.version_id);
+  assert.equal(replay?.outcome, "unchanged");
+  assert.deepEqual(await (await request(version + "/reconciliation")).json(), report);
+  assert.equal((await request(version + "/propose", {
+    operation: "initial", sheet_name: "Sheet1", row_number: 16
+  })).status, 409);
+  assert.deepEqual(await (await request("/candidates")).json(), []);
+
+  // Keep the official sample intact. The altered workbook only exists in this isolated replay.
+  const edited = read(attachment).Sheets.Sheet1;
+  delete edited.G7;
+  edited.I10 = { t: "s", v: "隔离测试未知计价条件" };
+  edited.F193 = { t: "s", v: "隔离测试无合并归属的注册人" };
+  for (const [origin, target] of [[6, 194], [8, 195], [8, 196]]) {
+    for (const column of "ABCDEFGH") edited[column + target] = { ...edited[column + origin] };
+    edited["A" + target] = { t: "n", v: target };
+  }
+  edited.G196 = { t: "n", v: 6500 };
+  edited["!ref"] = "A1:I196";
+  const controlled = utils.book_new(edited, "Sheet1");
+  utils.book_append_sheet(controlled, utils.aoa_to_sheet([["隔离测试采购数量", 7000]]), "Sheet2");
+  attachment = Buffer.from(write(controlled, { bookType: "biff8", type: "buffer" }));
+  assert.equal((await request(`/monitor/sources/${sourceId}/rerun`, {})).status, 202);
+  const changed = await run();
+  assert.equal(changed?.outcome, "new_version");
+  const changedPath = "/monitor/versions/" + changed?.version_id;
+  const changedReport = await (await request(changedPath + "/reconciliation")).json();
+  assert.deepEqual(changedReport.sheets[0].counts, {
+    source_rows: 192, candidate_rows: 164, duplicate_rows: 1, archive_only_rows: 21, anomaly_rows: 6
+  });
+  const changedRows = new Map(changedReport.sheets[0].rows.map((row: { row_number: number }) => [row.row_number, row]));
+  assert.deepEqual([7, 8, 10, 193, 194, 195, 196].map(number => (changedRows.get(number) as { reason: string }).reason), [
+    "missing_or_invalid_price", "conflicting_award_rows", "missing_or_invalid_award_scope",
+    "missing_or_invalid_price", "duplicate_award_row", "conflicting_award_rows", "conflicting_award_rows"
+  ]);
+  assert.equal((changedRows.get(8) as { related_row_number: number }).related_row_number, 196);
+  assert.equal((changedRows.get(194) as { related_row_number: number }).related_row_number, 6);
+  assert.deepEqual(changedReport.sheets[1].counts, {
+    source_rows: 1, candidate_rows: 0, duplicate_rows: 0, archive_only_rows: 1, anomaly_rows: 0
+  });
+  for (const [sheet_name, row_number] of [["Sheet1", 7], ["Sheet1", 8], ["Sheet1", 10], ["Sheet1", 194], ["Sheet2", 1]]) {
+    assert.equal((await request(changedPath + "/propose", { operation: "initial", sheet_name, row_number })).status, 409);
+  }
+  assert.deepEqual(await (await request("/candidates")).json(), []);
+});
+
+test("隔离时钟验证周巡查边界、失败退避与手工重跑", { timeout: 10_000 }, async (t) => {
+  const { worker, governance, publisher, dataDir } = await fixture(t);
+  await using api = createGovernanceApi({
+    pool: governance.pool, publisherPool: publisher.pool, dataDir,
+    operator: { user: "reviewer", password: "isolated-test" }
+  }).listen(0, "127.0.0.1");
+  const base = await address(api) + "/api/governance/v1/monitor";
+  const attachment = await readFile("samples/hunan-joint-results.xls");
+  const notice = Buffer.from(`<a href="${monitoredSource.attachment_url}">国家组织人工关节集中带量采购协议期满接续中选结果</a>`);
+  const week = 7 * 24 * 60 * 60 * 1000;
+  const hour = 60 * 60 * 1000;
+  const start = Date.parse("2030-01-01T10:00:00Z");
+  let current = start;
+  let fail = false;
+  let reads = 0;
+  const run = () => runMonitor({
+    pool: worker.pool, dataDir, due: true, clock: () => new Date(current),
+    readDocument: async (url) => {
+      reads++;
+      if (url === monitoredSource.notice_url) return notice;
+      if (fail) throw new Error("隔离演练附件暂时不可用");
+      return attachment;
+    }
+  });
+  assert.equal((await run())?.status, "succeeded");
+  assert.equal(reads, 2);
+  current = start + week - 1;
+  assert.equal(await run(), null);
+  assert.equal(reads, 2);
+  current++;
+  fail = true;
+  const failed = await run();
+  assert.equal(failed?.status, "failed");
+  assert.equal(reads, 4);
+  current += hour - 1;
+  assert.equal(await run(), null);
+  assert.equal(reads, 4);
+  current++;
+  fail = false;
+  const retried = await run();
+  assert.equal(retried?.status, "succeeded");
+  assert.notEqual(retried?.run_id, failed?.run_id);
+  assert.equal(reads, 6);
+
+  const response = await fetch(base + `/sources/${sourceId}/rerun`, {
+    method: "POST", headers: { authorization: auth, "content-type": "application/json" }, body: "{}"
+  });
+  assert.equal(response.status, 202);
+  const manual = await response.json();
+  assert.equal((await run())?.run_id, manual.run_id);
+  const { trigger } = await (await fetch(base + "/runs/" + manual.run_id, { headers: { authorization: auth } })).json();
+  assert.equal(trigger, "manual");
+});
+
+test("另一个 Worker 和手工入口保留健康任务，SIGKILL 后可重排孤儿任务", { timeout: 15_000 }, async (t) => {
+  const { worker, governance, publisher, dataDir } = await fixture(t);
+  await using api = createGovernanceApi({
+    pool: governance.pool, publisherPool: publisher.pool, dataDir,
+    operator: { user: "reviewer", password: "isolated-test" }
+  }).listen(0, "127.0.0.1");
+  const base = await address(api) + "/api/governance/v1/monitor";
+  const queue = async () => {
+    const response = await fetch(base + `/sources/${sourceId}/rerun`, {
+      method: "POST", headers: { authorization: auth, "content-type": "application/json" }, body: "{}"
+    });
+    assert.equal(response.status, 202);
+    return response.json();
+  };
+  const getRun = async (id: string) => (await fetch(base + "/runs/" + id, { headers: { authorization: auth } })).json();
+  const first = await queue();
+  const child = spawn(process.execPath, ["--input-type=module", "-e", `
+    import { connect } from "./src/database.ts";
+    import { runMonitor } from "./src/collection-monitor.ts";
+    const pool = connect("ORTH_WORKER_DATABASE_URL");
+    await runMonitor({ pool, dataDir: process.env.ORTH_DATA_DIR, due: false,
+      readDocument: () => {
+        console.log("fixture_download_waiting");
+        return new Promise(() => { setInterval(() => {}, 1000); });
+      }
+    });
+  `], { env: { ORTH_WORKER_DATABASE_URL: worker.url, ORTH_DATA_DIR: dataDir } });
+  const exited = once(child, "exit");
+  const errors: Buffer[] = [];
+  child.stderr.on("data", (chunk: Buffer) => errors.push(chunk));
+  try {
+    await Promise.race([
+      (async () => {
+        for await (const chunk of child.stdout) if (String(chunk).includes("fixture_download_waiting")) return;
+        throw new Error("Worker 未抵达下载阶段 " + Buffer.concat(errors).toString());
+      })(),
+      exited.then(() => { throw new Error("Worker 提前退出 " + Buffer.concat(errors).toString()); })
+    ]);
+    assert.equal((await getRun(first.run_id)).status, "running");
+    assert.equal(await runMonitor({
+      pool: worker.pool, dataDir, due: true, clock: () => new Date("2030-01-01T10:00:00Z"),
+      readDocument: async () => assert.fail("健康 Worker 持锁时不能启动另一轮")
+    }), null);
+    assert.deepEqual(await queue(), first);
+    assert.equal((await getRun(first.run_id)).status, "running");
+  } finally {
+    child.kill("SIGKILL");
+    await exited;
+  }
+
+  let replacement = first;
+  for (let attempt = 0; replacement.run_id === first.run_id && attempt < 20; attempt++) {
+    replacement = await queue();
+    if (replacement.run_id === first.run_id) await wait(30);
+  }
+  assert.notEqual(replacement.run_id, first.run_id);
+  const abandoned = await getRun(first.run_id);
+  assert.equal(abandoned.status, "failed");
+  assert.match(abandoned.error, /退出而中断/);
+  assert.equal((await getRun(replacement.run_id)).status, "queued");
+  const attachment = await readFile("samples/hunan-joint-results.xls");
+  const result = await runMonitor({
+    pool: worker.pool, dataDir, due: false,
+    readDocument: async (url) => url === monitoredSource.notice_url
+      ? Buffer.from(`<a href="${monitoredSource.attachment_url}">国家组织人工关节集中带量采购协议期满接续中选结果</a>`)
+      : attachment
+  });
+  assert.ok(result);
+  assert.equal(result.run_id, replacement.run_id);
+  assert.equal(result.status, "succeeded");
 });

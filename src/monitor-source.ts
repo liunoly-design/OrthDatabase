@@ -1,3 +1,4 @@
+import { assertAwardWorkbook } from "./award-reconciliation.ts";
 import { extractCandidate, parseImportManifest } from "./price-import.ts";
 
 export const monitoredSource = {
@@ -35,10 +36,10 @@ export function discoverResultsAttachment(notice: Buffer) {
   return [...matches][0];
 }
 
-export function monitoredCandidate(attachmentUrl: string, digest: string, bytes: Buffer, change?: unknown) {
-  // This source serves a BIFF8 workbook, not an HTML login or access-denied page.
-  if (bytes.subarray(0, 8).toString("hex") !== "d0cf11e0a1b11ae1") throw new Error("正式中选附件不是有效的 XLS 文件");
+export function monitoredCandidate(attachmentUrl: string, digest: string, bytes: Buffer,
+                                   location: { sheet_name: string; row_number: number }, change?: unknown) {
+  assertAwardWorkbook(bytes);
   return extractCandidate(parseImportManifest({
-    ...monitoredSource, attachment_url: attachmentUrl, sha256: digest, change
+    ...monitoredSource, ...location, attachment_url: attachmentUrl, sha256: digest, change
   }), bytes);
 }
