@@ -24,14 +24,18 @@ export interface WebNationalPrices {
   kind: "verified" | "multiple" | "unverified";
   candidates: WebNationalPrice[];
 }
-export interface WebCatalogRow extends WebObjectKey {
+export interface WebPublicIdentifiers {
+  insurance: string[];
+  udi_di: string[];
+  registration: string[];
+}
+
+export interface WebCatalogRow extends WebObjectKey, WebPublicIdentifiers {
   name: string;
   category: string | null;
   enterprise: string | null;
   enterprise_role: string | null;
   certificate_name: string | null;
-  insurance: string[];
-  registration: string[];
   national_price: WebNationalPrices;
 }
 
@@ -92,7 +96,7 @@ export interface WebAuthorityRecords {
 
 export type WebEntityKind = "enterprise" | "registration" | "insurance";
 
-export interface WebEntityProduct extends WebObjectKey {
+export interface WebEntityProduct extends WebObjectKey, WebPublicIdentifiers {
   name: string;
   model: string | null;
   specification: string | null;

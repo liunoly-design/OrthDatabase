@@ -47,6 +47,7 @@ test("公开 Web 首页可进入河南字段查询，系统类别价带原单位
   const system = result.items.find(item => item.key.value === systemId);
   assert.ok(system);
   assert.equal(system.kind, "system");
+  assert.deepEqual([system.insurance, system.udi_di, system.registration], [[], [], []]);
   assert.equal(system.national_price.kind, "verified");
   assert.deepEqual([system.national_price.candidates[0].amount, system.national_price.candidates[0].unit], ["5896.00", "元/套"]);
   const detail = await archive(systemPath);
@@ -64,6 +65,7 @@ test("公开查询只按当前对象的核验字段命中", async (t) => {
   const [spec] = result.items;
   assert.equal(spec.kind, "product_spec");
   assert.deepEqual(spec.insurance, [code]);
+  assert.deepEqual(spec.udi_di, ["06921814268520"]);
   assert.equal("match" in spec, false);
   assert.equal(spec.name, "髋关节假体-股骨柄");
   assert.equal(spec.certificate_name, "髋关节假体");
@@ -213,6 +215,8 @@ test("公开医保与 UDI 只展示当前品规官方记录", async (t) => {
   assert.deepEqual(spec.authority_records.nhsa.map(record => [record.code, record.release_version, record.specification]),
     [["C03440110714145018840000011", "20261120", "125mm"]]);
   assert.equal("udi_di" in spec.authority_records.nhsa[0], false);
+  const onlyInsurance = await archive("/product_spec/gh-hd2024-1/7d1cd76c-da96-11e9-953f-fa163e0a8baf");
+  assert.deepEqual([onlyInsurance.object.insurance, onlyInsurance.object.udi_di], [["C03440110714145018840000012"], []]);
   assert.ok(spec.authority_records.nhsa[0].source.url.startsWith("https://code.nhsa.gov.cn/"));
   assert.doesNotMatch(JSON.stringify(spec), /C03440210701011018840000653/);
   assert.deepEqual(spec.authority_records.nmpa.map(record => [record.di, record.issuer, record.version, record.package_quantity]),
@@ -280,6 +284,9 @@ test("注册证档案只列证号已核验的对象，医保编码详情只列�
   assert.equal(insurance.kind, "insurance");
   assert.equal(insurance.record.code, code);
   assert.equal(insurance.record.release_version, "20261120");
+  assert.deepEqual(insurance.items[0].udi_di, ["06921814268520"]);
+  assert.deepEqual(insurance.items[0].insurance, [code]);
+  assert.deepEqual(insurance.items[0].registration, [cert]);
   assert.ok(insurance.record.source.url.startsWith("https://code.nhsa.gov.cn/"));
   assert.deepEqual(insurance.items.map(item => [item.kind, item.model, item.specification]), [["product_spec", "GB-6", "154mm"]]);
   assert.equal((await fetch(endpoint("insurance", oldSupplyCode))).status, 404);

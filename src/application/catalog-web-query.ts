@@ -3,7 +3,8 @@ import type { PoolClient } from "pg";
 import type { CatalogComponent, CatalogSpecification, CatalogSystem } from "../../contracts/catalog-v1.d.ts";
 import type { EvidenceReference, WorkbookEvidence } from "../../contracts/price-v1.d.ts";
 import type {
-  WebCatalogArchive, WebCatalogRow, WebCatalogSearch, WebAuthorityRecords, WebEntityArchive, WebEntityKind, WebEnterpriseRecord, WebNationalPrices, WebObjectKind, WebSearchFields, WebSource
+  WebAuthorityRecords, WebCatalogArchive, WebCatalogRow, WebCatalogSearch, WebEnterpriseRecord, WebEntityArchive, WebEntityKind,
+  WebNationalPrices, WebObjectKind, WebPublicIdentifiers, WebSearchFields, WebSource
 } from "../../contracts/catalog-web-v1.d.ts";
 import { validCatalogKeyPart } from "./catalog-system-query.ts";
 import { catalogAwards, nationalPrices } from "./catalog-web-prices.ts";
@@ -116,6 +117,14 @@ function specificationOf(row: ObjectRow) {
   return row.kind === "product_spec" ? row.snapshot as CatalogSpecification : null;
 }
 
+function publicIdentifiers(snapshot: ObjectSnapshot, authority: WebAuthorityRecords): WebPublicIdentifiers {
+  return {
+    insurance: authority.nhsa.map(record => record.code),
+    udi_di: authority.nmpa.map(record => record.di),
+    registration: [...new Set(directRegistrations(snapshot).map(id => id.value))]
+  };
+}
+
 function webRow(row: ObjectRow, price: WebNationalPrices,
   authority = officialArchiveRecords(specificationOf(row)), enterpriseFilter?: string): WebCatalogRow {
   const { kind, namespace, value, snapshot, category, enterprise, enterprise_role, certificate_name } = row;
@@ -125,8 +134,7 @@ function webRow(row: ObjectRow, price: WebNationalPrices,
   return {
     kind, key: { namespace, value }, name: snapshot.name, category,
     enterprise: shown?.name ?? enterprise, enterprise_role: shown?.role ?? enterprise_role,
-    certificate_name, insurance: authority.nhsa.map(record => record.code),
-    registration: [...new Set(directRegistrations(snapshot).map(id => id.value))], national_price: price
+    certificate_name, ...publicIdentifiers(snapshot, authority), national_price: price
   };
 }
 
@@ -294,10 +302,12 @@ export async function webEntityArchive(db: Db, kind: WebEntityKind, value: strin
   if (!first) return null;
   const products = { previous, next, items: rows.map(row => {
     const specification = specificationOf(row);
+    const authority = officialArchiveRecords(specification);
     return {
       kind: row.kind, key: { namespace: row.namespace, value: row.value }, name: row.snapshot.name,
       model: specification?.model ?? null, specification: specification?.specification ?? null,
-      enterprise_roles: kind === "enterprise" ? enterpriseRecords(row, officialArchiveRecords(specification))
+      ...publicIdentifiers(row.snapshot, authority),
+      enterprise_roles: kind === "enterprise" ? enterpriseRecords(row, authority)
         .flatMap(record => record.name === value && record.role ? [record.role] : []) : []
     };
   }) };

@@ -6,7 +6,8 @@ import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type {
   WebAuthorityRecords, WebCatalogArchive, WebCatalogRow, WebCatalogSearch, WebEntityArchive, WebEntityKind, WebEntityProduct,
-  WebEntityProducts, WebEnterpriseRecord, WebNationalPrice, WebNationalPrices, WebNhsaRecord, WebObjectKey, WebSearchField, WebSearchFields
+  WebEntityProducts, WebEnterpriseRecord, WebNationalPrice, WebNationalPrices, WebNhsaRecord, WebObjectKey,
+  WebPublicIdentifiers, WebSearchField, WebSearchFields
 } from "../../../contracts/catalog-web-v1.d.ts";
 
 const searchPath = "/catalog/search";
@@ -126,22 +127,31 @@ function EntityLink({ kind, value }: { kind: WebEntityKind; value: string }) {
   return <a href={entityUrl(kind, value)} className="catalog-field-link">{value}</a>;
 }
 
-function IdentifierLinks({ values, kind }: { values: string[]; kind: "insurance" | "registration" }) {
+function IdentifierValues({ values, link }: { values: string[]; link?: "insurance" | "registration" }) {
   if (!values.length) return <span className="catalog-muted">—</span>;
   return <span className="catalog-mono catalog-identifiers">
-    {values.map(value => <EntityLink key={value} kind={kind} value={value} />)}
+    {values.map(value => link ? <EntityLink key={value} kind={link} value={value} /> : <span key={value}>{value}</span>)}
   </span>;
 }
 
+const identifierColumns = {
+  insurance: { title: "耗材医保编码", key: "insurance", width: 226,
+    render: (_: unknown, row: WebPublicIdentifiers) => <IdentifierValues link="insurance" values={row.insurance} /> },
+  udi: { title: "UDI-DI", key: "udi_di", width: 146,
+    render: (_: unknown, row: WebPublicIdentifiers) => <IdentifierValues values={row.udi_di} /> },
+  registration: { title: "注册证号", key: "registration", width: 176,
+    render: (_: unknown, row: WebPublicIdentifiers) => <IdentifierValues link="registration" values={row.registration} /> }
+};
+
 const columns: TableColumnsType<WebCatalogRow> = [
-  { title: "耗材医保编码", key: "insurance", width: 226, render: (_, row) => <IdentifierLinks kind="insurance" values={row.insurance} /> },
-  { title: "产品代码", dataIndex: ["key", "value"], width: 146, render: (value: string) => <span className="catalog-mono">{value}</span> },
+  identifierColumns.insurance,
+  identifierColumns.udi,
   { title: "产品名称", key: "name", width: 208, render: (_, row) => <div className="catalog-result-name">
     <a href={archiveUrl(row)}>{row.name}</a>
     <div><Tag>{labels[row.kind]}</Tag></div>
   </div> },
   { title: "分类名称", dataIndex: "category", width: 127, render: fallback },
-  { title: "注册证号", key: "registration", width: 176, render: (_, row) => <IdentifierLinks kind="registration" values={row.registration} /> },
+  identifierColumns.registration,
   { title: "注册证产品名称", dataIndex: "certificate_name", width: 140, render: fallback },
   { title: "企业名称", dataIndex: "enterprise", width: 185, render: (value: string | null) =>
     value ? <EntityLink kind="enterprise" value={value} /> : "—" },
@@ -289,7 +299,7 @@ function RegistryRecords({ records, udi }: { records: WebAuthorityRecords; udi: 
 
 function insuranceFields(record: WebNhsaRecord, includeCode: boolean): NonNullable<DescriptionsProps["items"]> {
   return [
-    { key: "code", label: "耗材医保编码", children: includeCode ? <IdentifierLinks kind="insurance" values={[record.code]} /> : null },
+    { key: "code", label: "耗材医保编码", children: includeCode ? <IdentifierValues link="insurance" values={[record.code]} /> : null },
     { key: "name", label: "医保通用名", children: record.insurance_name },
     { key: "version", label: "发布批次", children: record.release_version },
     { key: "classification", label: "医保分类代码", children: record.classification_code },
@@ -331,10 +341,12 @@ function ArchiveContent({ data }: { data: WebCatalogArchive }) {
       </div>
       <h1>{object.name}</h1>
       <DossierFields fields={[
-        { key: "code", label: "产品代码", children: <span className="catalog-mono">{object.key.value}</span> },
+        { key: "insurance", label: "耗材医保编码", children: object.insurance.length ?
+          <IdentifierValues link="insurance" values={object.insurance} /> : null },
+        { key: "udi", label: "UDI-DI", children: object.udi_di.length ? <IdentifierValues values={object.udi_di} /> : null },
         { key: "category", label: "分类名称", children: object.category },
         { key: "enterprise", label: "企业名称", children: object.enterprise && <EntityLink kind="enterprise" value={object.enterprise} /> },
-        { key: "registration", label: "注册证号", children: object.registration.length ? <IdentifierLinks kind="registration" values={object.registration} /> : null },
+        { key: "registration", label: "注册证号", children: object.registration.length ? <IdentifierValues link="registration" values={object.registration} /> : null },
         { key: "certificate", label: "注册证产品名称", children: object.certificate_name },
         { key: "model", label: "型号", children: data.model },
         { key: "specification", label: "规格", children: data.specification }
@@ -376,7 +388,9 @@ function ArchivePage() {
 const entityColumns: TableColumnsType<WebEntityProduct> = [
   { title: "产品名称", key: "name", width: 280, render: (_, row) => <a href={archiveUrl(row)}>{row.name}</a> },
   { title: "对象类型", key: "kind", width: 100, render: (_, row) => <Tag>{labels[row.kind]}</Tag> },
-  { title: "产品代码", key: "code", width: 235, render: (_, row) => <span className="catalog-mono">{row.key.value}</span> },
+  identifierColumns.insurance,
+  identifierColumns.udi,
+  identifierColumns.registration,
   { title: "型号", dataIndex: "model", width: 120, render: fallback },
   { title: "规格", dataIndex: "specification", width: 125, render: fallback }
 ];
@@ -408,7 +422,7 @@ function EntityArchiveContent({ data }: { data: WebEntityArchive }) {
       </header>
       <div className="catalog-panel catalog-table">
         <Table<WebEntityProduct> rowKey={rowKey} dataSource={data.items} columns={columns} pagination={false}
-          scroll={{ x: data.kind === "enterprise" ? 1035 : 860 }} locale={{ emptyText: <Empty description="本页暂无已核验记录" /> }} />
+          scroll={{ x: data.kind === "enterprise" ? 1348 : 1173 }} locale={{ emptyText: <Empty description="本页暂无已核验记录" /> }} />
         {(data.previous || data.next || locationParams.has("entity_after") || locationParams.has("entity_before")) &&
           <div className="catalog-pager">
             <span className="catalog-muted">第 {page} 页</span>
