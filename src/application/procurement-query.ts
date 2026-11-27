@@ -57,16 +57,21 @@ export async function queryProcurement(
 // must come from the same snapshot even while an operator publishes a correction.
 export async function readPriceSnapshot<T>(pool: Pool, read: (client: PoolClient) => Promise<T>) {
   const client = await pool.connect();
+  let discard = false;
+  const onConnectionError = () => { discard = true; };
+  client.on("error", onConnectionError);
   try {
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
     const result = await read(client);
     await client.query("COMMIT");
     return result;
   } catch (error) {
-    await client.query("ROLLBACK");
+    discard = true;
     throw error;
   } finally {
-    client.release();
+    client.removeListener("error", onConnectionError);
+    // Closing a failed session also rolls back its read-only transaction.
+    client.release(discard);
   }
 }
 

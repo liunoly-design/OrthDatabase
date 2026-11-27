@@ -1,5 +1,5 @@
 import type { CatalogPrice } from "../../contracts/catalog-v1.d.ts";
-import type { PriceSource } from "../../contracts/price-v1.d.ts";
+import type { PriceSource, PublishedPriceSnapshot } from "../../contracts/price-v1.d.ts";
 import type { ProcurementEvent, ProcurementSource } from "../../contracts/procurement-v1.d.ts";
 import { escapeHtml as h } from "../http.ts";
 
@@ -31,8 +31,12 @@ export function procurementPricePeriod(from: string | null, to: string | null) {
   return `自 ${from} 执行${to ? ` · 截至 ${to}（不含当日）` : ""}`;
 }
 
-export function priceExecutionDisclosure(source: PriceSource, execution: ProcurementEvent) {
-  if (source.notice_url !== execution.source.url) return "沿用地方执行政策，金额以本条原件为准";
+export function priceExecutionDisclosure(
+  price: Pick<PublishedPriceSnapshot, "source" | "supersedes_price_id">, execution: ProcurementEvent
+) {
+  if (price.supersedes_price_id || price.source.notice_url !== execution.source.url) {
+    return "沿用地方执行政策，金额以本条原件为准";
+  }
   return procurementDisclosureLabels[execution.price_disclosure];
 }
 

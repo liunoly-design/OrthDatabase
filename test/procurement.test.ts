@@ -285,7 +285,20 @@ test("两地金额由真实原件导入、复核和发布，各自按执行日�
       }
     }
 
-    const backdatedId = await publishCorrection(correctedId, "5920", "2025-02-01", "https://example.test/backdated-correction");
+    const backdatedId = await publishCorrection(correctedId, "5920", "2025-02-01", officialFujianNotice);
+    const backdatedPage = await fetch(`${base}/procurement?${new URLSearchParams({
+      ...round, region: "福建省", date: "2025-02-01"
+    })}`);
+    assert.equal(backdatedPage.status, 200);
+    const backdatedDocument = new JSDOM(await backdatedPage.text()).window;
+    try {
+      const card = backdatedDocument.document.querySelector(`a[href="/prices/${backdatedId}"]`)?.closest("article");
+      assert.ok(card);
+      assert.match(card.textContent ?? "", /沿用地方执行政策，金额以本条原件为准/);
+      assert.doesNotMatch(card.textContent ?? "", /按引用的国家正式中选价执行/);
+    } finally {
+      backdatedDocument.close();
+    }
     const { prices: [preceding] } = await query({ ...fujianQuery, date: "2025-01-31" });
     assert.equal(preceding.price_id, fujianId);
     assert.equal(preceding.applicable_to, "2025-02-01");

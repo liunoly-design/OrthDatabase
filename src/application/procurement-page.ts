@@ -48,7 +48,7 @@ function priceCard(price: ProcurementResponse["prices"][number]) {
       <dt>执行期</dt><dd>${h(procurementPricePeriod(price.effective_from, price.applicable_to))}</dd>
       <dt>伴随服务费</dt><dd>${h(price.service_fee_basis)}</dd>
     </dl>
-    <p>${h(priceExecutionDisclosure(source, execution))}</p>
+    <p>${h(priceExecutionDisclosure(price, execution))}</p>
     ${publishedPriceEvidence(source, execution)}
   </article>`;
 }

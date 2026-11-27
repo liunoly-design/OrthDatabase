@@ -83,7 +83,7 @@ function priceCard(
       ${price.unit === null ? "<dt>计价单位</dt><dd>计价单位未披露</dd>" : ""}
     </dl>
     ${nationalAward ? `<p>地方执行日期以当地政策为准。${localLookup ? `<a href="${h(localLookup)}">查看本轮地方执行依据</a>` : ""}</p>` : ""}
-    ${context && "source" in price ? `<p>${h(priceExecutionDisclosure(price.source, context.execution))}</p>` : ""}
+    ${context && "source" in price ? `<p>${h(priceExecutionDisclosure(price, context.execution))}</p>` : ""}
     ${priceEvidence(price, context?.execution)}
     ${association ? `<details class="source"><summary>核对系统与报价的关联证据</summary>${workbookEvidence(association)}</details>` : ""}
   </article>`;
