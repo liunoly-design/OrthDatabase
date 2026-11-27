@@ -4,6 +4,8 @@ import type { WebAuthorityRecords } from "../../contracts/catalog-web-v1.d.ts";
 const categoryCode = "C0344011071414501884";
 const classification = "骨、软骨及软组织材料/髋关节置换植入材料/股骨柄/人工关节类/合金/初次/骨水泥型/无涂层/一体式";
 const company = "天津正天医疗器械有限公司";
+// This published procurement release identifies historical NHSA codes at the specification row.
+export const historicalInsuranceSource = "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx";
 const registration = "国械注准20173130995";
 const release = "20261120";
 const namespace = "gh-hd2024-1";
@@ -17,24 +19,26 @@ nhsaDetail.search = new URLSearchParams({
 // supply specifications. A model name or the former supply code alone is insufficient.
 const rows = [
   { key: "7d1c8d5a-da96-11e9-953f-fa163e0a8baf", specification: "125mm", nhsaCode: "C03440110714145018840000011",
-    nhsaRow: 11, di: "06921814258644", manufacturerReference: "C25810125", nmpaKey: "13cb40c7-1482-48c6-b89d-fc4d92346250" },
+    nhsaRow: 11 },
   { key: "7d1cd76c-da96-11e9-953f-fa163e0a8baf", specification: "148mm", nhsaCode: "C03440110714145018840000012",
-    nhsaRow: 12, di: "06921814258651" },
+    nhsaRow: 12 },
   { key: "7d1cc992-da96-11e9-953f-fa163e0a8baf", specification: "150mm", nhsaCode: "C03440110714145018840000013",
-    nhsaRow: 13, di: "06921814258668" },
+    nhsaRow: 13 },
   { key: "7d1c918a-da96-11e9-953f-fa163e0a8baf", specification: "152mm", nhsaCode: "C03440110714145018840000014",
-    nhsaRow: 14, di: "06921814258675" },
+    nhsaRow: 14 },
   { key: "7d1c83c1-da96-11e9-953f-fa163e0a8baf", specification: "154mm", nhsaCode: "C03440110714145018840000015",
-    nhsaRow: 15, di: "06921814268520", manufacturerReference: "C25810154", nmpaKey: "5fe74b47-ef2d-4fd8-9335-974595d327bf" }
+    nhsaRow: 15 }
 ];
 
 const insuranceBinding = (row: typeof rows[number]) =>
-  ({ namespace, value: row.key, model, specification: row.specification, registration });
+  ({ namespace, value: row.key, model, specification: row.specification, registration, company });
 
 export function findOfficialCompanyProducts(name: string, exact = true) {
   const matches = exact ? name === company : company.toLowerCase().includes(name.toLowerCase());
   return matches ? rows.map(insuranceBinding) : [];
 }
+
+export const officialInsuranceBindings = rows.map(row => ({ ...insuranceBinding(row), code: row.nhsaCode }));
 
 export function findOfficialInsuranceCode(code: string) {
   const row = rows.find(entry => entry.nhsaCode === code);
@@ -57,18 +61,5 @@ export function officialArchiveRecords(specification: CatalogSpecification | nul
     source: { url: nhsaDetail.href, title: "国家医保局医用耗材库 · 规格型号查看",
       location: `批次 ${release} · 第 1 页第 ${matched.nhsaRow} 行 · ${matched.nhsaCode}` }
   });
-  if (!matched.nmpaKey) return records;
-  const nmpaDetail = `https://udi.nmpa.gov.cn/showDetailCX.html?deviceRecordKey=${matched.nmpaKey}`;
-  if (specification.identifiers.some(id => id.scheme === "udi_di" && id.value === matched.di &&
-      id.evidence.some(source => source.url === nmpaDetail))) {
-    records.nmpa.push({
-      di: matched.di, issuer: "GS1", product_name: "髋关节假体", model_specification: `${matched.specification},GB-6`,
-      manufacturer_reference: matched.manufacturerReference ?? null, nmpa_classification_code: "13-04-01",
-      registration, registrant: company, registrant_credit_code: "91120110746653833R", package_quantity: 1,
-      di_publication_date: "2020-08-20", version: "6", version_date: "2022-10-28",
-      source: { url: nmpaDetail, title: "国家药监局 UDI 数据库 · 产品详情",
-        location: "产品标识基本信息 · 注册信息 · 版本信息" }
-    });
-  }
   return records;
 }

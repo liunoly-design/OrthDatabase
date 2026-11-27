@@ -6,6 +6,7 @@ import type { ErrorRequestHandler } from "express";
 import type { Pool } from "pg";
 import { createCatalogGovernanceRouter } from "./catalog-governance.ts";
 import { attachmentPath, candidateAttachment } from "./attachments.ts";
+import { createUdiRouter } from "./udi-intake.ts";
 import { createNhsaRouter } from "./nhsa-intake.ts";
 import { listSources, listTasks } from "./collection-store.ts";
 import { getCandidate, listCandidates, publishCandidate, reviewCandidate } from "./price-store.ts";
@@ -46,6 +47,7 @@ export function createGovernanceApi({ pool, publisherPool, dataDir, operator }: 
     next();
   });
   router.use("/nhsa", createNhsaRouter(pool, dataDir, operator.user));
+  router.use("/udi", createUdiRouter(pool, publisherPool, dataDir, operator.user));
   router.use("/catalog-replays", createCatalogGovernanceRouter(pool, publisherPool, operator.user, dataDir));
   router.use("/specification-candidates", createSpecificationGovernanceRouter(pool, publisherPool, operator.user));
   router.get("/sources", async (_req, res) => {

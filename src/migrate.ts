@@ -17,7 +17,7 @@ try {
     "003-collection-operations.sql", "004-governance-publication.sql", "004-price-search.sql",
     "005-published-group-on-publication.sql", "006-specification-trace.sql", "007-procurement-events.sql",
     "008-catalog-governance.sql", "009-catalog-web-identity.sql", "010-catalog-web-registrant.sql",
-    "011-catalog-web-identity-published-layout.sql", "012-nhsa-intake.sql"]) {
+    "011-catalog-web-identity-published-layout.sql", "012-nhsa-intake.sql", "013-udi-intake.sql"]) {
     if (applied.has(filename)) continue;
     const sql = await readFile(new URL(`../db/${filename}`, import.meta.url), "utf8");
     await client.query(sql);

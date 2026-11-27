@@ -92,6 +92,7 @@ function TypeTabs({ kind, view }: { kind: NhsaKind; view: string }) {
   return <nav className="nhsa-types" aria-label="查询数据类型">
     {(Object.keys(labels) as NhsaKind[]).map((type) => <a href={anchor(view, type)} aria-current={kind === type ? "page" : undefined}
       key={type}>{labels[type].tab}</a>)}
+    <a href="/ops/udi">药监 · UDI</a>
   </nav>;
 }
 

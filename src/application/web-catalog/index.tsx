@@ -1,4 +1,4 @@
-import { Alert, Button, ConfigProvider, Descriptions, Empty, Form, Input, Pagination, Select, Spin, Table, Tabs, Tag } from "antd";
+import { Alert, Button, Collapse, ConfigProvider, Descriptions, Empty, Form, Input, Pagination, Select, Spin, Table, Tabs, Tag } from "antd";
 import type { DescriptionsProps, TableColumnsType, ThemeConfig } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import { useEffect, useState } from "react";
@@ -6,20 +6,21 @@ import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type {
   WebAuthorityRecords, WebCatalogArchive, WebCatalogRow, WebCatalogSearch, WebEntityArchive, WebEntityKind, WebEntityProduct,
-  WebEntityProducts, WebEnterpriseRecord, WebNationalPrice, WebNationalPrices, WebNhsaRecord, WebObjectKey,
+  WebEntityProducts, WebEnterpriseRecord, WebNationalPrice, WebNationalPrices, WebNhsaRecord, WebNmpaRecord, WebObjectKey, WebUdiPackage,
   WebPublicIdentifiers, WebSearchField, WebSearchFields
 } from "../../../contracts/catalog-web-v1.d.ts";
 
 const searchPath = "/catalog/search";
 const searchFields = [
-  ["insurance", "耗材医保编码"], ["name", "产品名称"], ["category", "产品分类"], ["registration", "注册证号"],
+  ["system_id", "系统唯一 ID"], ["insurance", "耗材医保编码"], ["di", "UDI-DI"], ["specification", "品规"],
+  ["manufacturer", "厂家编码"], ["name", "产品名称"], ["category", "产品分类"], ["registration", "注册证号"],
   ["certificate", "注册证产品名称"], ["enterprise", "企业名称"]
 ] as const satisfies readonly [WebSearchField, string][];
-const labels = { system: "系统", component: "部件", product_spec: "品规" };
+const labels = { system: "系统", component: "部件", product_spec: "品规", udi: "独立 UDI" };
 const statusLabels = { awarded: "中选", not_awarded: "未中选", not_bid: "未投标", outside_scope: "非招标范围",
   revoked: "取消资格" };
 const locationParams = new URLSearchParams(location.search);
-const queryKeys = new Set<string>([...searchFields.map(([field]) => field), "kind", "after", "before", "page"]);
+const queryKeys = new Set<string>([...searchFields.map(([field]) => field), "kind", "q", "after", "before", "page"]);
 const searchState = new URLSearchParams([...locationParams].filter(([key]) => queryKeys.has(key)));
 const initialArchiveTab = locationParams.get("tab");
 const entityLabels = { enterprise: "厂家档案", registration: "注册证档案", insurance: "医保编码详情" };
@@ -27,7 +28,9 @@ const pathWith = (path: string, params: URLSearchParams) => path + (params.size 
 const pageNumber = (value: string | null) => value && /^(?:[1-9]\d{0,6})$/.test(value) ? Number(value) : 1;
 const searchUrl = pathWith(searchPath, searchState);
 const currentPage = pageNumber(searchState.get("page"));
-const initialFilters: WebSearchFields = Object.fromEntries(searchFields.map(([field]) => [field, searchState.get(field) ?? undefined]));
+type SearchInput = WebSearchFields & { q?: string };
+const initialFilters: SearchInput = { ...Object.fromEntries(searchFields.map(([field]) => [field, searchState.get(field) ?? undefined])),
+  q: searchState.get("q") ?? undefined };
 const kind = searchState.get("kind") ?? "all";
 const theme: ThemeConfig = {
   token: {
@@ -42,7 +45,7 @@ const theme: ThemeConfig = {
   }
 };
 
-const archiveLocation = /^\/catalog\/(?:archive\/(?:system|component|product_spec)\/[^/?#]+\/[^/?#]+|entities\/(?:enterprise|registration|insurance)\/[^/?#]+)(?:\?[^#]*)?$/;
+const archiveLocation = /^\/catalog\/(?:archive\/(?:system|component|product_spec|udi)\/[^/?#]+\/[^/?#]+|entities\/(?:enterprise|registration|insurance)\/[^/?#]+)(?:\?[^#]*)?$/;
 const returnDepth = 4;
 
 function archiveDestination(value: string) {
@@ -74,8 +77,12 @@ function recordUrl(path: string) {
   return pathWith(path, params);
 }
 
-const archiveUrl = ({ kind, key }: WebObjectKey) => recordUrl("/catalog/archive/" +
-  [kind, key.namespace, key.value].map(encodeURIComponent).join("/"));
+function archiveUrl({ kind, key }: WebObjectKey, tab?: string) {
+  const url = new URL(recordUrl("/catalog/archive/" +
+    [kind, key.namespace, key.value].map(encodeURIComponent).join("/")), location.origin);
+  if (tab) url.searchParams.set("tab", tab);
+  return url.pathname + url.search;
+}
 const entityUrl = (kind: WebEntityKind, value: string) => recordUrl("/catalog/entities/" + kind + "/" + encodeURIComponent(value));
 const fallback = (value: string | null | undefined) => value?.trim() ? value : "—";
 const money = ({ amount, unit }: WebNationalPrice) => amount.replace(/\B(?=(\d{3})+(?!\d)(?=\.|$))/g, ",") + " " + unit;
@@ -134,35 +141,59 @@ function IdentifierValues({ values, link }: { values: string[]; link?: "insuranc
   </span>;
 }
 
+function InsuranceIdentifiers({ row }: { row: WebPublicIdentifiers & WebObjectKey }) {
+  if (!row.insurance.length && !row.historical_insurance.length) return <span className="catalog-muted">—</span>;
+  return <div className="catalog-insurance-identifiers">
+    {row.insurance.length > 0 && <IdentifierValues link="insurance" values={row.insurance} />}
+    {row.historical_insurance.map(value => <span key={value} className="catalog-mono">
+      <a href={archiveUrl(row, "insurance")} className="catalog-field-link">{value}</a> <Tag>历史</Tag>
+    </span>)}
+  </div>;
+}
+
 const identifierColumns = {
   insurance: { title: "耗材医保编码", key: "insurance", width: 226,
-    render: (_: unknown, row: WebPublicIdentifiers) => <IdentifierValues link="insurance" values={row.insurance} /> },
+    render: (_: unknown, row: WebPublicIdentifiers & WebObjectKey) => <InsuranceIdentifiers row={row} /> },
   udi: { title: "UDI-DI", key: "udi_di", width: 146,
-    render: (_: unknown, row: WebPublicIdentifiers) => <IdentifierValues values={row.udi_di} /> },
+    render: (_: unknown, row: WebPublicIdentifiers & WebObjectKey) => row.udi_di.length
+      ? <a className="catalog-mono catalog-field-link" href={archiveUrl(row, "udi")}>{row.udi_di.join(" · ")}</a> : "—" },
   registration: { title: "注册证号", key: "registration", width: 176,
     render: (_: unknown, row: WebPublicIdentifiers) => <IdentifierValues link="registration" values={row.registration} /> }
 };
 
 const columns: TableColumnsType<WebCatalogRow> = [
+  { title: "系统唯一 ID", key: "system_id", width: 214, render: (_, row) =>
+    <a className="catalog-mono catalog-field-link" href={archiveUrl(row)}>{row.system_id}</a> },
   identifierColumns.insurance,
   identifierColumns.udi,
   { title: "产品名称", key: "name", width: 208, render: (_, row) => <div className="catalog-result-name">
     <a href={archiveUrl(row)}>{row.name}</a>
     <div><Tag>{labels[row.kind]}</Tag></div>
   </div> },
+  { title: "品规", dataIndex: "specification", width: 144, render: fallback },
   { title: "分类名称", dataIndex: "category", width: 127, render: fallback },
   identifierColumns.registration,
   { title: "注册证产品名称", dataIndex: "certificate_name", width: 140, render: fallback },
   { title: "企业名称", dataIndex: "enterprise", width: 185, render: (value: string | null) =>
     value ? <EntityLink kind="enterprise" value={value} /> : "—" },
-  { title: "国采中选价", key: "price", width: 175, render: (_, row) => <PriceCell price={row.national_price} /> }
+  { title: "厂家编码", dataIndex: "manufacturer_reference", width: 140, render: fallback },
+  { title: "国采中选价", key: "price", width: 149, render: (_, row) =>
+    row.national_price.kind === "unverified" ? "—" : <PriceCell price={row.national_price} /> },
+  { title: "联盟集采价格", dataIndex: "alliance_price", width: 139, render: optionalPrice },
+  { title: "最新省级价格", dataIndex: "latest_provincial_price", width: 139, render: optionalPrice },
+  { title: "最高省级价格", dataIndex: "highest_provincial_price", width: 139, render: optionalPrice }
 ];
+
+function optionalPrice(value: WebNationalPrice | null) {
+  return value ? money(value) : "—";
+}
 
 function SearchPage() {
   const result = usePublicData<WebCatalogSearch>("/api/v1" + searchUrl);
-  const [form] = Form.useForm<WebSearchFields>();
-  function submit(fields: WebSearchFields, selectedKind = kind) {
+  const [form] = Form.useForm<SearchInput>();
+  function submit(fields: SearchInput, selectedKind = kind) {
     const query = new URLSearchParams();
+    if (fields.q?.trim()) query.set("q", fields.q.trim());
     for (const [field] of searchFields) {
       const value = fields[field]?.trim();
       if (value) query.set(field, value);
@@ -179,22 +210,31 @@ function SearchPage() {
     </section>
     <section className="catalog-panel catalog-search-panel" aria-label="查询条件">
       <Form form={form} layout="vertical" initialValues={initialFilters} onFinish={values => submit(values)}>
-        <div className="catalog-filters">
-          {searchFields.map(([field, label]) => <Form.Item key={field} name={field} label={label}
-            rules={[{ max: 200, message: "最多输入 200 个字符。" }]}>
-            {field === "category" ? <Select allowClear showSearch options={options.map(item => ({ value: item, label: item }))}
-              placeholder="全部分类" /> : <Input allowClear maxLength={200} placeholder={`填写${label}`} />}
-          </Form.Item>)}
+        <div className="catalog-keyword-line">
+          <Form.Item name="q" label="搜索关键词" rules={[{ max: 200, message: "最多输入 200 个字符。" }]}>
+            <Input allowClear maxLength={200} placeholder="输入编码、型号规格、证号或企业名称" />
+          </Form.Item>
+          <Button type="primary" htmlType="submit">查询</Button>
         </div>
+        <Collapse className="catalog-advanced-filters" ghost
+          defaultActiveKey={searchFields.some(([field]) => initialFilters[field]) ? ["fields"] : []}
+          items={[{ key: "fields", label: "按字段筛选", forceRender: true, children:
+            <div className="catalog-filters">
+              {searchFields.map(([field, label]) => <Form.Item key={field} name={field} label={label}
+                rules={[{ max: 200, message: "最多输入 200 个字符。" }]}>
+                {field === "category" ? <Select allowClear showSearch options={options.map(item => ({ value: item, label: item }))}
+                  placeholder="全部分类" /> : <Input allowClear maxLength={200} placeholder={`填写${label}`} />}
+              </Form.Item>)}
+            </div>
+          }]} />
         <div className="catalog-search-actions">
           <div className="catalog-modes" role="group" aria-label="对象范围">
-            {[["all", "全部对象"], ["system", "按系统查"], ["products", "按产品查"]].map(([value, label]) =>
+            {[["all", "全部"], ["system", "按系统查"], ["products", "按产品查"]].map(([value, label]) =>
               <Button key={value} type={kind === value ? "primary" : "default"} ghost={kind === value}
-                aria-pressed={kind === value} onClick={() => submit(initialFilters, value)}>{label}</Button>)}
+                aria-pressed={kind === value} onClick={() => void form.validateFields().then(fields => submit(fields, value)).catch(() => {})}>{label}</Button>)}
           </div>
           <div className="catalog-actions">
             <Button onClick={() => submit({}, kind === "system" || kind === "products" ? kind : "all")}>清空</Button>
-            <Button type="primary" htmlType="submit">查询</Button>
           </div>
         </div>
       </Form>
@@ -209,10 +249,10 @@ function SearchPage() {
         description={result.error === 400 ? "清空后可重新提交查询。" : "暂时无法读取目录，请重试。"}
         action={<Button onClick={() => result.error === 400 ? submit({}, "all") : result.retry()}>
           {result.error === 400 ? "清空条件" : "重试"}</Button>} /></StateMessage>
-        : <div className="catalog-panel catalog-table">
+        : <div className="catalog-panel catalog-table" aria-label="耗材查询结果表" role="region" tabIndex={0}>
           <Table<WebCatalogRow> rowKey={rowKey}
             columns={columns} dataSource={result.data?.items ?? []} loading={!result.data}
-            pagination={false} scroll={{ x: 1383 }} locale={{ emptyText: result.data ? <Empty description="没有匹配的产品">
+            pagination={false} scroll={{ x: "max-content" }} locale={{ emptyText: result.data ? <Empty description="没有匹配的产品">
               <Button onClick={() => submit({})}>清空条件</Button>
             </Empty> : <span role="status">正在查询目录…</span> }} />
           {result.data && (result.data.previous || result.data.next || currentPage > 1) &&
@@ -277,27 +317,47 @@ function ProcurementDossier({ data }: { data: WebCatalogArchive }) {
 }
 
 function RegistryRecords({ records, udi }: { records: WebAuthorityRecords; udi: boolean }) {
-  if (udi) return records.nmpa.length ? records.nmpa.map(record => <article className="catalog-registry-record" key={record.di}>
-    <DossierFields fields={[
-      { key: "di", label: "UDI-DI", children: <span className="catalog-mono">{record.di}</span> },
-      { key: "issuer", label: "编码体系", children: record.issuer },
-      { key: "version", label: "公开版本", children: record.version + " · " + record.version_date },
-      { key: "name", label: "产品名称", children: record.product_name },
-      { key: "model", label: "型号规格（原文）", children: record.model_specification },
-      { key: "reference", label: "企业货号或编号", children: record.manufacturer_reference },
-      { key: "classification", label: "药监分类编码", children: record.nmpa_classification_code },
-      { key: "register", label: "注册证号", children: <EntityLink kind="registration" value={record.registration} /> },
-      { key: "registrant", label: "注册人", children: <EntityLink kind="enterprise" value={record.registrant} /> },
-      { key: "registrant-credit", label: "注册人统一社会信用代码", children: record.registrant_credit_code },
-      { key: "pack", label: "最小销售单元内使用单元数", children: record.package_quantity },
-      { key: "publication", label: "标识发布日期", children: record.di_publication_date },
-      { key: "source", label: "来源", span: "filled", children: <DossierSource source={record.source} /> }
-    ]} />
-  </article>) : <EmptyDossier />;
+  if (udi) return records.nmpa.length ? records.nmpa.map(record =>
+    <UdiDossier key={record.di} record={record} />) : <EmptyDossier />;
 
   return records.nhsa.length ? records.nhsa.map(record => <article className="catalog-registry-record" key={record.code}>
     <DossierFields fields={insuranceFields(record, true)} />
   </article>) : <EmptyDossier />;
+}
+
+const udiPackageColumns: TableColumnsType<WebUdiPackage> = [
+  { title: "包装产品标识", dataIndex: "di", width: 165 },
+  { title: "产品包装级别", dataIndex: "level", width: 122, render: fallback },
+  { title: "下一级包装数量", dataIndex: "quantity", width: 130, render: (quantity: number | null) => quantity ?? "—" },
+  { title: "下一级包装产品标识", dataIndex: "child_di", width: 172, render: fallback }
+];
+
+function UdiDossier({ record }: { record: WebNmpaRecord }) {
+  return <article className="catalog-registry-record">
+    <DossierFields fields={[
+      { key: "di", label: "UDI-DI", children: <span className="catalog-mono">{record.di}</span> },
+      { key: "issuer", label: "编码体系", children: record.issuer },
+      { key: "version", label: "公开版本", children: record.version },
+      { key: "version-date", label: "版本发布日期", children: fallback(record.version_date) },
+      { key: "version-status", label: "版本状态", children: fallback(record.version_status) },
+      { key: "name", label: "产品名称", children: record.product_name },
+      { key: "trade-name", label: "商品名称", children: fallback(record.trade_name) },
+      { key: "model", label: "型号规格／包装规格", children: fallback(record.model_specification) },
+      { key: "reference", label: "厂家编码／REF", children: fallback(record.manufacturer_reference) },
+      { key: "classification", label: "药监分类编码", children: fallback(record.nmpa_classification_code) },
+      { key: "register", label: "注册证号", children: record.registrations.length ? <IdentifierValues link="registration" values={record.registrations} /> : "—" },
+      { key: "registrant", label: "注册人", children: <EntityLink kind="enterprise" value={record.registrant} /> },
+      { key: "registrant-credit", label: "注册人统一社会信用代码", children: fallback(record.registrant_credit_code) },
+      { key: "level", label: "包装层级", children: "最小销售单元" },
+      { key: "pack", label: "最小销售单元内使用单元数", children: record.package_quantity ?? "—" },
+      { key: "publication", label: "标识发布日期", children: fallback(record.di_publication_date) },
+      { key: "source", label: "公开登记", span: "filled", children: <DossierSource source={record.source} /> }
+    ]} />
+    <h3>上级包装</h3>
+    {record.packages?.length
+      ? <Table<WebUdiPackage> rowKey="di" columns={udiPackageColumns} dataSource={record.packages} pagination={false} size="small" scroll={{ x: 589 }} />
+      : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="未登记上级包装" />}
+  </article>;
 }
 
 function insuranceFields(record: WebNhsaRecord, includeCode: boolean): NonNullable<DescriptionsProps["items"]> {
@@ -331,11 +391,17 @@ function ArchiveContent({ data }: { data: WebCatalogArchive }) {
   const items = [
     { key: "procurement", label: "集采档案", children: <ProcurementDossier data={data} /> },
     { key: "udi", label: "UDI 档案", children: <RegistryRecords records={data.authority_records} udi /> },
-    { key: "insurance", label: "医保档案", children: <RegistryRecords records={data.authority_records} udi={false} /> },
+    { key: "insurance", label: "医保档案", children: <>
+      {!!object.historical_insurance.length && <DossierFields fields={[
+        { key: "historical", label: "历史医保编码", children: <IdentifierValues values={object.historical_insurance} /> }
+      ]} />}
+      {(data.authority_records.nhsa.length > 0 || !object.historical_insurance.length) &&
+        <RegistryRecords records={data.authority_records} udi={false} />}
+    </> },
     { key: "manufacturer", label: "厂家档案", children: <ManufacturerDossier records={data.enterprise_records} /> },
     { key: "hospital", label: "医院档案", children: <EmptyDossier /> }
   ];
-  const activeTab = items.find(item => item.key === initialArchiveTab)?.key ?? "procurement";
+  const activeTab = items.find(item => item.key === initialArchiveTab)?.key ?? (object.kind === "udi" ? "udi" : "procurement");
   return <>
     <section className="catalog-panel catalog-identity" aria-label="耗材基本信息">
       <div className="catalog-title-label">
@@ -344,8 +410,10 @@ function ArchiveContent({ data }: { data: WebCatalogArchive }) {
       </div>
       <h1>{object.name}</h1>
       <DossierFields fields={[
-        { key: "insurance", label: "耗材医保编码", children: object.insurance.length ?
-          <IdentifierValues link="insurance" values={object.insurance} /> : null },
+        { key: "system-id", label: "系统唯一 ID", children: <span className="catalog-mono">{object.system_id}</span> },
+        { key: "manufacturer-reference", label: "厂家编码", children: object.manufacturer_reference },
+        { key: "insurance", label: "耗材医保编码", children: object.insurance.length || object.historical_insurance.length
+          ? <InsuranceIdentifiers row={object} /> : null },
         { key: "udi", label: "UDI-DI", children: object.udi_di.length ? <IdentifierValues values={object.udi_di} /> : null },
         { key: "category", label: "分类名称", children: object.category },
         { key: "enterprise", label: "企业名称", children: object.enterprise && <EntityLink kind="enterprise" value={object.enterprise} /> },
@@ -452,7 +520,7 @@ function EntityArchivePage() {
 
 const mount = document.getElementById("catalog-web");
 if (mount) createRoot(mount).render(
-  <ConfigProvider locale={zhCN} theme={theme} csp={{ nonce: mount.dataset.styleNonce }}>
+  <ConfigProvider locale={zhCN} button={{ autoInsertSpace: false }} theme={theme} csp={{ nonce: mount.dataset.styleNonce }}>
     {location.pathname.startsWith("/catalog/entities/") ? <EntityArchivePage /> :
       location.pathname.startsWith("/catalog/archive/") ? <ArchivePage /> : <SearchPage />}
   </ConfigProvider>

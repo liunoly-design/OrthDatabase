@@ -65,13 +65,15 @@ test("公开查询只按当前对象的核验字段命中", async (t) => {
   const [spec] = result.items;
   assert.equal(spec.kind, "product_spec");
   assert.deepEqual(spec.insurance, [code]);
-  assert.deepEqual(spec.udi_di, ["06921814268520"]);
+  assert.deepEqual(spec.udi_di, []);
   assert.equal("match" in spec, false);
   assert.equal(spec.name, "髋关节假体-股骨柄");
   assert.equal(spec.certificate_name, "髋关节假体");
   assert.equal(spec.enterprise_role, "医疗器械注册人");
   assert.equal(spec.national_price.kind, "unverified");
-  assert.equal((await search({ insurance: oldSupplyCode })).items.length, 0);
+  const oldMatch = await search({ insurance: oldSupplyCode });
+  assert.ok(oldMatch.items.length > 0);
+  assert.ok(oldMatch.items.every(item => item.historical_insurance.includes(oldSupplyCode) && !item.insurance.includes(oldSupplyCode)));
   assert.equal((await search({ kind: "system", registration: cert })).items.length, 0);
   assert.equal((await search({ insurance: code, registration: "国械注准20183130522" })).items.length, 0);
   assert.equal((await search({ insurance: productCode })).items.length, 0);
@@ -205,10 +207,10 @@ test("客户档案省略跨对象资料和医院型号线索，保留直接核�
   }
   assert.equal(system.manufacturer?.role, "申报企业");
   assert.equal(spec.manufacturer?.role, "医疗器械注册人");
-  assert.equal(spec.manufacturer?.source?.url, spec.authority_records.nmpa[0].source.url);
+  assert.ok(spec.manufacturer?.source?.url.startsWith("https://"));
 });
 
-test("公开医保与 UDI 只展示当前品规官方记录", async (t) => {
+test("医保品规继续展示核验的医保记录，独立 UDI 从运营发布入口生效", async (t) => {
   const { archive } = await start(t);
   const specPath = "/product_spec/gh-hd2024-1/7d1c8d5a-da96-11e9-953f-fa163e0a8baf";
   const spec = await archive(specPath);
@@ -218,14 +220,11 @@ test("公开医保与 UDI 只展示当前品规官方记录", async (t) => {
   const onlyInsurance = await archive("/product_spec/gh-hd2024-1/7d1cd76c-da96-11e9-953f-fa163e0a8baf");
   assert.deepEqual([onlyInsurance.object.insurance, onlyInsurance.object.udi_di], [["C03440110714145018840000012"], []]);
   assert.ok(spec.authority_records.nhsa[0].source.url.startsWith("https://code.nhsa.gov.cn/"));
-  assert.doesNotMatch(JSON.stringify(spec), /C03440210701011018840000653/);
-  assert.deepEqual(spec.authority_records.nmpa.map(record => [record.di, record.issuer, record.version, record.package_quantity]),
-    [["06921814258644", "GS1", "6", 1]]);
-  const { manufacturer_reference, nmpa_classification_code, registrant_credit_code } = spec.authority_records.nmpa[0];
-  assert.deepEqual([manufacturer_reference, nmpa_classification_code, registrant_credit_code],
-    ["C25810125", "13-04-01", "91120110746653833R"]);
+  assert.deepEqual(spec.object.historical_insurance, ["C03440210701011018840000653"]);
+  assert.equal((await archive(specPath)).object.specification, "GB-6 125mm");
+  assert.deepEqual(spec.authority_records.nmpa, []);
   const spec154 = await archive("/product_spec/gh-hd2024-1/7d1c83c1-da96-11e9-953f-fa163e0a8baf");
-  assert.equal(spec154.authority_records.nmpa[0].manufacturer_reference, "C25810154");
+  assert.deepEqual(spec154.authority_records.nmpa, []);
   const system = await archive(systemPath);
   assert.deepEqual(system.authority_records, { nhsa: [], nmpa: [] });
   const unrelated = await archive("/component/gh-hd2024-1/0e2a4ca3-da00-11e9-953f-fa163e0a8baf");
@@ -289,7 +288,7 @@ test("注册证档案只列证号已核验的对象，医保编码详情只列�
   assert.equal(insurance.kind, "insurance");
   assert.equal(insurance.record.code, code);
   assert.equal(insurance.record.release_version, "20261120");
-  assert.deepEqual(insurance.items[0].udi_di, ["06921814268520"]);
+  assert.deepEqual(insurance.items[0].udi_di, []);
   assert.deepEqual(insurance.items[0].insurance, [code]);
   assert.deepEqual(insurance.items[0].registration, [cert]);
   assert.ok(insurance.record.source.url.startsWith("https://code.nhsa.gov.cn/"));

@@ -58,3 +58,17 @@
 }
 
 .catalog-role-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+
+.catalog-keyword-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; }
+.catalog-search-panel .catalog-keyword-line .ant-form-item { margin: 0; }
+.catalog-advanced-filters { margin-block: 12px; border-block-start: 1px solid #ccd8e7; }
+.catalog-advanced-filters .ant-collapse-item > .ant-collapse-header { padding-inline: 0; }
+.catalog-advanced-filters .ant-collapse-body { padding-inline: 0; }
+.catalog-table[tabindex]:focus-visible { outline: 2px solid #286bcc; outline-offset: 3px; }
+.catalog-registry-record h3 { margin: 18px 0 8px; font-size: 16px; }
+.catalog-registry-record .ant-descriptions table { table-layout: fixed; }
+@media(max-width: 615px) {
+  .catalog-registry-record .ant-table-container { max-width: 100%; }
+}
+.catalog-insurance-identifiers { display: grid; gap: 4px; }
+.catalog-insurance-identifiers .ant-tag { margin: 0; }

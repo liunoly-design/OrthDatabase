@@ -62,3 +62,9 @@ code { overflow-wrap: anywhere; }
   .nhsa-filters, .nhsa-import, .nhsa-filters:has(> :nth-child(4):last-child) { grid-template-columns: minmax(0, 1fr); }
   .nhsa-heading h1.ant-typography { font-size: 24px; }
 }
+
+.udi-submit { margin-top: 12px; }
+.udi-record { display: flex; }
+.udi-record pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0; }
+.udi-record .ant-descriptions-item-content { overflow-wrap: anywhere; }
+.nhsa-facets button[aria-pressed="true"] { font-weight: 650; }

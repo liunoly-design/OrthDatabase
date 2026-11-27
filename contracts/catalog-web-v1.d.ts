@@ -1,7 +1,8 @@
 import type { CatalogKey, CatalogPrice, CatalogStatus } from "./catalog-v1.d.ts";
 
-export type WebObjectKind = "system" | "component" | "product_spec";
-export type WebSearchField = "insurance" | "name" | "category" | "registration" | "certificate" | "enterprise";
+export type WebObjectKind = "system" | "component" | "product_spec" | "udi";
+export type WebSearchField = "system_id" | "insurance" | "di" | "specification" | "manufacturer" |
+  "name" | "category" | "registration" | "certificate" | "enterprise";
 export type WebSearchFields = Partial<Record<WebSearchField, string>>;
 export interface WebObjectKey { kind: WebObjectKind; key: CatalogKey }
 
@@ -26,17 +27,24 @@ export interface WebNationalPrices {
 }
 export interface WebPublicIdentifiers {
   insurance: string[];
+  historical_insurance: string[];
   udi_di: string[];
   registration: string[];
 }
 
 export interface WebCatalogRow extends WebObjectKey, WebPublicIdentifiers {
+  system_id: string;
   name: string;
+  specification: string | null;
+  manufacturer_reference: string | null;
   category: string | null;
   enterprise: string | null;
   enterprise_role: string | null;
   certificate_name: string | null;
   national_price: WebNationalPrices;
+  alliance_price: WebNationalPrice | null;
+  latest_provincial_price: WebNationalPrice | null;
+  highest_provincial_price: WebNationalPrice | null;
 }
 
 export interface WebCatalogSearch {
@@ -75,20 +83,31 @@ export interface WebNhsaRecord {
   source: WebSource;
 }
 
+export interface WebUdiPackage {
+  di: string;
+  level: string | null;
+  quantity: number | null;
+  child_di: string | null;
+}
+
 export interface WebNmpaRecord {
   di: string;
   issuer: string;
   product_name: string;
-  model_specification: string;
+  trade_name: string | null;
+  model_specification: string | null;
   manufacturer_reference: string | null;
   nmpa_classification_code: string | null;
-  registration: string;
+  registration: string | null;
+  registrations: string[];
   registrant: string;
   registrant_credit_code: string | null;
-  package_quantity: number;
-  di_publication_date: string;
+  package_quantity: number | null;
+  packages: WebUdiPackage[];
+  di_publication_date: string | null;
   version: string;
-  version_date: string;
+  version_date: string | null;
+  version_status: string | null;
   source: WebSource;
 }
 

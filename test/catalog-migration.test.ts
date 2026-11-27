@@ -65,7 +65,7 @@ test("从已发布湖南原价的 007 库升级，重复执行目录迁移各登
   await Promise.all([db.migrate(), db.migrate()]);
   await db.migrate();
   assert.deepEqual((await db.owner.query("SELECT filename FROM orth_migrations.applied ORDER BY filename"))
-    .rows.map(({ filename }) => filename), [...prior, catalogMigration, webIdentityMigration, ...archiveMigrations, "012-nhsa-intake.sql"]);
+    .rows.map(({ filename }) => filename), [...prior, catalogMigration, webIdentityMigration, ...archiveMigrations, "012-nhsa-intake.sql", "013-udi-intake.sql"]);
   // Earlier catalog pilot databases used the SQL file directly before migration registration.
   const sql = await readFile("db/" + catalogMigration, "utf8");
   await db.owner.query(sql);
