@@ -111,6 +111,9 @@ export ORTH_DATA_DIR="$PWD/.orth-data"
 npm run start:worker -- samples/hunan-joint-results.json
 ```
 
+湖南人工关节接续的公告巡查、省级台账和接口验收范围见 [#10 采集巡查与省级摸排](docs/issue-10-acceptance.md)。
+应用 Web、运营、治理和采集合流的旧库升级与隔离浏览器验收见 [采集治理与 Web 联合验收](docs/collection-web-integration-acceptance.md)。
+
 ### 医保采集与逐行预检
 
 在运营 Web「医保采集数据」打开 `/ops/nhsa`。登记公告、版本和原件链接后，选择国家医保公开分类 PDF（20 位汇总）或湖北历史供应 XLSX（27 位品规，含「规格型号表」），原件上限 32 MiB。批次版本使用 `YYYYMMDD` 或 `YYYY-MM-DD` 的发布日期，当前规则以医保 20261120 与湖北 20241115 版表头为基线。治理 API 主机需要 Poppler 的 `pdftotext` 命令读取 PDF 的文字层。部署的反向代理需允许 44 MiB 的 JSON 请求体及最多 240 秒的预检响应时间。

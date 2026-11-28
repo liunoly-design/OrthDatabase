@@ -74,7 +74,8 @@ test("从已发布湖南原价的 007 库升级，重复执行目录迁移各登
   assert.deepEqual((await db.owner.query("SELECT filename FROM orth_migrations.applied ORDER BY filename"))
     .rows.map(({ filename }) => filename), [...prior, catalogMigration, webIdentityMigration, ...archiveMigrations, "012-nhsa-intake.sql",
       "013-udi-intake.sql", "014-code-association.sql", "015-catalog-field-governance.sql", "016-catalog-price-scope.sql",
-      "017-product-materials.sql", "018-policy-library.sql", "019-policy-analysis.sql", "020-mixed-replay.sql", "021-web-account.sql", "022-customer-feedback.sql"]);
+      "017-product-materials.sql", "018-policy-library.sql", "019-policy-analysis.sql", "020-mixed-replay.sql", "021-web-account.sql", "022-customer-feedback.sql",
+      "023-collection-monitor.sql", "024-survey-ledger.sql", "025-monitor-reconciliation.sql", "026-survey-notices.sql"]);
   assert.deepEqual((await application.pool.query(
     "SELECT account_id,created_at,display_name FROM orth_app.account")).rows,
   [{ ...existingAccount, display_name: "应用用户" }]);
@@ -94,4 +95,63 @@ test("从已发布湖南原价的 007 库升级，重复执行目录迁移各登
   assert.deepEqual(reverse, { contract_version: 1, items: [], next_cursor: null });
   await checkWebPricePage(app, before);
   await checkMiniPricePage(app, price_id);
+});
+
+test("010 的单行巡查候选升级后保留原编码，并能接回整附件对账", async (t) => {
+  const db = await testDatabase(t);
+  await db.owner.query(`
+    CREATE SCHEMA orth_migrations;
+    CREATE TABLE orth_migrations.applied (filename text PRIMARY KEY)
+  `);
+  const prior = (await readdir("db")).sort().filter(filename => /^00[1-8]-.*\.sql$/.test(filename));
+  for (const [filename, ledgerName] of [...prior.map(file => [file, file]),
+      ["023-collection-monitor.sql", "009-collection-monitor.sql"],
+      ["024-survey-ledger.sql", "010-survey-ledger.sql"]]) {
+    await db.owner.query(await readFile("db/" + filename, "utf8"));
+    await db.owner.query("INSERT INTO orth_migrations.applied VALUES ($1)", [ledgerName]);
+  }
+  const [governance, publisher, worker] = await Promise.all([
+    db.login("orth_governance"), db.login("orth_publisher"), db.login("orth_worker")
+  ]);
+  const dataDir = await mkdtemp(join(tmpdir(), "orth-011-upgrade-"));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const { monitoredSource } = await import("../src/monitor-source.ts");
+  const { sha256 } = await import("../src/attachments.ts");
+  const { runMonitor } = await import("../src/collection-monitor.ts");
+  const xls = await readFile("samples/hunan-joint-results.xls");
+  const notice = Buffer.from(`<title>隔离回放</title><a href="${monitoredSource.attachment_url}">国家组织人工关节集中带量采购协议期满接续中选结果</a>`);
+  const candidate = extractCandidate(parseImportManifest(JSON.parse(await readFile("samples/hunan-joint-results.json", "utf8"))), xls);
+  const { price_id, amount, product_system, applicant, region, effective_from, service_fee_basis, source, original_rows } = candidate;
+  await saveAttachment(dataDir, source.sha256, xls);
+  await governance.pool.query(`
+    INSERT INTO orth_governance.import_candidate
+      (price_id, amount, product_system, applicant, region, effective_from, service_fee_basis, source, original_rows)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+  `, [price_id, amount, product_system, applicant, region, effective_from, service_fee_basis, source, JSON.stringify(original_rows)]);
+  const { rows: [{ version_id }] } = await db.owner.query(`
+    INSERT INTO orth_governance.monitor_version
+      (source_id, notice_sha256, attachment_url, attachment_sha256, parse_status, parser_version, skill_version, candidate_id, proposal)
+    VALUES ($1, $2, $3, $4, 'valid', 'joint-results-xls/1', 'orth-price-governance/2', $5, '{"operation":"initial"}')
+    RETURNING version_id
+  `, [monitoredSource.source_id, sha256(notice), monitoredSource.attachment_url, sha256(xls), price_id]);
+  await db.migrate();
+  const operator = { user: "migration-test", password: "test-password" };
+  const base = await httpBase(t, createGovernanceApi({ pool: governance.pool, publisherPool: publisher.pool, dataDir, operator }));
+  const path = base + governanceApiPath + "/monitor/versions/" + version_id;
+  const headers = { authorization: "Basic " + Buffer.from(operator.user + ":" + operator.password).toString("base64") };
+  const existing = await fetch(path + "/propose", { method: "POST",
+    headers: { ...headers, "content-type": "application/json" }, body: '{"operation":"initial"}' });
+  assert.deepEqual(await existing.json(), { candidate_id: price_id, price_id });
+  assert.equal((await fetch(path + "/reconciliation", { headers })).status, 409);
+
+  const replay = await runMonitor({ pool: worker.pool, dataDir, due: true,
+    readDocument: async url => url === monitoredSource.notice_url ? notice : xls });
+  assert.equal(replay?.version_id, version_id);
+  const response = await fetch(path + "/reconciliation", { headers });
+  assert.equal(response.status, 200);
+  const report = await response.json();
+  assert.equal(report.counts.source_rows, 188);
+  assert.deepEqual(report.sheets[0].rows[0].proposal, {
+    sheet_name: "Sheet1", row_number: 5, candidate_id: price_id, candidate_status: "待复核"
+  });
 });

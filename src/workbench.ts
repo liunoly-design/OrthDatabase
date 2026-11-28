@@ -38,7 +38,8 @@ export function sourcesPage(sources: CollectionSource[]) {
     <th scope="row"><a href="${h(source.notice_url)}">${h(source.notice_title)}</a></th>
     <td>${h(source.publisher)}</td><td>${timestamp(source.last_started_at)}</td><td>${timestamp(source.last_success_at)}</td>
   </tr>`).join("");
-  return page("官方信源", operationsNav("/ops/sources") + (rows
+  return page("官方信源", operationsNav("/ops/sources") +
+    '<p><a href="/ops/monitor">官方信源巡查</a></p>' + (rows
     ? `<div class="table"><table><thead><tr><th scope="col">公告</th><th scope="col">发文机构</th>
        <th scope="col">最近采集</th><th scope="col">最近成功</th></tr></thead><tbody>${rows}</tbody></table></div>`
     : "<p>暂无官方信源。</p>"));
