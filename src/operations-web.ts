@@ -70,6 +70,18 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
   router.use("/nhsa/assets", express.static(fileURLToPath(new URL("./operations-public/", import.meta.url)), {
     index: false, redirect: false, fallthrough: false
   }));
+  router.get("/feedback", async (req, res) => {
+    if (!await requestApi(req, res, "feedback")) return;
+    res.set("Content-Security-Policy", operationsCsp.replace("style-src 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline'; img-src 'self'"));
+    res.set("Referrer-Policy", "no-referrer");
+    res.type("html").send(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>用户反馈 · OrthDatabase</title><link rel="icon" href="/ops/nhsa/assets/english-short-light.svg">
+      <link rel="stylesheet" href="/ops/nhsa/assets/nhsa.css"><script src="/ops/nhsa/assets/feedback.js" defer></script>
+      </head><body><div id="feedback-root" data-application-origin="${applicationOrigin?.origin ?? ""}">
+        <p role="status">正在读取反馈列表…</p></div></body></html>`);
+  });
   router.get("/replay", async (req, res) => {
     if (!await requestApi(req, res, "replay")) return;
     res.set("Content-Security-Policy", operationsCsp.replace("style-src 'unsafe-inline'",
@@ -159,11 +171,12 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
     });
   }
 
-  router.all(/^\/(nhsa|udi|associations|master|options|materials|policies|file-index|replay)\/data\/([a-z0-9._/-]{1,150})$/, async (req, res) => {
+  router.all(/^\/(nhsa|udi|associations|master|options|materials|policies|file-index|replay|feedback)\/data\/([a-z0-9._/-]{1,150})$/, async (req, res) => {
     const [source, path] = [req.params[0], req.params[1]];
     const isNhsa = source === "nhsa";
     const allowed = isNhsa
       ? /^(batches(?:\/[a-f0-9-]{36}(?:\/(?:original|confirm))?)?|records(?:\/[a-f0-9-]{36}\.\d{1,7})?|facets|preflight)$/
+      : source === "feedback" ? /^items(?:\/[a-f0-9-]{36}(?:\/status)?)?$/
       : source === "replay" ? /^batches(?:\/[a-f0-9]{64}(?:\/(?:rows(?:\/\d{1,8})?|originals\/[a-z0-9_-]{1,64}))?)?$/
       : source === "master" ? /^(?:products|summaries|matches\/hc_[a-f0-9]{32}(?:\/publish)?)$/
       : source === "options" ? /^(?:products|specifications\/hc_[a-f0-9]{32}(?:\/(?:publish|original|governed))?)$/
@@ -176,7 +189,8 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
     const policyPost = source === "policies" && (path === "versions"
       ? req.method === "POST" : /\/(?:convert|withdraw)$/.test(path));
     const indexPost = source === "file-index" && (path.endsWith("/run") || (path === "collected" && req.method === "POST"));
-    const post = indexPost || policyPost || path === "submissions" || path.endsWith("/reject") || path === "preflight" || path.endsWith("/confirm") || path.endsWith("/decision") || path.endsWith("/publish");
+    const feedbackPost = source === "feedback" && path.endsWith("/status");
+    const post = feedbackPost || indexPost || policyPost || path === "submissions" || path.endsWith("/reject") || path === "preflight" || path.endsWith("/confirm") || path.endsWith("/decision") || path.endsWith("/publish");
     const put = path.startsWith("originals/");
     const method = req.method;
     if (post ? method !== "POST" : put ? method !== "PUT" : !["GET", "HEAD"].includes(method)) {

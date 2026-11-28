@@ -1,3 +1,5 @@
+import { escapeHtml as h } from "../http.ts";
+import type { FeedbackContext } from "../feedback-contract.ts";
 import { dossierId, sendDossierFile } from "../dossier-file.ts";
 import { randomBytes } from "node:crypto";
 import express from "express";
@@ -23,7 +25,7 @@ function validEntityKey(kind: WebEntityKind, value: string) {
   return kind !== "insurance" || /^[A-Z0-9]{27}$/.test(value);
 }
 
-export function webShell(res: Response, title: string, bundle = "catalog") {
+export function webShell(res: Response, title: string, bundle = "catalog", feedback?: FeedbackContext) {
   const nonce = randomBytes(18).toString("base64");
   res.set("Content-Security-Policy", pageCsp.replace("style-src 'self'", `style-src 'self' 'nonce-${nonce}'`));
   res.send(`<!doctype html>
@@ -38,7 +40,7 @@ export function webShell(res: Response, title: string, bundle = "catalog") {
 </head>
 <body class="catalog-web">
   ${siteHeader}
-  <main id="catalog-web" data-style-nonce="${nonce}">
+  <main id="catalog-web" data-style-nonce="${nonce}"${feedback ? ` data-feedback-context="${h(JSON.stringify(feedback))}"` : ""}>
     <p role="status">正在加载${title}…</p>
     <noscript>需要启用 JavaScript 才能打开查询与档案。</noscript>
   </main>

@@ -11,4 +11,4 @@ try {
   await pool.end();
   throw error;
 }
-await serve(createApplicationApp(pool), 3000, () => pool.end());
+await serve(createApplicationApp(pool, process.env.ORTH_FEEDBACK_TRUST_PROXY), 3000, () => pool.end());

@@ -1,3 +1,5 @@
+import { FeedbackButton, FeedbackPage } from "./feedback.tsx";
+import { feedbackPriceId, type FeedbackContext } from "../../feedback-contract.ts";
 import { dossierFields, dossierTabs } from "../../catalog-dossier-fields.ts";
 import { catalogTheme } from "../../web-ant-theme.ts";
 import { Alert, Button, Card, Collapse, ConfigProvider, Descriptions, Empty, Form, Input, Pagination, Select, Spin, Table, Tabs, Tag } from "antd";
@@ -333,7 +335,10 @@ function SearchPage() {
           <Table<WebCatalogRow> rowKey={rowKey}
             columns={columns} dataSource={result.data?.items ?? []} loading={!result.data}
             pagination={false} scroll={{ x: "max-content" }} locale={{ emptyText: result.data ? <Empty description="没有匹配的产品">
-              <Button onClick={() => submit({})}>清空条件</Button>
+              <div className="catalog-actions catalog-empty-actions">
+                <Button onClick={() => submit({})}>清空条件</Button>
+                <FeedbackButton context={{ page: "catalog", filters: Object.fromEntries(searchState) }} />
+              </div>
             </Empty> : <span role="status">正在查询目录…</span> }} />
           {hasRows && <p className="catalog-price-note">省级最高价按已收录的同对象、同口径价格计算。</p>}
           {result.data && (result.data.previous || result.data.next || currentPage > 1) &&
@@ -824,6 +829,9 @@ function QuotePage() {
       <h1>{quote.subject}</h1>
       <p className="catalog-quote-amount">{money(quote)}</p>
       <PriceFields record={quote} />
+      {feedbackPriceId.test(quote.price_id) && <div className="catalog-actions catalog-feedback-entry">
+        <FeedbackButton context={{ page: "catalog-price", price_id: quote.price_id }} />
+      </div>}
       {objects.length > 0 && <div className="catalog-quote-objects"><h2>计价对象档案</h2>
         <ul>{objects.map(object => <li key={rowKey(object)}>
           <a href={archiveUrl(object, "procurement")}>{object.name} · {object.key.value}</a>
@@ -842,7 +850,8 @@ function QuotePage() {
 const mount = document.getElementById("catalog-web");
 if (mount) createRoot(mount).render(
   <ConfigProvider locale={zhCN} button={{ autoInsertSpace: false }} theme={catalogTheme} csp={{ nonce: mount.dataset.styleNonce }}>
-    {location.pathname.startsWith("/catalog/entities/") ? <EntityArchivePage /> :
+    {mount.dataset.feedbackContext ? <FeedbackPage context={JSON.parse(mount.dataset.feedbackContext) as FeedbackContext} /> :
+      location.pathname.startsWith("/catalog/entities/") ? <EntityArchivePage /> :
       location.pathname.startsWith("/catalog/archive/") ? <ArchivePage /> :
       location.pathname.startsWith(quotePath) ? <QuotePage /> : <SearchPage />}
   </ConfigProvider>

@@ -14,15 +14,22 @@ await build({
   outdir: "src/application/public/catalog-web",
   logLevel: "info",
   plugins: [{
-    name: "ant-table-scrollbar-nonce",
+    name: "ant-csp-nonce",
     setup(builder) {
+      const nonce = "{ csp: { nonce: document.getElementById('catalog-web')?.dataset.styleNonce } }";
       builder.onLoad({ filter: /[\\/]@rc-component[\\/]util[\\/](?:es|lib)[\\/]getScrollBarSize\.js$/ }, async ({ path }) => {
         // The Ant Design 6.7.2 scrollbar probe omits the nonce when injecting its temporary rule.
         const source = await readFile(path, "utf8");
         const call = "}`, randomId);";
         if (!source.includes(call)) throw new Error("Review the Ant Design scrollbar CSP adapter after upgrading @rc-component/util");
-        const options = "{ csp: { nonce: document.getElementById('catalog-web')?.dataset.styleNonce } }";
-        return { contents: source.replace(call, "}`, randomId, " + options + ");"), loader: "js" };
+        return { contents: source.replace(call, "}`, randomId, " + nonce + ");"), loader: "js" };
+      });
+      builder.onLoad({ filter: /[\\/]@rc-component[\\/]portal[\\/](?:es|lib)[\\/]useScrollLocker\.js$/ }, async ({ path }) => {
+        // The modal portal inserts its temporary body scroll lock outside ConfigProvider.
+        const source = await readFile(path, "utf8");
+        const call = "}`, id);";
+        if (!source.includes(call)) throw new Error("Review the Ant Design modal CSP adapter after upgrading @rc-component/portal");
+        return { contents: source.replace(call, "}`, id, " + nonce + ");"), loader: "js" };
       });
     }
   }]

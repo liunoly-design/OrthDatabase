@@ -1,3 +1,4 @@
+import { createFeedbackIntake, parseFeedbackContext } from "./feedback.ts";
 import { createPolicyAnalysisRouter } from "./policy-analysis.ts";
 import { createPolicyLibraryRouter } from "./policy-library.ts";
 import { createSpecificationQueryRouter } from "./specification-query.ts";
@@ -8,7 +9,7 @@ import type { Pool } from "pg";
 import { createCatalogSystemPageRouter } from "./catalog-system-page.ts";
 import { createCatalogSystemQueryRouter } from "./catalog-system-query.ts";
 import { createCatalogProductRouter } from "./catalog-product-query.ts";
-import { createWebCatalogRouter } from "./catalog-web.ts";
+import { createWebCatalogRouter, webShell } from "./catalog-web.ts";
 import { homePage, pageCsp, publicPage } from "./page.ts";
 import { pricePage } from "./price-page.ts";
 import { createPriceQueryRouter } from "./price-query.ts";
@@ -17,9 +18,20 @@ import { createProcurementQueryRouter, procurementFilters, queryProcurement } fr
 
 const assets = fileURLToPath(new URL("./public", import.meta.url));
 
-export function createApplicationApp(pool: Pool) {
+export function createApplicationApp(pool: Pool, feedbackProxy?: string) {
   const app = createHttpApp();
 
+  if (feedbackProxy) app.set("trust proxy", feedbackProxy);
+  app.use("/api/v1/feedback", createFeedbackIntake(pool));
+  app.get("/feedback", (req, res) => {
+    const { source, price_id, ...filters } = req.query;
+    const context = parseFeedbackContext(price_id === undefined ? { page: source, filters } :
+      Object.keys(filters).length === 0 ? { page: source, price_id } : null);
+    res.set("Referrer-Policy", "no-referrer");
+    if (context) webShell(res, "提交反馈", "catalog", context);
+    else res.set("Content-Security-Policy", pageCsp).status(400).send(publicPage("提交反馈",
+      '<h1>提交反馈</h1><p role="alert">反馈入口无效，请从查询结果或价格详情打开。</p><p><a href="/">返回查价首页</a></p>'));
+  });
   app.use(createWebCatalogRouter(pool));
   app.use(createPolicyLibraryRouter(pool));
   app.use(createPolicyAnalysisRouter(pool));

@@ -101,7 +101,7 @@ npm run build:operations-web
 ORTH_GOVERNANCE_API_URL='http://127.0.0.1:3001/api/governance/v1' ORTH_APPLICATION_API_ORIGIN='http://127.0.0.1:3000' npm run start:operations
 ```
 
-`ORTH_APPLICATION_API_ORIGIN` 用于在已发布候选上显示公开查价链接，可省略。治理 API 提供 `/api/governance/v1/sources`、`/tasks`、`/candidates` 和候选的附件、复核、发布路由。
+`ORTH_APPLICATION_API_ORIGIN` 用于在已发布候选和用户反馈中显示公开回查链接，可省略。治理 API 提供 `/api/governance/v1/sources`、`/tasks`、`/candidates` 和候选的附件、复核、发布路由。
 
 采集 Worker 每次运行处理一份清单指定的价格明细位置。省略本地原表路径时从清单的官方附件地址下载，离线回放时可在命令末尾加上 `samples/hunan-joint-results.xls`。两种模式都核对清单中的 SHA-256。清单读取并校验通过后登记独立任务，重复导入复用原价格编码。任务登记前的清单错误由 Worker 写入进程日志。Worker 异常退出后，运营端会标记中断的任务，重新执行会生成新任务。可从外部调度器定时执行同一入口。
 
@@ -139,6 +139,14 @@ curl -i http://127.0.0.1:3000/api/v1/prices/aj_8ccf6bc8657afcaaa14a3a3e901056fc
 - Web 打开 `http://127.0.0.1:3000/` 输入价格编码，或直接打开 `http://127.0.0.1:3000/prices/aj_8ccf6bc8657afcaaa14a3a3e901056fc`。详情保留湖南执行公告、原金额和原价格 ID。
 - 微信开发者工具导入仓库根目录。启动页可按产品名、别名或企业搜索，选择已公布标签后打开结果，也可输入价格编码。详情可分享同一价格编码、查看历次正式更正并复制官方公告链接。
 - 小程序游客配置默认连接 `http://127.0.0.1:3000`。接入真机或发布时，在 `miniprogram/app.js` 配置应用服务的 HTTPS 地址，并设置小程序请求合法域名。Web 和小程序共用 `GET /api/v1/prices/{price_id}`。
+
+### 访客反馈
+
+在耗材查询无结果、按系统／产品／套价查询无结果、价格编码查不到或已发布价格详情中，访客可以提交缺失数据、价格纠错或功能建议。应用保存该次查询条件或稳定价格 ID。运营登录后从「用户反馈」打开原查询、价格或留档依据，并登记处理状态和说明。处理记录包含操作人和时间。
+
+应用和治理连接同一 PostgreSQL 库，继续使用各自的运行角色。先运行迁移 `021-customer-feedback.sql`，再更新应用、治理 API 和运营 Web。应用提交直接写入持久收件表，治理 API 恢复后即可读取停机期间收到的反馈。反馈及处理记录独立于已发布价格。运营端配置 `ORTH_APPLICATION_API_ORIGIN` 后可以从反馈打开原客户页面。
+
+提交成功或重试返回收件确认。反馈说明限 1,000 字符，访客提供的依据线索限 500 字符。每个来源每小时最多接收 6 条，应用总计每小时最多接收 1,200 条。直连默认取连接地址。应用位于反向代理后时，将 `ORTH_FEEDBACK_TRUST_PROXY` 设为受控代理的 IP 或 CIDR，多个条目用逗号分隔，由代理覆盖客户端传入的转发头。限额表仅用带盐摘要计数。
 
 ## 构建与部署
 
