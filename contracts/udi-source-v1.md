@@ -24,3 +24,36 @@ ORTH_TEST_UDI_ARCHIVES=/absolute/path/to/archives \
 TEST_DATABASE_URL=postgresql://localhost/postgres \
 node --test test/udi-source.test.ts
 ```
+
+## 完整批次
+
+应用端使用同一个查找入口，查询参数为 `scope=production`。样例入口继续使用 `scope=sample`。治理接口沿用前缀 `/api/governance/v1/udi/source-releases`。完整批次的对账回执返回统计、日期区间、阻断项和 SHA-256。逐条结果按分片和记录序号分页。
+
+### 导入原件
+
+在已执行迁移的库中使用 `ORTH_WORKER_DATABASE_URL`，并为 Worker 和治理服务配置同一个 `ORTH_DATA_DIR`。
+
+```sh
+npm run start:udi-source-worker -- /absolute/path/manifest.json /absolute/path/archives 采集操作人
+```
+
+清单字段为 `kind`（`full` 或 `day`）、`date`、`file`、官方直链 `original_url`、外包 `sha256` 和公告 `md5`。从周包或月包取日包时，另填 `nested_archive` 和 `nested_sha256`。在全量清单中填写公告标注数 `advertised_count`，回执会单列它与 XML 标头数并核对一致性。省略公告标注数时，回执标明计数取自 XML 标头。可从 [共享样例](../samples/udi-source-v1.json) 取两个实际附件的地址和摘要。全量使用 `UDID_FULL_RELEASE_20261101.zip`，标注数为 6,400,134。日包使用周包 `UDID_WEEKLY_UPDATE_20261026_20261101.zip` 中的 `UDID_DAY_UPDATE_20261101.zip`，两个清单的日期均为 `2026-11-01`。
+
+原件按外包 SHA-256 保存。日包按日期与日包本身的 SHA-256 归并，保留每个入口的附件地址、摘要、嵌套路径和采集人。同日不同内容、分片间断和计数差异出现在对账阻断项中。全量标注数可按产品标识首次发布日期 `cpbsfbrq` 复算。首次发布日期早于截点的 6,400,134 条与标注数一致，截点当天的 2,234 条使原包合计达到 6,402,368 条。原件中的 XML 禁用字符在解析副本中以 `U+FFFD` 表示，记录位置和各字符的替换次数可查。
+
+### 对账与版本切换
+
+| 方法和相对路径 | 参数或用途 |
+| --- | --- |
+| `GET /batches`、`GET /batches/{batch_id}` | 查看导入批次、原件入口、分片标头及实数 |
+| `GET /batches/{batch_id}/origins/{origin_id}/archive` | 下载指定入口的字节保留 ZIP |
+| `POST /preview` | 提交 `scope: "production"`、`batch_id`、`base_release_id`，首个全量的基线显式填 `null` |
+| `GET /batches/{batch_id}/rows` | 以 `base_release_id` 指定日包的对账基线，按 `outcome` 筛选，`after` 接收上一页的 `next` |
+| `GET /batches/{batch_id}/rows/{part}/{ordinal}` | 查看原字段、映射异常、字符修复与原件位置 |
+| `POST /` | 授权发布。沿用预览参数，并提供 `evidence_checked: true` 和非空 `note` |
+| `POST /rollback` | 授权回退。提供作用域、`current_release_id`、`target_release_id`、`evidence_checked: true` 和非空 `note` |
+| `GET /head`、`GET /versions/{release_id}`、`GET /history` | 查看当前版本、指定版本回执和操作审计 |
+
+仅完整全量的现存映射异常可按回执确认。查阅 `outcome=failed` 的原件位置后，用 `failed_count_checked` 提交准确异常条数并填写审核原因。异常行随原件保留供治理回查，公开查询使用成功映射的行。审计记录确认条数。日包中的映射失败、缺包、分片缺失、同版本冲突和无法解释的数差均阻断发布。全量发布后始于同日晚间日包，再按自然日推进。回退目标为当前版本的直接前序。回退后按之前的审批参数再次发布该批次，会重用已验收版本和增量，并追加重发审计。
+
+生产来源切换调用 `orth_catalog.apply_udi_source_association_transition(jsonb)`。交接结构见契约的 `UdiProductionAssociationTransition`。消息含切换动作、前后版本、原记录键、证据变化标志和前后记录位置。回退交换记录位置，后退到没有该条记录的版本时触发复核标志。首次全量的交接含目标版本和空的变更数组。来源指针、交接消费和审计在同一数据库事务提交。本票用数据库夹具验证消费失败时整次切换回滚，正式关联消费由合流票接入。

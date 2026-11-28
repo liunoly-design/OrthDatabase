@@ -14,6 +14,8 @@ import { deviceKeyPattern, mapUdiDevice, udiBusinessFields, udiMapping } from ".
 import type { UdiPreflight } from "./udi-mapping.ts";
 import { verifyNestedUdiPackage, verifyUdiPackage } from "./udi-package.ts";
 import type { UdiPackageSelection } from "./udi-package.ts";
+import { createUdiProductionRouter } from "./udi-source-api.ts";
+import { archiveByteLimit, officialUdiArchiveUrl, udiLocation } from "./udi-source-archive.ts";
 
 const batches = "orth_governance.udi_batch";
 const records = "orth_governance.udi_record";
@@ -22,7 +24,6 @@ const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const digestPattern = /^[a-f0-9]{64}$/;
 const pageSize = 20;
 const maxJsonBytes = 16 * 1024 * 1024;
-const maxArchiveBytes = 400 * 1024 * 1024;
 const batchFields = `id, kind, version, original_url AS "originalUrl", file_name AS "fileName",
   sha256, archive_sha256 AS "archiveSha256", archive_md5 AS "archiveMd5", mapping, total, failed, error`;
 
@@ -112,8 +113,7 @@ function originalUrl(value: string, kind: UdiBatch["kind"]) {
       !deviceKeyPattern.test(deviceKey) || [...url.searchParams].length !== 1)) {
     throw new UdiRequestError(400, "公开详情链接须包含唯一的登记版本主键");
   }
-  if (kind === "package" && (url.pathname !== "/attachments/attachment/download.html" ||
-      !/^[A-Fa-f0-9]+$/.test(url.searchParams.get("path") ?? "") || [...url.searchParams].length !== 1)) {
+  if (kind === "package" && !officialUdiArchiveUrl(value)) {
     throw new UdiRequestError(400, "请输入药监局下载公告中的 ZIP 原件链接");
   }
   return { url: url.href, deviceKey };
@@ -198,7 +198,7 @@ async function storeArchive(req: Request, dataDir: string, digest: string) {
     transform(chunk: Buffer, _encoding, done) {
       total += chunk.length;
       if (signature.length < 4) signature = Buffer.concat([signature, chunk.subarray(0, 4 - signature.length)]);
-      if (total <= maxArchiveBytes) {
+      if (total <= archiveByteLimit) {
         hash.update(chunk);
         done(null, chunk);
       } else {
@@ -209,7 +209,7 @@ async function storeArchive(req: Request, dataDir: string, digest: string) {
   });
   try {
     await pipeline(req, monitor, createWriteStream(temporary));
-    if (total > maxArchiveBytes) throw new UdiRequestError(413, "ZIP 原件超过 400 MiB");
+    if (total > archiveByteLimit) throw new UdiRequestError(413, "ZIP 原件超过 400 MiB");
     if (signature.toString("hex") !== "504b0304" || hash.digest("hex") !== digest) {
       throw new UdiRequestError(409, "ZIP 原件格式或文件指纹不匹配");
     }
@@ -276,8 +276,7 @@ async function preflight(pool: Pool, dataDir: string, operator: string, body: Re
         throw new UdiRequestError(409, "清单的设备字段、成员文件或序号与 ZIP 原件不一致");
       }
       rows = selection.map(({ member, ordinal, device }) => {
-        const memberPath = manifest.nested ? manifest.nested.member + " / " + member : member;
-        const location = `${memberPath} · device 第 ${ordinal} 条`;
+        const location = udiLocation(member, ordinal, manifest.nested?.member);
         return mapUdiDevice(device, location, { url, title: "国家药监局 UDI 数据发布包", location });
       });
     } else if (!error && deviceKey) {
@@ -423,6 +422,7 @@ export function createUdiRouter(pool: Pool, publisher: Pool, dataDir: string, op
   router.post("/preflight", express.json({ limit: "22mb" }), async (req, res) => {
     res.json(await preflight(pool, dataDir, operator, req.body));
   });
+  router.use("/source-releases", createUdiProductionRouter(pool, publisher, dataDir, operator));
   router.post("/source-releases/preview", express.json({ limit: "8kb" }), async (req, res) => {
     const { rows: [{ receipt }] } = await pool.query<{ receipt: UdiSourceReceipt | null }>(
       "SELECT orth_catalog.udi_source_receipt($1,$2) AS receipt", [...sampleReleaseInput(req.body)]);

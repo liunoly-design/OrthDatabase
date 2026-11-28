@@ -1,13 +1,8 @@
-import { createHash } from "node:crypto";
-import { createWriteStream } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { pipeline } from "node:stream/promises";
-import type { Readable } from "node:stream";
 import { isDeepStrictEqual } from "node:util";
 import { SaxesParser } from "saxes";
 import { openPromise } from "yauzl";
+import type { Readable } from "node:stream";
+import { withUdiZip } from "./udi-source-archive.ts";
 
 export interface UdiPackageSelection {
   member: string;
@@ -103,29 +98,5 @@ export async function verifyUdiPackage(path: string, rows: UdiPackageSelection[]
 export async function verifyNestedUdiPackage(
   path: string, nested: { member: string; sha256: string }, rows: UdiPackageSelection[]
 ) {
-  // Spool only the named daily member, without treating ZIP entry names as local paths.
-  const temporary = await mkdtemp(join(tmpdir(), "orth-udi-day-"));
-  let archive: Awaited<ReturnType<typeof openPromise>> | undefined;
-  try {
-    archive = await openPromise(path);
-    for await (const entry of archive.eachEntry()) {
-      if (entry.fileName !== nested.member) continue;
-      if (entry.uncompressedSize > 64 * 1024 * 1024) return false;
-      const destination = join(temporary, "day.zip");
-      const hash = createHash("sha256");
-      const stream = await archive.openReadStreamPromise(entry);
-      const output = createWriteStream(destination);
-      await pipeline(stream, async function* (source) {
-        for await (const chunk of source) {
-          hash.update(chunk);
-          yield chunk;
-        }
-      }, output);
-      return hash.digest("hex") === nested.sha256 && await verifyUdiPackage(destination, rows);
-    }
-    return false;
-  } finally {
-    archive?.close();
-    await rm(temporary, { recursive: true, force: true });
-  }
+  return withUdiZip(path, nested, daily => verifyUdiPackage(daily, rows));
 }

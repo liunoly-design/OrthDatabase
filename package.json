@@ -14,6 +14,7 @@
     "start:operations": "node src/start-operations.ts",
     "start:worker": "node src/start-worker.ts",
     "start:catalog-worker": "node src/start-catalog-worker.ts",
+    "start:udi-source-worker": "node src/start-udi-source-worker.ts",
     "start:application": "node src/application/start.ts",
     "build:service": "tsc --ignoreConfig --target ES2023 --module NodeNext --strict --skipLibCheck --types node --rewriteRelativeImportExtensions --rootDir src",
     "build:governance": "npm run build:service -- --outDir dist/governance src/start-governance.ts",
