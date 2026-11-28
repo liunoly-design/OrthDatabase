@@ -14,7 +14,7 @@ const searchContext = {
   catalog: { fields: ["q", "kind", "after", "before", "page", ...webFilterNames], parse: parseWebFilters },
   systems: { fields: ["q", "namespace", "status", "after"], parse: systemFilters },
   products: { fields: ["q", "namespace", "kind", "after"], parse: productFilters },
-  quotes: { fields: ["q", "after"], parse: searchConditions }
+  quotes: { fields: ["q", "round_id", "after"], parse: searchConditions }
 };
 const exactKeys = (value: object, allowed: readonly string[]) => Object.keys(value).every(key => allowed.includes(key));
 const object = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);

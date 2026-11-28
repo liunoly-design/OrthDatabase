@@ -829,6 +829,18 @@ function QuotePage() {
       <h1>{quote.subject}</h1>
       <p className="catalog-quote-amount">{money(quote)}</p>
       <PriceFields record={quote} />
+      {(quote.kit_version_id || quote.attachment) && <div className="catalog-quote-objects">
+        <h2>价格出处</h2>
+        {quote.kit_version_id && <p>产品系统编码 <code>{quote.kit_version_id}</code></p>}
+        {quote.attachment && <p><DossierSource source={quote.attachment} /></p>}
+      </div>}
+      {!!quote.published_versions?.length && <div className="catalog-quote-objects">
+        <h2>发布版本</h2>
+        <ul>{quote.published_versions.map(version => <li key={version.record_version}>
+          第 {version.record_version} 版 · {version.amount} {version.unit} · {version.published_at.slice(0, 10)}
+          <br /><DossierSource source={version.attachment} />
+        </li>)}</ul>
+      </div>}
       {feedbackPriceId.test(quote.price_id) && <div className="catalog-actions catalog-feedback-entry">
         <FeedbackButton context={{ page: "catalog-price", price_id: quote.price_id }} />
       </div>}

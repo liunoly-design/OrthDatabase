@@ -69,6 +69,15 @@ export interface WebPriceDetail extends WebQuote {
   supersedes_price_id: string | null;
   superseded_by_price_id: string | null;
   objects: (WebObjectKey & { name: string })[];
+  kit_version_id?: string;
+  attachment?: WebSource;
+  published_versions?: {
+    record_version: number;
+    amount: string;
+    unit: string;
+    published_at: string;
+    attachment: WebSource;
+  }[];
 }
 export interface WebCatalogSearch {
   items: WebCatalogRow[];

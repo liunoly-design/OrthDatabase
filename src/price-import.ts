@@ -5,6 +5,7 @@ import { parseSupplyManifest, extractSupplyEvidence } from "./supply-evidence.ts
 import type { PriceSource } from "../contracts/price-v1.d.ts";
 import type { Candidate } from "./price-store.ts";
 import { parseProcurementScope } from "./procurement-scope.ts";
+import { readFirstJointSystemSheet, validateFirstJointManifest } from "./joint-system-award.ts";
 
 function parseLocalAwardReference(input: unknown): PriceSource["local_award_reference"] {
   if (input === undefined) return undefined;
@@ -31,9 +32,9 @@ export function parseImportManifest(input: unknown) {
 
   const effectiveFrom = parseDate(manifest.effective_from, "effective_from");
   const format = manifest.attachment_format;
-  if (format !== undefined && format !== "html") throw new Error("无法识别 attachment_format");
+  if (format !== undefined && format !== "html" && format !== "xlsx") throw new Error("无法识别 attachment_format");
   const rowNumber = manifest.row_number;
-  const firstDataRow = format === "html" ? 2 : 5;
+  const firstDataRow = format === "html" ? 2 : format === "xlsx" ? 3 : 5;
   if (typeof rowNumber !== "number" || !Number.isInteger(rowNumber) ||
       rowNumber < firstDataRow || rowNumber > 65536) {
     throw new Error("row_number 必须是有效的明细行号");
@@ -48,7 +49,7 @@ export function parseImportManifest(input: unknown) {
     notice_url: officialUrl("notice_url"),
     attachment_title: text("attachment_title"),
     attachment_url: officialUrl("attachment_url"),
-    ...(format === "html" ? { attachment_format: format } : {}),
+    ...(format ? { attachment_format: format } : {}),
     ...(localAward ? { local_award_reference: localAward } : {}),
     sha256: text("sha256"),
     sheet_name: text("sheet_name"),
@@ -57,7 +58,7 @@ export function parseImportManifest(input: unknown) {
     ...(procurementScope ? { procurement_scope: procurementScope } : {})
   };
   if (!/^[a-f0-9]{64}$/.test(source.sha256)) throw new Error("sha256 必须是 64 位小写十六进制摘要");
-  return {
+  const result = {
     source,
     governance: parseGovernanceEvidence(manifest.governance),
     change: parseChangeRequest(manifest.change),
@@ -66,6 +67,8 @@ export function parseImportManifest(input: unknown) {
     effective_from: effectiveFrom,
     service_fee_basis: text("service_fee_basis")
   };
+  if (format === "xlsx") validateFirstJointManifest(result);
+  return result;
 }
 
 export type ImportManifest = ReturnType<typeof parseImportManifest>;
@@ -81,7 +84,10 @@ export function awardTableBytes(source: PriceSource, document: Buffer) {
   return Buffer.from(tables[0][0], "utf8");
 }
 
-function readResults(source: PriceSource, attachment: Buffer): { sheet: WorkSheet; headerRows: number[] } {
+type ResultSheet = { sheet: WorkSheet; headerRows: number[]; productColumn?: string; applicantColumn?: string };
+
+function readResults(source: PriceSource, attachment: Buffer): ResultSheet {
+  if (source.attachment_format === "xlsx") return readFirstJointSystemSheet(attachment);
   if (source.attachment_format === "html") {
     const workbook = read(attachment.toString("utf8"), { type: "string", cellHTML: false });
     const sheet = workbook.Sheets[workbook.SheetNames[0]];
@@ -122,24 +128,42 @@ export function extractHtmlAwardCandidates(manifest: ImportManifest, table: Buff
 
 function candidateFromResults(
   manifest: ImportManifest,
-  { sheet, headerRows }: ReturnType<typeof readResults>,
+  { sheet, headerRows, productColumn = "B", applicantColumn = "E" }: ResultSheet,
   supplyWorkbook?: Buffer
 ): Candidate {
-  const { source, supply, change, governance, region, effective_from, service_fee_basis } = manifest;
+  const { supply, change, governance, region, effective_from, service_fee_basis } = manifest;
+  let { source } = manifest;
   const { sheet_name: sheetName, row_number: rowNumber, price_cell: priceCell } = source;
 
-  const productSystem = sheet[`B${rowNumber}`]?.v;
-  const applicant = sheet[`E${rowNumber}`]?.v;
+  const productSystem = sheet[`${productColumn}${rowNumber}`]?.v;
+  const applicant = sheet[`${applicantColumn}${rowNumber}`]?.v;
   const amount = sheet[priceCell]?.v;
-  const amountText = typeof amount === "number" ? amount.toFixed(2) : "";
-  const validAmount = typeof amount === "number" && /^\d{1,10}\.\d{2}$/.test(amountText) &&
-    amount > 0 && Number(amountText) === amount;
+  const parsedAmount = source.attachment_format === "xlsx" && typeof amount === "string" && /^\d{1,10}(?:\.\d{1,2})?$/.test(amount)
+    ? Number(amount) : amount;
+  const amountText = typeof parsedAmount === "number" ? parsedAmount.toFixed(2) : "";
+  const validAmount = typeof parsedAmount === "number" && /^\d{1,10}\.\d{2}$/.test(amountText) &&
+    parsedAmount > 0 && Number(amountText) === parsedAmount;
   if (!Number.isSafeInteger(sheet[`A${rowNumber}`]?.v) ||
       typeof productSystem !== "string" || !productSystem.trim() ||
       typeof applicant !== "string" || !applicant.trim() ||
       !validAmount ||
       sheet[priceCell].f) {
     throw new Error(`所选位置 ${sheetName}!${priceCell} 不是有效的产品系统中选价`);
+  }
+  if (source.attachment_format === "xlsx") {
+    const systemCode = sheet[`B${rowNumber}`]?.v;
+    const systemType = sheet[`C${rowNumber}`]?.v;
+    const category = sheet[`D${rowNumber}`]?.v;
+    if (typeof systemCode !== "string" || !/^GH\d{10}$/.test(systemCode) ||
+        typeof category !== "string" || !(
+          systemType === "初次全膝" && category === "膝关节" ||
+          systemType === "初次全髋" && ["合金-聚乙烯类", "陶瓷-聚乙烯类", "陶瓷-陶瓷类"].includes(category)
+        )) {
+      throw new Error(`所选位置 ${sheetName}!${priceCell} 缺少有效的首轮系统编码或类别`);
+    }
+    source = { ...source, system_award: {
+      round_id: "GH-HD2021-1", system_code: systemCode, system_type: systemType, category
+    } };
   }
 
   const localAward = source.local_award_reference;
@@ -163,7 +187,7 @@ function candidateFromResults(
     throw new Error("供应清单须同时提供清单信息和原始工作簿");
   }
   const supporting = supply && supplyWorkbook ? extractSupplyEvidence(supply, supplyWorkbook, {
-    product_system: productSystem.trim(), applicant: applicant.trim(), amount
+    product_system: productSystem.trim(), applicant: applicant.trim(), amount: parsedAmount
   }) : undefined;
   const details = supporting ? {
     category_composition: governance?.category_composition ?? null,

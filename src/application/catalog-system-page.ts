@@ -60,6 +60,8 @@ function priceCard(
     <dl>
       <dt>原价格编码</dt><dd>${h(price.price_id)}</dd>
       <dt>计价对象</dt><dd>${h(priceSubjectLabels[price.subject_kind])}</dd>
+      ${price.round_id ? `<dt>采购轮次</dt><dd>${h(price.round_id)}</dd>` : ""}
+      ${price.subject_kind === "kit" ? `<dt>产品系统编码</dt><dd>${h(price.kit_version_id)}</dd>` : ""}
       ${price.hospital_id ? `<dt>适用医院</dt><dd>${h(price.hospital_id)}</dd>` : ""}
       <dt>${context ? "执行期" : "适用期"}</dt>
       <dd>${h(context ? procurementPricePeriod(price.effective_from, context.applicable_to) : catalogPricePeriod(price, "，"))}</dd>
@@ -147,19 +149,28 @@ export function createCatalogSystemPageRouter(pool: Pool) {
   });
   router.get("/quotes", async (req, res) => {
     const q = typeof req.query.q === "string" ? req.query.q : "";
+    const round = typeof req.query.round_id === "string" ? req.query.round_id : "";
+    const filters = { q, ...(round && { round_id: round }) };
     const { results, contexts } = await readPriceSnapshot(pool, async reader => {
       const results = await searchSystemPrices(reader, req.query);
       const contexts = await queryProcurementPriceContexts(reader, results?.prices.map(price => price.price_id) ?? []);
       return { results, contexts };
     });
     if (!results) res.status(400);
-    const next = results?.next_cursor && new URLSearchParams({ q, after: results.next_cursor });
+    const next = results?.next_cursor && new URLSearchParams({ ...filters, after: results.next_cursor });
     res.send(catalogPage("查询套价", `
       <p><a href="${systemsPath}">按名称或编码查具体系统</a></p>
+      <p><a href="/procurement?category=人工关节${round ? `&amp;round_id=${encodeURIComponent(round)}` : ""}">查看人工关节政策与官方附件</a></p>
       <form method="get" action="/catalog/quotes" role="search" data-catalog-search>
+        <label for="quote-round">采购轮次</label>
+        <input id="quote-round" name="round_id" list="quote-rounds" value="${h(round)}" maxlength="200">
+        <datalist id="quote-rounds">
+          <option value="GH-HD2021-1">人工关节国采首轮</option>
+          <option value="GH-HD2024-1">人工关节协议期满接续</option>
+        </datalist>
         <label for="quote-query">申报企业、产品系统类别或价格编码</label>
         <div class="search-controls">
-          <input id="quote-query" name="q" value="${h(q)}" maxlength="200">
+          <input id="quote-query" name="q" value="${h(q)}" maxlength="200" placeholder="也可输入具体产品系统编码">
           <button type="submit">查询套价</button>
         </div>
       </form>
@@ -167,7 +178,7 @@ export function createCatalogSystemPageRouter(pool: Pool) {
       ${results ? `<section aria-label="套价查询结果" data-catalog-results>
         ${results.prices.map(price => priceCard(price, contexts.get(price.price_id))).join("") ||
           `<p class="state state-info">暂无匹配的已发布套价。</p><p><a href="${h(feedbackFormPath({
-            page: "quotes", filters: { q, ...(typeof req.query.after === "string" && { after: req.query.after }) }
+            page: "quotes", filters: { ...filters, ...(typeof req.query.after === "string" && { after: req.query.after }) }
           }))}">提交反馈</a></p>`}
         ${next ? `<p><a href="/catalog/quotes?${h(next.toString())}">下一页套价</a></p>` : ""}
       </section>` : '<p class="state state-error" role="alert">查询条件无效，请检查输入。</p>'}`));

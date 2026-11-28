@@ -7,11 +7,14 @@ import { awardTableBytes, extractCandidate, htmlResultsParserVersion, parseImpor
 import { parserVersion, skillVersion } from "./governance-input.ts";
 import { addCandidate, ImportConflict, publishedPriceId } from "./price-store.ts";
 import { supplyParserVersion } from "./supply-evidence.ts";
+import { firstJointSystemParserVersion } from "./joint-system-award.ts";
 
 export async function collectPrice(manifestFile: string, resultsFile: string | undefined, databaseVariable: string, supplyFile?: string) {
   const manifest = parseImportManifest(JSON.parse(await readFile(manifestFile, "utf8")));
   const { source } = manifest;
-  const resultsParser = source.attachment_format === "html" ? htmlResultsParserVersion : parserVersion;
+  const resultsParser = { html: htmlResultsParserVersion, xlsx: firstJointSystemParserVersion, xls: parserVersion }[
+    source.attachment_format ?? "xls"
+  ];
   const taskId = randomUUID();
   const pool = connect(databaseVariable);
   const shutdown = new AbortController();

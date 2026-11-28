@@ -33,5 +33,6 @@ export const pricePage = publicPage("公开价格查询", `
         <h2>官方公告</h2>
         <p id="publisher"></p>
         <p class="source"><a id="notice" target="_blank" rel="noopener noreferrer" hidden></a></p>
+        <p><a id="quote-provenance" hidden>查看价格原件与发布版本</a></p>
       </section>
     </article>`, "price.js");

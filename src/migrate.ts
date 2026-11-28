@@ -39,7 +39,7 @@ try {
     "015-catalog-field-governance.sql", "016-catalog-price-scope.sql", "017-product-materials.sql",
     "018-policy-library.sql", "019-policy-analysis.sql", "020-mixed-replay.sql", "021-web-account.sql",
     feedbackMigration, "023-collection-monitor.sql", "024-survey-ledger.sql",
-    "025-monitor-reconciliation.sql", "026-survey-notices.sql", "027-price-search-indexes.sql"]) {
+    "025-monitor-reconciliation.sql", "026-survey-notices.sql", "027-price-search-indexes.sql", "028-joint-history.sql"]) {
     if (applied.has(filename)) continue;
     const sql = await readFile(new URL(`../db/${filename}`, import.meta.url), "utf8");
     await client.query(sql);

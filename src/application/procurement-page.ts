@@ -69,13 +69,18 @@ export function procurementPage(filters: ProcurementFilters, results: Procuremen
     <form action="/procurement" method="get" role="search" class="procurement-filters">
       <label>品类<input name="category" placeholder="如人工关节" value="${h(category ?? "")}" maxlength="200"></label>
       <label>地区<input name="region" placeholder="如湖南省" value="${h(region ?? "")}" maxlength="200"></label>
-      <label>采购轮次<input name="round_id" placeholder="如 GH-HD2024-1" value="${h(round_id ?? "")}" maxlength="200"></label>
+      <label>采购轮次<input name="round_id" list="procurement-rounds" placeholder="如 GH-HD2024-1" value="${h(round_id ?? "")}" maxlength="200"></label>
+      <datalist id="procurement-rounds">
+        <option value="GH-HD2021-1">人工关节国采首轮</option>
+        <option value="GH-HD2024-1">人工关节协议期满接续</option>
+      </datalist>
       <label>查询日期<input name="date" type="date" value="${h(date ?? "")}"></label>
       <div><button type="submit">查询</button> <a href="/procurement">清除筛选</a></div>
     </form>
     <p>政策按公开日期回看，价格按当地执行日期核对。请使用结果中的品类、地区和轮次名称筛选。</p>
     ${results ? `<section aria-labelledby="prices">
       <h2 id="prices">执行价</h2>
+      <p><a href="/catalog/quotes${round_id ? `?round_id=${encodeURIComponent(round_id)}` : ""}">按采购轮次查询已发布套价</a></p>
       ${results.prices.map(priceCard).join("") || "<p>当前筛选暂无带地方执行依据的已发布价格。</p>"}
       ${nextPage ? `<p><a href="${h(nextPage)}">下一页价格</a></p>` : ""}
     </section>

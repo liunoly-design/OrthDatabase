@@ -338,3 +338,73 @@ test("两地金额由真实原件导入、复核和发布，各自按执行日�
     assert.equal(result.prices[0].execution.announced_on, "2024-10-20");
   });
 });
+
+test("首轮按具体系统编码发布，并能在该轮查到独立的金额原表", async (t) => {
+  const database = await testDatabase(t);
+  await database.migrate();
+  const dataDir = await mkdtemp(join(tmpdir(), "orth-first-joint-"));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const [worker, governance, publisher, application] = await Promise.all([
+    database.login("orth_worker"), database.login("orth_governance"),
+    database.login("orth_publisher"), database.login("orth_application")
+  ]);
+  const app = await listen(t, createApplicationApp(application.pool));
+  const gov = await listen(t, createGovernanceApi({
+    pool: governance.pool, publisherPool: publisher.pool, dataDir,
+    operator: { user: "reviewer", password: "test-secret" }
+  })) + governanceApiPath;
+  const bytes = await readFile("samples/hebei-joint-first-system.xlsx");
+  const path = join(dataDir, "first-round.xlsx");
+  const manifestPath = join(dataDir, "manifest.json");
+  const attachment = "https://ylbzj.hebei.gov.cn/cms/upload/9274f303-3e50-4c22-be4a-c55d89c17119.xlsx";
+  await writeFile(path, bytes);
+  await writeFile(manifestPath, JSON.stringify({
+    publisher: "河北省医用药品器械集中采购中心",
+    notice_title: "人工关节、人工晶体、吻合器、药物球囊类医用耗材集中带量采购中选供应品种清单",
+    notice_url: "https://ylbzj.hebei.gov.cn/content/2047",
+    attachment_title: "国家组织人工关节类中选供应品种清单",
+    attachment_url: attachment, attachment_format: "xlsx", sha256: sha256(bytes),
+    sheet_name: "人工关节", row_number: 3, region: "河北省",
+    effective_from: "2022-04-30", service_fee_basis: "含伴随服务费"
+  }));
+  const { stdout } = await exec(process.execPath, ["src/start-worker.ts", manifestPath, path], {
+    env: { ...process.env, ORTH_WORKER_DATABASE_URL: worker.url, ORTH_DATA_DIR: dataDir }
+  });
+  const { price_id: id } = JSON.parse(stdout);
+  const visible = () => fetch(app + "/api/v1/prices/" + id);
+  assert.equal((await visible()).status, 404);
+  async function act(action: string) {
+    return fetch(gov + "/candidates/" + id + "/" + action, {
+      method: "POST", headers: { authorization, "content-type": "application/json" }, body: "{}"
+    });
+  }
+  assert.equal((await act("publish")).status, 409);
+  assert.equal((await act("review")).status, 204);
+  assert.equal((await act("publish")).status, 204);
+  const price = await (await visible()).json();
+  assert.equal(price.round_id, "GH-HD2021-1");
+  assert.equal(price.kit_version_id, "GH0101000001");
+  assert.equal(price.subject_kind, "kit");
+  assert.equal(price.amount, "5081.00");
+  assert.equal(price.effective_from, "2022-04-30");
+  const quote = await (await fetch(app + "/api/v1/catalog/quotes/" + id)).json();
+  assert.equal(quote.announced_on, "2022-06-01");
+  assert.equal(quote.attachment.url, attachment);
+  assert.equal(quote.attachment.location, "人工关节 · G3");
+  const downloaded = await fetch(gov + "/candidates/" + id + "/attachment", { headers: { authorization } });
+  assert.equal(downloaded.status, 200);
+  const archived = Buffer.from(await downloaded.arrayBuffer());
+  assert.equal(sha256(archived), sha256(bytes));
+
+  const timeline = await (await fetch(app + "/api/v1/procurement?round_id=GH-HD2021-1")).json() as ProcurementResponse;
+  assert.deepEqual(timeline.prices.map(row => row.price_id), [id]);
+  assert.equal(timeline.events.filter(event => event.event_type === "official_award").length, 1);
+  assert.ok(timeline.events.some(event => event.event_type === "annual_renewal"));
+  assert.equal(timeline.events.find(event => event.event_type === "official_award")?.price_disclosure, "not_disclosed");
+  const searched = async (round: string) => (await fetch(app + "/api/v1/prices?" + new URLSearchParams({
+    q: "GH0101000001", round_id: round
+  }))).json();
+  assert.deepEqual((await searched("GH-HD2021-1")).prices.map((row: { price_id: string }) => row.price_id), [id]);
+  assert.deepEqual((await searched("GH-HD2024-1")).prices, []);
+
+});

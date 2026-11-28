@@ -14,13 +14,19 @@ export interface PriceSource {
   notice_url: string;
   attachment_title: string;
   attachment_url: string;
-  attachment_format?: "html";
+  attachment_format?: "html" | "xlsx";
   local_award_reference?: LocalAwardReference;
   sha256: string;
   sheet_name: string;
   row_number: number;
   price_cell: string;
   procurement_scope?: VerifiedProcurementScope;
+  system_award?: {
+    round_id: "GH-HD2021-1";
+    system_code: string;
+    system_type: string;
+    category: string;
+  };
 }
 
 export interface VerifiedProcurementScope {

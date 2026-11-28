@@ -149,6 +149,8 @@ export function candidatePage(
     <p><strong>${h(candidate.amount)} ${h(candidate.unit)}</strong> · ${h(candidate.applicant)} · ${h(status)}</p>
     <p>${h(candidate.region)} · ${candidate.effective_from ? `自 ${h(candidate.effective_from)} 执行` : "生效日期待核实"}
       · ${h(candidate.service_fee_basis)}</p>
+    ${source.system_award ? `<p>${h(source.system_award.round_id)} · 具体产品系统
+      <code>${h(source.system_award.system_code)}</code> · ${h(source.system_award.system_type)} · ${h(source.system_award.category)}</p>` : ""}
     ${source.procurement_scope ? `<h2>拟发布的计价口径</h2><p>
       ${source.procurement_scope.tier === "alliance" ? h(source.procurement_scope.alliance_name ?? "联盟") : "省级"} ·
       ${h(source.procurement_scope.round_id ?? "")} · ${h(source.procurement_scope.coverage)} ·

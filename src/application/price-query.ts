@@ -20,7 +20,8 @@ export function searchConditions(query: express.Request["query"]) {
   const values = [q.trim()];
   const bind = (value: string) => `$${values.push(value)}`;
   const conditions = [`($1 = '' OR price_id = $1 OR strpos(lower(product_system), lower($1)) > 0
-    OR strpos(lower(applicant), lower($1)) > 0 OR strpos(lower(product_alias), lower($1)) > 0)`];
+    OR strpos(lower(applicant), lower($1)) > 0 OR strpos(lower(product_alias), lower($1)) > 0
+    OR lower(kit_version_id) = lower($1))`];
   for (const key of exactFilters) {
     const value = tags[key];
     if (typeof value === "string" && value) {
@@ -94,7 +95,7 @@ function pricePage(prices: PriceSearchResponse["prices"]) {
 }
 
 export async function searchSystemPrices(pool: Pick<Pool, "query">, query: express.Request["query"]) {
-  const search = searchConditions({ q: query.q, after: query.after });
+  const search = searchConditions({ q: query.q, round_id: query.round_id, after: query.after });
   if (!search) return null;
   const { rows: [{ prices }] } = await pool.query<Pick<PriceSearchResponse, "prices">>(
     matchingPricesQuery(search, true), search.values);

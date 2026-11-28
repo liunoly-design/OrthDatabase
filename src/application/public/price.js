@@ -79,6 +79,9 @@
     setText("service-fee", price.service_fee_basis);
     setText("publisher", source.publisher);
     setSourceLink("notice", source.notice_title, source.notice_url);
+    const provenance = document.getElementById("quote-provenance");
+    provenance.href = "/catalog/quotes/" + encodeURIComponent(price.price_id);
+    provenance.hidden = false;
     setText("round", price.round_id || "未披露");
     if (price.supersedes_price_id || price.superseded_by_price_id) {
       const previous = document.getElementById("previous-price");

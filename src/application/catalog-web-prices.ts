@@ -210,6 +210,9 @@ function reviewedScope(price: CatalogPrice, notices: ProcurementEvent[]): Scope 
       event.source.url === price.source.notice_url && event.source.publisher === price.source.publisher &&
       event.effective_from === price.effective_from && event.evidence.attachments?.some(attachment =>
         attachment.url === price.source.attachment_url && attachment.sha256 === price.source.sha256));
+    if (notice && price.subject_kind === "kit") {
+      return { tier: "provincial", coverage: "具体产品系统中选套价", announced_on: notice.announced_on };
+    }
     if (notice) return { tier: "provincial", coverage: "产品系统类别中选套价", announced_on: notice.announced_on, inherited_category: true };
     return;
   }
@@ -387,6 +390,15 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
   const subject = "product_system" in price ? price.product_system : objects[0]?.name ??
     (price.subject_kind === "component" ? "部件" : "品规");
   const announced = ownScope?.announced_on ?? (predecessor ? null : award?.announced_on) ?? null;
+  const attachment = "source" in price && validHttps(price.source.attachment_url) ? {
+    url: price.source.attachment_url, title: price.source.attachment_title,
+    location: [price.source.sheet_name, price.source.price_cell].join(" · ")
+  } : null;
+  const publishedVersions = includeObjects && "record_version" in price && price.record_version > 1
+    ? (await db.query<NonNullable<WebPriceDetail["published_versions"]>[number]>(`
+      SELECT record_version, amount, unit, published_at, attachment
+      FROM orth_catalog.price_public_versions_v1 WHERE price_id = $1 ORDER BY record_version DESC
+    `, [priceId])).rows : [];
   return {
     ...quoteSummary(price, subject, award ? "national" : scope?.tier ?? null, announced, scope?.alliance_name,
       superseded_by_price_id !== null),
@@ -396,6 +408,9 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
     announced_on: announced, service_fee_basis: price.service_fee_basis, pack_quantity: price.pack_quantity,
     coverage: scope?.coverage ?? null, record_version: "record_version" in price ? price.record_version : 1,
     supersedes_price_id: "supersedes_price_id" in price ? price.supersedes_price_id : null, superseded_by_price_id,
-    objects: objects.map(({ kind, key, name }) => ({ kind, key, name }))
+    objects: objects.map(({ kind, key, name }) => ({ kind, key, name })),
+    ...(price.subject_kind === "kit" ? { kit_version_id: price.kit_version_id } : {}),
+    ...(attachment ? { attachment } : {}),
+    ...(publishedVersions.length ? { published_versions: publishedVersions } : {})
   };
 }
