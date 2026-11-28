@@ -6,7 +6,7 @@ import type {
 
 const exactFilters = [
   "round_id", "published_group", "price_type", "unit", "region",
-  "product_spec_id", "kit_version_id", "product_system"
+  "product_spec_id", "kit_version_id", "product_system", "subject_kind"
 ] as const;
 const pageSize = 30;
 
@@ -23,6 +23,10 @@ export function searchConditions(query: express.Request["query"]) {
   const conditions = [`($1 = '' OR price_id = $1 OR strpos(lower(product_system), lower($1)) > 0
     OR strpos(lower(applicant), lower($1)) > 0 OR strpos(lower(product_alias), lower($1)) > 0
     OR CASE WHEN subject_kind = 'kit' THEN strpos(lower(source#>>'{system_award,category}'), lower($1)) > 0 ELSE false END
+    OR (source ? 'spine_award' AND (
+      strpos(lower(source#>>'{spine_award,category}'), lower($1)) > 0
+      OR lower(source#>>'{spine_award,subject_code}') = lower($1)
+      OR lower(source#>>'{spine_award,parent_system_code}') = lower($1)))
     ${systemCode})`];
   for (const key of exactFilters) {
     const value = tags[key];
@@ -74,14 +78,15 @@ const noticeJson = (alias: string) => `jsonb_build_object(
   'publisher', ${alias}.source->>'publisher', 'notice_title', ${alias}.source->>'notice_title',
   'notice_url', ${alias}.source->>'notice_url')`;
 
-function matchingPricesQuery(search: PriceSearch, systemsOnly = false) {
+function matchingPricesQuery(search: PriceSearch, object?: "system" | "component") {
   return `
     SELECT COALESCE(jsonb_agg(to_jsonb(result) - 'product_alias' ||
       jsonb_build_object('superseded_by_price_id', replacement.price_id, 'source', ${noticeJson("result")})
       ORDER BY result.price_id), '[]') AS prices
     FROM (
       SELECT * FROM orth_catalog.price_search_v1
-      WHERE ${search.where}${systemsOnly ? " AND subject_kind IN ('kit_category', 'kit')" : ""}
+      WHERE ${search.where}${object === "system" ? " AND subject_kind IN ('kit_category', 'kit')" :
+        object === "component" ? " AND subject_kind = 'component'" : ""}
       ORDER BY price_id
       LIMIT ${pageSize + 1}
     ) AS result
@@ -96,11 +101,20 @@ function pricePage(prices: PriceSearchResponse["prices"]) {
   };
 }
 
-export async function searchSystemPrices(pool: Pick<Pool, "query">, query: express.Request["query"]) {
-  const search = searchConditions({ q: query.q, round_id: query.round_id, after: query.after });
+export function quoteSearchConditions(query: express.Request["query"]) {
+  const object = query.object;
+  if (object !== undefined && object !== "" && object !== "system" && object !== "component") return null;
+  if (object === "component" && query.round_id !== "GH-HD2022-1") return null;
+  return searchConditions({ q: query.q, round_id: query.round_id, after: query.after });
+}
+
+export async function searchQuotePrices(pool: Pick<Pool, "query">, query: express.Request["query"]) {
+  const search = quoteSearchConditions(query);
   if (!search) return null;
+  const object = query.round_id === "GH-HD2022-1" ?
+    (query.object === "system" || query.object === "component" ? query.object : undefined) : "system";
   const { rows: [{ prices }] } = await pool.query<Pick<PriceSearchResponse, "prices">>(
-    matchingPricesQuery(search, true), search.values);
+    matchingPricesQuery(search, object), search.values);
   return pricePage(prices);
 }
 

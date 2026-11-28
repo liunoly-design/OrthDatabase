@@ -807,7 +807,9 @@ function QuotePage() {
   const preferred = quote?.objects?.find(({ key }) => key.namespace === selected.get("object_namespace") &&
     key.value === selected.get("object_value"));
   const [back, ...earlier] = returnTrail(locationParams);
-  const backUrl = new URL(back ?? searchUrl, location.origin);
+  const quoteResults = locationParams.get("quote_results");
+  const quoteReturn = quoteResults && /^\/catalog\/quotes\?[^#]*$/.test(quoteResults) ? quoteResults : null;
+  const backUrl = new URL(back ?? quoteReturn ?? searchUrl, location.origin);
   for (const ancestor of earlier) backUrl.searchParams.append("return_to", ancestor);
   const column = locationParams.get("price_column");
   if (!back && column && preferred && quote) {
@@ -836,7 +838,16 @@ function QuotePage() {
         <h2>价格出处</h2>
         {quote.kit_version_id && <p>产品系统编码 <code>{quote.kit_version_id}</code></p>}
         {quote.kit_category && <p>产品系统类别 {quote.kit_category}</p>}
+        {quote.spine_award && <>
+          {quote.spine_award.subject_kind !== "kit_category" && <p>系统类别 {quote.spine_award.category}</p>}
+          {quote.spine_award.bidding_group && <p>竞价单元 {quote.spine_award.bidding_group}</p>}
+          {quote.spine_award.subject_kind === "component" && <p>部件编号 <code>{quote.spine_award.subject_code}</code></p>}
+          {quote.spine_award.parent_system_code && <p>原表组套编码 <code>{quote.spine_award.parent_system_code}</code></p>}
+          {quote.spine_award.qualification && <p>原表计价备注 {quote.spine_award.qualification}</p>}
+          <p>首轮历史报价 · <a href="/procurement?category=骨科脊柱&amp;round_id=GH-HD2022-1">查看采购政策与适用范围</a></p>
+        </>}
         {quote.attachment && <p><DossierSource source={quote.attachment} /></p>}
+        {quote.attachment_sha256 && <p>SHA-256 <code>{quote.attachment_sha256}</code></p>}
       </div>}
       {!!quote.published_versions?.length && <div className="catalog-quote-objects">
         <h2>发布版本</h2>

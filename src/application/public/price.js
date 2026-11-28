@@ -18,7 +18,7 @@
   }
   showStatus("正在查询价格…", "info");
 
-  const subjects = { kit_category: "产品系统类别", kit: "具体产品系统", product_spec: "品规" };
+  const subjects = { kit_category: "产品系统类别", kit: "具体产品系统", component: "部件", product_spec: "品规" };
 
   function setText(id, text) {
     document.getElementById(id).textContent = text;
@@ -101,7 +101,7 @@
       systemCode.textContent = "产品系统编码 " + price.kit_version_id;
       systemCode.hidden = false;
     }
-    if (price.subject_kind === "kit_category") {
+    if (price.subject_kind === "kit_category" && price.round_id !== "GH-HD2022-1") {
       const systems = document.getElementById("catalog-systems");
       systems.firstElementChild.href = `/catalog/prices/${encodeURIComponent(price.price_id)}/systems`;
       systems.hidden = false;

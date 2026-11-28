@@ -210,6 +210,11 @@ function reviewedScope(price: CatalogPrice, notices: ProcurementEvent[]): Scope 
       event.source.url === price.source.notice_url && event.source.publisher === price.source.publisher &&
       event.effective_from === price.effective_from && event.evidence.attachments?.some(attachment =>
         attachment.url === price.source.attachment_url && attachment.sha256 === price.source.sha256));
+    if (notice && price.source.spine_award) {
+      return { tier: "provincial", coverage: price.subject_kind === "component" ?
+        "北京中选部件目录 · 按所列组套与部件适用" : "北京中选组套目录 · 竞价产品系统报价",
+      announced_on: notice.announced_on };
+    }
     if (notice && price.subject_kind === "kit") {
       return { tier: "provincial", coverage: "具体产品系统中选套价", announced_on: notice.announced_on };
     }
@@ -394,6 +399,7 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
     url: price.source.attachment_url, title: price.source.attachment_title,
     location: [price.source.sheet_name, price.source.price_cell].join(" · ")
   } : null;
+  const spine = "source" in price && price.source.spine_award ? price.source : null;
   const publishedVersions = includeDetails && "record_version" in price && price.record_version > 1
     ? (await db.query<NonNullable<WebPriceDetail["published_versions"]>[number]>(`
       SELECT record_version, amount, unit, published_at, attachment, operation, evidence
@@ -414,6 +420,7 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
       ...(price.source.system_award && { kit_category: price.source.system_award.category })
     } : {}),
     ...(attachment ? { attachment } : {}),
+    ...(spine ? { spine_award: spine.spine_award, attachment_sha256: spine.sha256 } : {}),
     ...(publishedVersions.length ? { published_versions: publishedVersions } : {})
   };
 }

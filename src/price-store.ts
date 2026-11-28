@@ -36,7 +36,7 @@ export function publishedPriceId({ source_price_id, change }: Pick<Candidate, "s
 export type CandidateSummary = Pick<ReviewCandidate, "price_id" | "product_system" | "applicant" | "status">;
 
 const priceColumns = `
-  c.price_id, c.amount::text, 'CNY' AS currency, '元/套' AS unit,
+  c.price_id, c.amount::text, 'CNY' AS currency, coalesce(c.source#>>'{spine_award,unit}', '元/套') AS unit,
   '正式中选价' AS price_type, c.product_system, c.applicant, c.region,
   to_char(c.effective_from, 'YYYY-MM-DD') AS effective_from, c.service_fee_basis, c.source`;
 
@@ -73,8 +73,8 @@ export async function addCandidate(client: PoolClient, candidate: Candidate) {
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 1))", [price_id]);
   if (!change) {
     await client.query(`
-      SELECT pg_advisory_xact_lock(hashtextextended(json_build_array($1::text, $2::text, $3::text, $4::integer)::text, 2))
-    `, [source.notice_url, source.attachment_url, source.sheet_name, source.row_number]);
+      SELECT pg_advisory_xact_lock(hashtextextended(json_build_array($1::text, $2::text, $3::text, $4::integer, $5::text)::text, 2))
+    `, [source.notice_url, source.attachment_url, source.sheet_name, source.row_number, source.spine_award ? source.price_cell : null]);
     await client.query(`
       SELECT pg_advisory_xact_lock(hashtextextended(json_build_array($1::text, $2::text, $3::text, $4::text, $5::text,
         orth_governance.price_scope_identity($6::jsonb, $4::text IS NULL))::text, 0))
@@ -97,8 +97,9 @@ export async function addCandidate(client: PoolClient, candidate: Candidate) {
         AND effective_from IS NOT DISTINCT FROM $6
         AND orth_governance.price_scope_identity(source, effective_from IS NULL) =
             orth_governance.price_scope_identity($8, $6::date IS NULL)
-        OR (source->>'notice_url', source->>'attachment_url', source->>'sheet_name', source->>'row_number')
-         = ($8->>'notice_url', $8->>'attachment_url', $8->>'sheet_name', $8->>'row_number')
+        OR ((source->>'notice_url', source->>'attachment_url', source->>'sheet_name', source->>'row_number')
+          = ($8->>'notice_url', $8->>'attachment_url', $8->>'sheet_name', $8->>'row_number')
+          AND (NOT ($8 ? 'spine_award') OR source->>'price_cell' = $8->>'price_cell'))
       ))
     ORDER BY (price_id = $1) DESC, imported_at DESC, candidate_id
     LIMIT 1

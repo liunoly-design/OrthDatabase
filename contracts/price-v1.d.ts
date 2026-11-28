@@ -21,6 +21,16 @@ export interface PriceSource {
   row_number: number;
   price_cell: string;
   procurement_scope?: VerifiedProcurementScope;
+  spine_award?: {
+    subject_kind: "kit_category" | "kit" | "component";
+    category: string;
+    unit: "元/套" | "元/包" | "元/个";
+    announced_on: string;
+    bidding_group?: string;
+    qualification?: string;
+    subject_code?: string;
+    parent_system_code?: string;
+  };
   system_award?: {
     round_id: "GH-HD2021-1";
     system_code: string;
@@ -44,7 +54,8 @@ export interface VerifiedProcurementScope {
 type PricedSubject =
   | { subject_kind: "product_spec"; product_spec_id: string; kit_version_id: null }
   | { subject_kind: "kit"; product_spec_id: null; kit_version_id: string }
-  | { subject_kind: "kit_category"; product_spec_id: null; kit_version_id: null };
+  | { subject_kind: "kit_category"; product_spec_id: null; kit_version_id: null }
+  | { subject_kind: "component"; product_spec_id: null; kit_version_id: null };
 
 export type PublishedPriceSnapshot = PricedSubject & {
   contract_version: 1;

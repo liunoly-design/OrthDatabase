@@ -131,7 +131,9 @@ export function candidatePage(
   const changeLabel = {
     additional_evidence: "追加证据", official_correction: "官方更正", platform_correction: "平台误录纠错"
   };
-  const columns = Array.from({ length: 8 }, (_, index) => String.fromCharCode(65 + index));
+  const columns = Array.from({ length: Math.max(8, ...candidate.original_rows.map(row => row.cells.length)) },
+    (_, index) => index < 26 ? String.fromCharCode(65 + index) : "A" + String.fromCharCode(39 + index));
+  const spine = source.spine_award;
   const rows = candidate.original_rows.map(({ number, cells }) => `<tr><th scope="row">${number}</th>
     ${cells.map((cell, index) => {
       const isPrice = columns[index] + number === source.price_cell;
@@ -151,6 +153,9 @@ export function candidatePage(
       · ${h(candidate.service_fee_basis)}</p>
     ${source.system_award ? `<p>${h(source.system_award.round_id)} · 具体产品系统
       <code>${h(source.system_award.system_code)}</code> · ${h(source.system_award.system_type)} · ${h(source.system_award.category)}</p>` : ""}
+    ${spine ? `<p>GH-HD2022-1 · ${h(spine.category)} · ${h({ kit: "具体产品系统", kit_category: "产品系统类别", component: "部件" }[spine.subject_kind])}
+      · 公布日 ${h(spine.announced_on)}</p>
+      <p>${[spine.subject_code, spine.parent_system_code, spine.bidding_group, spine.qualification].filter(Boolean).map(value => h(value!)).join(" · ")}</p>` : ""}
     ${source.procurement_scope ? `<h2>拟发布的计价口径</h2><p>
       ${source.procurement_scope.tier === "alliance" ? h(source.procurement_scope.alliance_name ?? "联盟") : "省级"} ·
       ${h(source.procurement_scope.round_id ?? "")} · ${h(source.procurement_scope.coverage)} ·
@@ -171,6 +176,7 @@ export function candidatePage(
     <p><a href="${h(source.attachment_url)}">${h(source.attachment_title)}</a>
       · <a download href="/ops/candidates/${h(priceId)}/attachment">下载留档原表</a></p>
     <p>${source.attachment_format === "html" ? "" : "工作表 "}${h(source.sheet_name)} · 第 ${source.row_number} 行 · 价格格 ${h(source.price_cell)}</p>
+    ${spine ? `<p>SHA-256 <code>${h(source.sha256)}</code></p>` : ""}
     ${localAward ? `<p><a href="${h(localAward.url)}#page=${localAward.page}">${h(localAward.title)}</a>
       · PDF 第 ${localAward.page} 页 · 序号 ${localAward.serial_number} · SHA-256 ${h(localAward.sha256)}</p>` : ""}
     <div class="table"><table aria-label="原表表头与所选行">

@@ -9,6 +9,9 @@ import type { ProcurementFilters } from "./procurement-query.ts";
 const eventLabels = {
   submission: "申报",
   official_award: "正式中选",
+  provisional_award: "拟中选公示",
+  transition: "过渡采购",
+  catalog_update: "清单更新",
   annual_renewal: "年度续签",
   local_execution: "地方执行",
   product_information_maintenance: "产品信息维护",
@@ -54,6 +57,8 @@ function priceCard(price: ProcurementResponse["prices"][number]) {
 
 export function procurementPage(filters: ProcurementFilters, results: ProcurementResponse | null) {
   const { category, region, round_id, date } = filters;
+  const spine = category === "骨科脊柱" || round_id === "GH-HD2022-1" || round_id === "national-spine-lens-sports-renewal-2026";
+  const quoteRound = round_id ?? (spine ? "GH-HD2022-1" : null);
   const next = results?.next_price_cursor;
   const nextPage = next ? `/procurement?${new URLSearchParams({ ...filters, after: next })}#prices` : null;
   return `<!doctype html>
@@ -65,14 +70,17 @@ export function procurementPage(filters: ProcurementFilters, results: Procuremen
   ${siteHeader}
   <main>
     <h1>政策与执行价</h1>
-    <p><a href="/policies">进入政策文件库，搜索与下载全文</a></p>
+    <p><a href="/policies">进入政策文件库，搜索与下载全文</a>
+      · <a href="/procurement?category=骨科脊柱">骨科脊柱采购历史</a></p>
     <form action="/procurement" method="get" role="search" class="procurement-filters">
-      <label>品类<input name="category" placeholder="如人工关节" value="${h(category ?? "")}" maxlength="200"></label>
+      <label>品类<input name="category" placeholder="如骨科脊柱或人工关节" value="${h(category ?? "")}" maxlength="200"></label>
       <label>地区<input name="region" placeholder="如湖南省" value="${h(region ?? "")}" maxlength="200"></label>
       <label>采购轮次<input name="round_id" list="procurement-rounds" placeholder="如 GH-HD2024-1" value="${h(round_id ?? "")}" maxlength="200"></label>
       <datalist id="procurement-rounds">
         <option value="GH-HD2021-1">人工关节国采首轮</option>
         <option value="GH-HD2024-1">人工关节协议期满接续</option>
+        <option value="GH-HD2022-1">骨科脊柱国采首轮</option>
+        <option value="national-spine-lens-sports-renewal-2026">骨科脊柱等接续进度</option>
       </datalist>
       <label>查询日期<input name="date" type="date" value="${h(date ?? "")}"></label>
       <div><button type="submit">查询</button> <a href="/procurement">清除筛选</a></div>
@@ -80,7 +88,7 @@ export function procurementPage(filters: ProcurementFilters, results: Procuremen
     <p>政策按公开日期回看，价格按当地执行日期核对。请使用结果中的品类、地区和轮次名称筛选。</p>
     ${results ? `<section aria-labelledby="prices">
       <h2 id="prices">执行价</h2>
-      <p><a href="/catalog/quotes${round_id ? `?round_id=${encodeURIComponent(round_id)}` : ""}">按采购轮次查询已发布套价</a></p>
+      <p><a href="/catalog/quotes${quoteRound ? `?round_id=${encodeURIComponent(quoteRound)}` : ""}">按采购轮次查询已发布${spine ? "价格" : "套价"}</a></p>
       ${results.prices.map(priceCard).join("") || "<p>当前筛选暂无带地方执行依据的已发布价格。</p>"}
       ${nextPage ? `<p><a href="${h(nextPage)}">下一页价格</a></p>` : ""}
     </section>

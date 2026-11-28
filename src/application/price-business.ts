@@ -33,6 +33,9 @@ export function specificationQuote<T extends { evidence: unknown; procurement_sc
 }
 
 export function catalogQuote(price: CatalogPrice): PublicCatalogPrice {
-  if ("source" in price) return { ...price, source: priceNotice(price.source) };
+  if ("source" in price) {
+    const facts = "evidence" in price ? withoutEvidence(price) : price;
+    return { ...facts, source: priceNotice(price.source) };
+  }
   return price.subject_kind === "component" ? traceQuote(price) : specificationQuote(price);
 }

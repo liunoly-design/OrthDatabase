@@ -114,7 +114,7 @@ export type CatalogProductRead = Omit<CatalogProductResponse, "product" | "syste
   product: CatalogProduct;
   systems: { system: CatalogSystemSummary; members: CatalogMember[] }[];
   prices: CatalogPrice[];
-  component_prices: Extract<CatalogPrice, { subject_kind: "component" }>[];
+  component_prices: Exclude<Extract<CatalogPrice, { subject_kind: "component" }>, { source: unknown }>[];
 };
 
 async function findProduct(pool: Pool, { kind, namespace, value }: CatalogKey & { kind: ProductKind }) {
@@ -134,7 +134,7 @@ async function findProduct(pool: Pool, { kind, namespace, value }: CatalogKey & 
         FROM jsonb_array_elements_text(component.snapshot->'price_ids') AS reference(price_id)
         JOIN orth_catalog.catalog_price_v1 AS quote USING (price_id)
         WHERE $3 = 'product_spec'
-          AND quote.snapshot->>'subject_kind' = 'component'
+          AND quote.snapshot->>'subject_kind' = 'component' AND NOT (quote.snapshot ? 'source')
           AND quote.snapshot->'component' = component.snapshot->'key'
         ORDER BY quote.price_id COLLATE "C"
       ) AS component_prices,

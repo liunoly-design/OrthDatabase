@@ -3,16 +3,17 @@ import { readFile } from "node:fs/promises";
 import { downloadOfficialDocument } from "./official-download.ts";
 import { saveAttachment } from "./attachments.ts";
 import { attachmentRoot, connect } from "./database.ts";
-import { awardTableBytes, extractCandidate, htmlResultsParserVersion, parseImportManifest } from "./price-import.ts";
+import { awardTableBytes, extractCandidate, htmlResultsParserVersion, parseImportManifest, preflightSpineAward, type ImportManifest } from "./price-import.ts";
 import { parserVersion, skillVersion } from "./governance-input.ts";
 import { addCandidate, ImportConflict, publishedPriceId } from "./price-store.ts";
 import { supplyParserVersion } from "./supply-evidence.ts";
 import { firstJointSystemParserVersion } from "./joint-system-award.ts";
+import { isSpineAward, spineAwardParserVersion } from "./spine-award.ts";
 
 export async function collectPrice(manifestFile: string, resultsFile: string | undefined, databaseVariable: string, supplyFile?: string) {
   const manifest = parseImportManifest(JSON.parse(await readFile(manifestFile, "utf8")));
   const { source } = manifest;
-  const resultsParser = { html: htmlResultsParserVersion, xlsx: firstJointSystemParserVersion, xls: parserVersion }[
+  const resultsParser = isSpineAward(source) ? spineAwardParserVersion : { html: htmlResultsParserVersion, xlsx: firstJointSystemParserVersion, xls: parserVersion }[
     source.attachment_format ?? "xls"
   ];
   const taskId = randomUUID();
@@ -102,4 +103,53 @@ export async function collectPrice(manifestFile: string, resultsFile: string | u
     process.removeListener("SIGINT", interrupt);
     await pool.end();
   }
+}
+
+// The backfill uses the same worker role, staging table and candidate checks as
+// the single-row collector. Each small transaction can be safely replayed.
+export async function stageSpineAwardBatch(manifest: ImportManifest, document: Buffer, databaseVariable: string) {
+  const result = preflightSpineAward(manifest, document);
+  const { attachment, candidates } = result;
+  const { source } = manifest;
+  await saveAttachment(attachmentRoot(), source.sha256, attachment, source.attachment_format);
+  const pool = connect(databaseVariable);
+  try {
+    const client = await pool.connect();
+    try {
+      for (let offset = 0; offset < candidates.length; offset += 100) {
+        await client.query("BEGIN");
+        try {
+          await client.query(`
+            INSERT INTO orth_governance.collection_source (notice_url, notice_title, publisher)
+            VALUES ($1, $2, $3) ON CONFLICT (notice_url) DO NOTHING
+          `, [source.notice_url, source.notice_title, source.publisher]);
+          for (const candidate of candidates.slice(offset, offset + 100)) {
+            const { source } = candidate;
+            const taskId = randomUUID();
+            await client.query(`
+              INSERT INTO orth_governance.collection_task
+                (task_id, notice_url, attachment_url, sha256, sheet_name, row_number, skill_version, parser_version)
+              VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            `, [taskId, source.notice_url, source.attachment_url, source.sha256, source.sheet_name, source.row_number,
+              skillVersion, spineAwardParserVersion]);
+            await addCandidate(client, candidate);
+            await client.query(`
+              UPDATE orth_governance.collection_task
+              SET status = 'imported', candidate_id = $2, finished_at = clock_timestamp()
+              WHERE task_id = $1
+            `, [taskId, candidate.price_id]);
+          }
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        }
+      }
+    } finally {
+      client.release();
+    }
+  } finally {
+    await pool.end();
+  }
+  return result;
 }

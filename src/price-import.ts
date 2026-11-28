@@ -6,6 +6,7 @@ import type { PriceSource } from "../contracts/price-v1.d.ts";
 import type { Candidate } from "./price-store.ts";
 import { parseProcurementScope } from "./procurement-scope.ts";
 import { readFirstJointSystemRow, readFirstJointSystemSheet, validateFirstJointManifest } from "./joint-system-award.ts";
+import { isSpineAward, readSpineAwardRow, readSpineAwardSheet, validateSpineManifest } from "./spine-award.ts";
 
 function parseLocalAwardReference(input: unknown): PriceSource["local_award_reference"] {
   if (input === undefined) return undefined;
@@ -33,8 +34,12 @@ export function parseImportManifest(input: unknown) {
   const effectiveFrom = parseDate(manifest.effective_from, "effective_from");
   const format = manifest.attachment_format;
   if (format !== undefined && format !== "html" && format !== "xlsx") throw new Error("无法识别 attachment_format");
+  const spineColumn = manifest.spine_price_column;
+  if (spineColumn !== undefined && spineColumn !== "F" && spineColumn !== "H" && spineColumn !== "I" && spineColumn !== "M") {
+    throw new Error("无法识别脊柱首轮计价列");
+  }
   const rowNumber = manifest.row_number;
-  const firstDataRow = format === "html" ? 2 : format === "xlsx" ? 3 : 5;
+  const firstDataRow = spineColumn !== undefined || format === "html" ? 2 : format === "xlsx" ? 3 : 5;
   if (typeof rowNumber !== "number" || !Number.isInteger(rowNumber) ||
       rowNumber < firstDataRow || rowNumber > 65536) {
     throw new Error("row_number 必须是有效的明细行号");
@@ -54,7 +59,7 @@ export function parseImportManifest(input: unknown) {
     sha256: text("sha256"),
     sheet_name: text("sheet_name"),
     row_number: rowNumber,
-    price_cell: `G${rowNumber}`,
+    price_cell: `${spineColumn ?? "G"}${rowNumber}`,
     ...(procurementScope ? { procurement_scope: procurementScope } : {})
   };
   if (!/^[a-f0-9]{64}$/.test(source.sha256)) throw new Error("sha256 必须是 64 位小写十六进制摘要");
@@ -67,7 +72,8 @@ export function parseImportManifest(input: unknown) {
     effective_from: effectiveFrom,
     service_fee_basis: text("service_fee_basis")
   };
-  if (format === "xlsx") validateFirstJointManifest(result);
+  if (spineColumn) validateSpineManifest(result);
+  else if (format === "xlsx") validateFirstJointManifest(result);
   return result;
 }
 
@@ -84,9 +90,10 @@ export function awardTableBytes(source: PriceSource, document: Buffer) {
   return Buffer.from(tables[0][0], "utf8");
 }
 
-type ResultSheet = { sheet: WorkSheet; headerRows: number[]; productColumn?: string; applicantColumn?: string };
+type ResultSheet = { sheet: WorkSheet; headerRows: number[]; productColumn?: string; applicantColumn?: string; lastColumn?: number };
 
 function readResults(source: PriceSource, attachment: Buffer): ResultSheet {
+  if (isSpineAward(source)) return readSpineAwardSheet(source, attachment);
   if (source.attachment_format === "xlsx") return readFirstJointSystemSheet(attachment);
   if (source.attachment_format === "html") {
     const workbook = read(attachment.toString("utf8"), { type: "string", cellHTML: false });
@@ -119,34 +126,65 @@ export function extractHtmlAwardCandidates(manifest: ImportManifest, table: Buff
   }
   if (sha256(table) !== source.sha256) throw new Error("原表与导入清单的 SHA-256 不一致");
   const results = readResults(source, table);
+  const column = source.price_cell.replace(/\d+$/, "");
   const lastRow = utils.decode_range(results.sheet["!ref"]!).e.r + 1;
   return Array.from({ length: lastRow - 1 }, (_, index) => {
     const rowNumber = index + 2;
-    return candidateFromResults({ ...manifest, source: { ...source, row_number: rowNumber, price_cell: `G${rowNumber}` } }, results);
+    return candidateFromResults({ ...manifest, source: { ...source, row_number: rowNumber, price_cell: `${column}${rowNumber}` } }, results);
   });
+}
+
+// Preflight one pinned original once, preserving both accepted and rejected coordinates.
+export function preflightSpineAward(manifest: ImportManifest, document: Buffer) {
+  const { source } = manifest;
+  if (!isSpineAward(source)) throw new Error("预检须使用脊柱首轮正式结果清单");
+  const attachment = awardTableBytes(source, document);
+  if (sha256(attachment) !== source.sha256) throw new Error("原表与导入清单的 SHA-256 不一致");
+  const results = readSpineAwardSheet(source, attachment);
+  const column = source.price_cell.replace(/\d+$/, "");
+  const end = utils.decode_range(results.sheet["!ref"]!).e.r + 1;
+  const candidates: Candidate[] = [];
+  const excluded: { row: number; cell: string; reason: string }[] = [];
+  let emptyRows = 0;
+  for (let row = 2; row <= end; ++row) {
+    const sourceRow = { ...source, row_number: row, price_cell: column + row };
+    if (!results.sheet["A" + row]?.v && !results.sheet[sourceRow.price_cell]?.v) {
+      ++emptyRows;
+      continue;
+    }
+    try {
+      candidates.push(candidateFromResults({ ...manifest, source: sourceRow }, results));
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      excluded.push({ row, cell: sourceRow.price_cell, reason: error.message });
+    }
+  }
+  return { attachment, candidates, excluded, emptyRows };
 }
 
 function candidateFromResults(
   manifest: ImportManifest,
-  { sheet, headerRows, productColumn = "B", applicantColumn = "E" }: ResultSheet,
+  { sheet, headerRows, productColumn = "B", applicantColumn = "E", lastColumn = 7 }: ResultSheet,
   supplyWorkbook?: Buffer
 ): Candidate {
   const { supply, change, governance, region, effective_from, service_fee_basis } = manifest;
   const { sheet_name: sheetName, row_number: rowNumber, price_cell: priceCell } = manifest.source;
-  const concrete = manifest.source.attachment_format === "xlsx" ? readFirstJointSystemRow(sheet, rowNumber) : null;
-  const source = concrete ? { ...manifest.source, system_award: concrete.award } : manifest.source;
+  const spine = isSpineAward(manifest.source) ? readSpineAwardRow(sheet, manifest.source) : null;
+  const concrete = !spine && manifest.source.attachment_format === "xlsx" ? readFirstJointSystemRow(sheet, rowNumber) : null;
+  const source = { ...manifest.source, ...(concrete && { system_award: concrete.award }),
+    ...(spine && { spine_award: spine.award }) };
 
   const productSystem = sheet[`${productColumn}${rowNumber}`]?.v;
   const applicant = sheet[`${applicantColumn}${rowNumber}`]?.v;
-  const parsedAmount = concrete ? concrete.amount : sheet[priceCell]?.v;
+  const parsedAmount = spine ? spine.amount : concrete ? concrete.amount : sheet[priceCell]?.v;
   const amountText = typeof parsedAmount === "number" ? parsedAmount.toFixed(2) : "";
   const validAmount = typeof parsedAmount === "number" && /^\d{1,10}\.\d{2}$/.test(amountText) &&
     parsedAmount > 0 && Number(amountText) === parsedAmount;
-  if (!Number.isSafeInteger(sheet[`A${rowNumber}`]?.v) ||
+  if ((!spine && !Number.isSafeInteger(sheet[`A${rowNumber}`]?.v)) ||
       typeof productSystem !== "string" || !productSystem.trim() ||
       typeof applicant !== "string" || !applicant.trim() ||
       !validAmount ||
-      sheet[priceCell].f) {
+      sheet[priceCell]?.f) {
     throw new Error(`所选位置 ${sheetName}!${priceCell} 不是有效的产品系统中选价`);
   }
 
@@ -159,10 +197,10 @@ function candidateFromResults(
       manifest.governance.category_composition.product_system !== productSystem.trim()) {
     throw new Error("类别组成与原表产品系统类别不一致");
   }
-  const identity = [source.notice_url, source.attachment_url, source.sha256, sheetName, rowNumber];
+  const identity = [source.notice_url, source.attachment_url, source.sha256, sheetName, rowNumber, ...(spine ? [priceCell] : [])];
   const originalRows = [...headerRows, rowNumber].map((number) => ({
     number,
-    cells: Array.from({ length: 8 }, (_, column) => {
+    cells: Array.from({ length: lastColumn + 1 }, (_, column) => {
       const cell = sheet[utils.encode_cell({ r: number - 1, c: column })];
       return cell?.w ?? String(cell?.v ?? "");
     })
@@ -189,7 +227,7 @@ function candidateFromResults(
     amount: amountText,
     product_system: productSystem.trim(),
     applicant: applicant.trim(),
-    source, change, governance: details, region, effective_from, service_fee_basis,
+    source, change, governance: details, region, effective_from, service_fee_basis: spine?.feeBasis ?? service_fee_basis,
     original_rows: originalRows
   };
 }

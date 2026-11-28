@@ -77,3 +77,5 @@
 治理端使用原表与导入清单，应用端使用发布快照检查字段和值。`published_at` 在数据库发布时生成。 [原表](../samples/hunan-joint-results.xls) · [导入清单](../samples/hunan-joint-results.json) · [发布快照](../samples/hunan-joint-results.published.json)
 
 样本来自湘医保函〔2024〕48 号附件 1 的 `Sheet1!G5`，为天津正天医疗器械有限公司的合金-聚乙烯类髋关节产品系统，金额 **5896.00 元/套**，价格编码 `aj_8ccf6bc8657afcaaa14a3a3e901056fc`。 [湖南省医保局执行通知](https://ybj.hunan.gov.cn/ybj/first113541/firstF/f3113607/202409/t20240919_33458275.html) · [官方原表](https://ybj.hunan.gov.cn/ybj/first113541/firstF/f3113607/202409/33458275/files/0ac80457057341528553dae98aee88b0.xls)
+
+GH-HD2022-1 的 `subject_kind` 可为 `kit_category`、`kit` 或 `component`。历史价格复用 `product_system` 作为原表计价对象显示名，具体组套使用 `kit_version_id`。部件的原编号及所在组套由价格出处投影提供。骨水泥保留包装重量和元/包，其他组套或部件分别按元/套与元/个。发布类别或部件报价不生成独立品规价格。公告发布和价格执行日期各有自己的证据。

@@ -1,4 +1,4 @@
-import type { PublicPrice, PublishedPriceSnapshot, WorkbookEvidence } from "./price-v1.d.ts";
+import type { EvidenceReference, PublicPrice, PublishedPriceSnapshot, WorkbookEvidence } from "./price-v1.d.ts";
 import type { PublicTracePriceDetail, SpecificationIdentifier, TracePriceDetail, WithoutEvidence } from "./specification-v1.d.ts";
 
 export interface CatalogKey {
@@ -73,7 +73,12 @@ type CatalogSpecificationPrice = Omit<Extract<TracePriceDetail, { subject_kind: 
   unit: string | null;
 };
 
-export type CatalogPrice = PublishedPriceSnapshot | CatalogSpecificationPrice |
+type SpineComponentPrice = Extract<PublishedPriceSnapshot, { subject_kind: "component" }> & {
+  component: CatalogKey;
+  evidence: EvidenceReference[];
+};
+
+export type CatalogPrice = Exclude<PublishedPriceSnapshot, { subject_kind: "component" }> | SpineComponentPrice | CatalogSpecificationPrice |
   Extract<TracePriceDetail, { subject_kind: "component" }>;
 type PublicCatalogCategoryPrice = Omit<PublicPrice, "published_at">;
 type PublicCatalogSpecificationPrice = Omit<Extract<PublicTracePriceDetail, { subject_kind: "product_spec" }>, "unit"> & {
