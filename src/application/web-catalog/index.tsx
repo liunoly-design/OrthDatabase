@@ -953,7 +953,7 @@ function ProcurementTopicsPage() {
   return <>
     <header className="catalog-query-hero">
       <h1>集采专题</h1>
-      <p className="catalog-muted">按轮次显示已发布价格的适用地区和计价对象。地方执行日期以各地公告为准。</p>
+      <p className="catalog-muted">按轮次显示已发布历史价格的适用地区和计价对象。地方执行日期以各地公告为准。</p>
     </header>
     {result.data ? <div className="catalog-topic-grid">
       {result.data.topics.map(({ category, rounds }) => <Card key={category} className="catalog-topic"

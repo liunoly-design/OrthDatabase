@@ -183,6 +183,11 @@ test("两地金额由真实原件导入、复核和发布，各自按执行日�
   const home = await fetch(base).then(response => response.text());
   assert.match(home, /href="\/topics">集采专题<\/a>/);
   assert.equal((await fetch(base + "/topics")).status, 200);
+  for (const alias of ["/topics/", "/TOPICS"]) {
+    const redirect = await fetch(base + alias, { redirect: "manual" });
+    assert.equal(redirect.status, 308);
+    assert.equal(redirect.headers.get("location"), "/topics");
+  }
 
   assert.deepEqual((await query({ date: "2024-10-11" })).prices, []);
   const { prices: [fujian, ...rest], events: fujianEvents } = await query({ date: "2024-10-12" });

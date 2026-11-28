@@ -40,7 +40,9 @@ const json = async (url, headers) => {
 };
 const client = path => json(app + path);
 const search = conditions => client(query("/api/v1/catalog/search", conditions));
-const screenshot = (page, name) => page.screenshot({ path: screens + "/" + name + ".png", animations: "disabled" });
+const screenshot = (page, name, fullPage = false) => page.screenshot({
+  path: screens + "/" + name + ".png", animations: "disabled", fullPage
+});
 const fits = async page => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), page.url());
 
 async function open(width, operator = false) {
@@ -114,6 +116,11 @@ async function topics(page, width) {
     await exact(page, "heading", "政策与采购进度").waitFor();
     await fits(page);
     await page.goBack();
+    await quote.click();
+    await page.locator("[data-catalog-results] article").first().waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("round_id"), firstRound);
+    await fits(page);
+    await page.goBack();
     await exact(page, "heading", "集采专题").waitFor();
   }
   const emptyRounds = page.getByText("暂无已发布价格", { exact: true });
@@ -121,6 +128,7 @@ async function topics(page, width) {
   assert.ok(await emptyRounds.count() >= 3);
   await fits(page);
   await screenshot(page, "topics-" + width);
+  if (width === 390) await screenshot(page, "topics-390-full", true);
 }
 
 async function dealer(page, width) {
@@ -181,6 +189,14 @@ async function manufacturer(page, width) {
   await fits(page);
   await screenshot(page, "manufacturer-spec-" + width);
 
+  await page.goto(app + query("/catalog/search", { q: "GH0101003129" }));
+  await exact(page, "link", "Glory柄XPE金聚全髋").click();
+  await exact(page, "heading", "Glory柄XPE金聚全髋").waitFor();
+  const hierarchy = exact(page, "region", "产品层级");
+  await exact(hierarchy, "link", component.objects[0].name).waitFor();
+  await fits(page);
+  await screenshot(page, "manufacturer-system-" + width);
+
   await page.goto(app + "/catalog/quotes/" + hubei);
   await page.getByText("计价单位未披露", { exact: true }).waitFor();
   await page.getByRole("link", { name: /系统表.*AA9734/ }).first().waitFor();
@@ -214,6 +230,8 @@ async function hospital(page, width, spec) {
 
   const dossier = await client(archive(spec).replace("/catalog/", "/api/v1/catalog/"));
   assert.deepEqual(dossier.hospital_records, []);
+  const multiModelNotice = await client(query("/api/v1/prices", { q: "XJTF(GK)2026ZF240" }));
+  assert.deepEqual(multiModelNotice.prices, []);
   await page.goto(app + archive(spec) + "?tab=hospital");
   await page.getByText("暂无本对象的已核验医院采购或执行记录", { exact: true }).waitFor();
   await fits(page);
@@ -258,33 +276,50 @@ async function accountsPoliciesFeedback(page, operator, width) {
   await page.getByLabel("访问密钥").waitFor();
   assert.equal((await page.request.get(app + "/api/v1/account/favorites")).status(), 401);
 
-  await page.goto(app + "/catalog/quotes/" + share);
-  await exact(page, "button", "提交反馈").click();
-  const dialog = exact(page, "dialog", "提交反馈");
-  const message = "隔离验收 " + width + " " + randomUUID().slice(0, 8) + " · 请核对湖南 Sheet1 G5。";
-  await dialog.getByLabel("反馈说明").fill(message);
-  const submitted = page.waitForResponse(reply => reply.url() === app + "/api/v1/feedback");
-  await exact(dialog, "button", "提交反馈").click();
-  const reply = await submitted;
-  assert.equal(reply.status(), 201);
-  const { id } = reply.request().postDataJSON();
-  assert.equal((await fetch(ops + "/ops/feedback/data/items/" + id)).status, 401);
+  const feedbackItems = ops + "/ops/feedback/data/items";
+  const prefix = "隔离验收 " + width + " ";
+  const queue = () => json(feedbackItems, { authorization });
+  const load = id => json(feedbackItems + "/" + id, { authorization });
+  const { items } = await queue();
+  const details = await Promise.all(items.map(item => load(item.id)));
+  const previous = details.find(item => item.message.startsWith(prefix) &&
+    item.customer_path === "/catalog/quotes/" + share);
+
+  let id = previous?.id;
+  let message = previous?.message;
+  if (!previous) {
+    await page.goto(app + "/catalog/quotes/" + share);
+    await exact(page, "button", "提交反馈").click();
+    const dialog = exact(page, "dialog", "提交反馈");
+    message = prefix + randomUUID().slice(0, 8) + " · 请核对湖南 Sheet1 G5。";
+    await dialog.getByLabel("反馈说明").fill(message);
+    const submitted = page.waitForResponse(reply => reply.url() === app + "/api/v1/feedback");
+    await exact(dialog, "button", "提交反馈").click();
+    const reply = await submitted;
+    assert.equal(reply.status(), 201);
+    ({ id } = reply.request().postDataJSON());
+  }
+  assert.equal((await fetch(feedbackItems + "/" + id)).status, 401);
+  const index = (await queue()).items.findIndex(item => item.id === id);
+  assert.ok(index >= 0);
   await operator.goto(ops + "/ops/feedback");
-  await operator.getByRole("button", { name: /查看反馈/ }).first().click();
+  await operator.getByRole("button", { name: /查看反馈/ }).nth(index).click();
   const feedback = exact(operator, "dialog", "反馈详情");
   await feedback.getByText(message).waitFor();
   assert.equal(await exact(feedback, "link", "查看原价格").getAttribute("href"), app + "/catalog/quotes/" + share);
-  await feedback.getByLabel("处理状态").click();
-  await operator.getByRole("option", { name: "已处理", exact: true }).click();
-  await feedback.getByLabel("处理说明").fill("已回查湖南原表 G5 与发布版本。");
-  await exact(feedback, "button", "保存处理状态").click();
-  await feedback.getByText("处理状态已保存。", { exact: true }).waitFor();
-  const detail = await json(ops + "/ops/feedback/data/items/" + id, { authorization });
+  if (previous?.status !== "resolved") {
+    await feedback.getByLabel("处理状态").click();
+    await operator.getByRole("option", { name: "已处理", exact: true }).click();
+    await feedback.getByLabel("处理说明").fill("已回查湖南原表 G5 与发布版本。");
+    await exact(feedback, "button", "保存处理状态").click();
+    await feedback.getByText("处理状态已保存。", { exact: true }).waitFor();
+  }
+  const detail = await load(id);
   assert.equal(detail.status, "resolved");
   assert.equal(detail.history[0].status, "resolved");
   await fits(operator);
   await screenshot(operator, "feedback-resolved-" + width);
-  return { id, citations: paths };
+  return { id, citations: paths, submission: previous ? "existing receipt rechecked" : "submitted and processed" };
 }
 
 async function operations(page, width) {

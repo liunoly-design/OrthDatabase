@@ -35,7 +35,9 @@ interface CoverageRow {
 }
 
 export async function queryProcurementTopics(pool: Pool): Promise<ProcurementTopicsResponse> {
-  const roundIds = [...new Set(topics.flatMap(({ rounds }) => rounds.map(([roundId]) => roundId)))];
+  // Keep the shared renewal policy-only until its price projection distinguishes the categories.
+  const priceRounds = topics.flatMap(({ rounds }) => rounds.map(([roundId]) => roundId))
+    .filter(roundId => roundId !== sportsRenewal);
   const { rows } = await pool.query<CoverageRow>(`
     SELECT price.round_id, price.region, price.subject_kind,
       price.source#>>'{sports_award,basis}' AS sports_basis,
@@ -45,7 +47,7 @@ export async function queryProcurementTopics(pool: Pool): Promise<ProcurementTop
       AND NOT EXISTS (SELECT 1 FROM orth_catalog.price_v1 AS successor WHERE successor.supersedes_price_id = price.price_id)
     GROUP BY price.round_id, price.region, price.subject_kind, sports_basis, spine_pack
     ORDER BY price.round_id, (price.region <> '全国'), price.region COLLATE "C", price.subject_kind, sports_basis, spine_pack
-  `, [roundIds]);
+  `, [priceRounds]);
 
   return { contract_version: 1, topics: topics.map(({ category, rounds }) => ({
     category,

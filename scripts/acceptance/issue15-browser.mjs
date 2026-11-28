@@ -222,11 +222,14 @@ async function historical(page, width) {
   await page.getByRole("link", { name: /中选部件.*M2/ }).waitFor();
   await page.getByText(/674(?:\.00)? 元\/个/).first().waitFor();
   await fits(page, width);
-  const previous = JSON.parse(await readFile(dir + "historical-regression-prices.json", "utf8"));
-  if (previous.length === 4) {
-    await page.goto(quote(previous[2]));
+  const previous = replay.release
+    ? (await (await fetch(app + "/api/v1/prices?round_id=trauma-henan-alliance-2021&q=185294")).json()).prices.map(row => row.price_id)
+    : JSON.parse(await readFile(dir + "historical-regression-prices.json", "utf8")).slice(2);
+  if (replay.release) assert.equal(previous.length, 2);
+  if (previous.length === 2) {
+    await page.goto(quote(previous[0]));
     await role(page, "heading", "同品规各地执行记录").waitFor();
-    await page.locator("a[href^='/catalog/quotes/" + previous[3] + "']").click();
+    await page.locator("a[href^='/catalog/quotes/" + previous[1] + "']").click();
     await page.getByRole("link", { name: /M1958/ }).waitFor();
     await fits(page, width);
   }
