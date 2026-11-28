@@ -7,11 +7,12 @@ import { pipeline } from "node:stream/promises";
 import express from "express";
 import type { ErrorRequestHandler, Request } from "express";
 import type { Pool } from "pg";
+import type { UdiSourcePublication, UdiSourceReceipt } from "../contracts/udi-source-v1.d.ts";
 import type { WebNmpaRecord } from "../contracts/catalog-web-v1.d.ts";
 import { attachmentPath, saveAttachment, sha256 } from "./attachments.ts";
 import { deviceKeyPattern, mapUdiDevice, udiBusinessFields, udiMapping } from "./udi-mapping.ts";
 import type { UdiPreflight } from "./udi-mapping.ts";
-import { verifyUdiPackage } from "./udi-package.ts";
+import { verifyNestedUdiPackage, verifyUdiPackage } from "./udi-package.ts";
 import type { UdiPackageSelection } from "./udi-package.ts";
 
 const batches = "orth_governance.udi_batch";
@@ -132,7 +133,13 @@ function readIntake(body: Record<string, unknown>) {
   return { kind, ...source, fileName, bytes } as const;
 }
 
-type PackageMetadata = { release: string; archiveSha: string; expectedMd5: string; rows: unknown[] };
+type PackageMetadata = {
+  release: string;
+  archiveSha: string;
+  expectedMd5: string;
+  nested: { member: string; sha256: string } | null;
+  rows: unknown[];
+};
 
 function packageMetadata(body: unknown): PackageMetadata {
   const manifest = body as Record<string, unknown> | null;
@@ -145,7 +152,15 @@ function packageMetadata(body: unknown): PackageMetadata {
       !manifest.records.length || manifest.records.length > 10_000) {
     throw new UdiRequestError(400, "官方包清单须含版本、原件指纹、公告 MD5 及 1 至 10000 条原始记录");
   }
-  return { release, archiveSha, expectedMd5, rows: manifest.records };
+  const member = manifest.nestedArchive;
+  const nestedSha = manifest.nestedSha256;
+  if ((member !== undefined || nestedSha !== undefined) &&
+      (typeof member !== "string" || !/^UDID_DAY_UPDATE_[0-9]{8}\.zip$/.test(member) ||
+        typeof nestedSha !== "string" || !digestPattern.test(nestedSha))) {
+    throw new UdiRequestError(400, "日包路径或内容指纹无效");
+  }
+  const nested = typeof member === "string" && typeof nestedSha === "string" ? { member, sha256: nestedSha } : null;
+  return { release, archiveSha, expectedMd5, nested, rows: manifest.records };
 }
 
 async function checkArchive(dataDir: string, { archiveSha, expectedMd5 }: PackageMetadata) {
@@ -158,8 +173,14 @@ async function checkArchive(dataDir: string, { archiveSha, expectedMd5 }: Packag
   }
   if (!bytes.isFile()) throw new UdiRequestError(409, "官方 ZIP 原件不可用");
   const md5 = createHash("md5");
-  for await (const chunk of createReadStream(file)) md5.update(chunk);
-  if (md5.digest("hex") !== expectedMd5) throw new UdiRequestError(409, "官方 ZIP 与公告 MD5 不一致");
+  const sha = createHash("sha256");
+  for await (const chunk of createReadStream(file)) {
+    md5.update(chunk);
+    sha.update(chunk);
+  }
+  if (md5.digest("hex") !== expectedMd5 || sha.digest("hex") !== archiveSha) {
+    throw new UdiRequestError(409, "官方 ZIP 与公告 MD5 或本地 SHA-256 不一致");
+  }
   return file;
 }
 
@@ -248,11 +269,15 @@ async function preflight(pool: Pool, dataDir: string, operator: string, body: Re
     if (manifest) {
       const file = await checkArchive(dataDir, manifest);
       const selection = packageSelection(manifest);
-      if (!await verifyUdiPackage(file, selection).catch(() => false)) {
+      const matched = manifest.nested
+        ? await verifyNestedUdiPackage(file, manifest.nested, selection).catch(() => false)
+        : await verifyUdiPackage(file, selection).catch(() => false);
+      if (!matched) {
         throw new UdiRequestError(409, "清单的设备字段、成员文件或序号与 ZIP 原件不一致");
       }
       rows = selection.map(({ member, ordinal, device }) => {
-        const location = `${member} · device 第 ${ordinal} 条`;
+        const memberPath = manifest.nested ? manifest.nested.member + " / " + member : member;
+        const location = `${memberPath} · device 第 ${ordinal} 条`;
         return mapUdiDevice(device, location, { url, title: "国家药监局 UDI 数据发布包", location });
       });
     } else if (!error && deviceKey) {
@@ -356,6 +381,16 @@ async function readRecord(pool: Pool, id: string): Promise<UdiRecord> {
   return { ...row, raw: udiBusinessFields(row.raw), batch: await readBatch(pool, key[0]) };
 }
 
+function sampleReleaseInput(body: Record<string, unknown> | undefined) {
+  const batch = body?.batch_id;
+  const baseline = body?.base_release_id;
+  if (body?.scope !== "sample" || typeof batch !== "string" || !uuid.test(batch) ||
+      (baseline !== null && (typeof baseline !== "string" || !uuid.test(baseline)))) {
+    throw new UdiRequestError(400, "请选择样例作用域、导入批次和前一来源版本");
+  }
+  return [batch, baseline] as const;
+}
+
 export function createUdiRouter(pool: Pool, publisher: Pool, dataDir: string, operator: string) {
   const router = express.Router();
   router.get("/", (_req, res) => { res.sendStatus(204); });
@@ -387,6 +422,21 @@ export function createUdiRouter(pool: Pool, publisher: Pool, dataDir: string, op
   router.get("/records/:id", async (req, res) => { res.json(await readRecord(pool, req.params.id)); });
   router.post("/preflight", express.json({ limit: "22mb" }), async (req, res) => {
     res.json(await preflight(pool, dataDir, operator, req.body));
+  });
+  router.post("/source-releases/preview", express.json({ limit: "8kb" }), async (req, res) => {
+    const { rows: [{ receipt }] } = await pool.query<{ receipt: UdiSourceReceipt | null }>(
+      "SELECT orth_catalog.udi_source_receipt($1,$2) AS receipt", [...sampleReleaseInput(req.body)]);
+    if (!receipt) throw new UdiRequestError(404, "未找到官方包批次或来源版本");
+    res.json(receipt);
+  });
+  router.post("/source-releases", express.json({ limit: "8kb" }), async (req, res) => {
+    const inputs = sampleReleaseInput(req.body);
+    const note = inputText(req.body, "note", 500, true);
+    if (req.body?.evidence_checked !== true) throw new UdiRequestError(400, "请先核对样例批次回执");
+    const { rows: [{ release }] } = await publisher.query<{ release: UdiSourcePublication | null }>(
+      "SELECT orth_catalog.publish_udi_source_sample($1,$2,$3,$4) AS release", [...inputs, operator, note]);
+    if (!release) throw new UdiRequestError(409, "批次有异常、原件证据冲突或基线已经切换");
+    res.json(release);
   });
   router.post("/records/:id/confirm", express.json({ limit: "8kb" }), async (req, res) => {
     const note = inputText(req.body, "note", 500, true);
