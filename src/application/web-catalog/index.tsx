@@ -1,6 +1,7 @@
 import { FeedbackButton, FeedbackPage } from "./feedback.tsx";
 import { feedbackPriceId, type FeedbackContext } from "../../feedback-contract.ts";
 import { dossierFields, dossierTabs } from "../../catalog-dossier-fields.ts";
+import { sportsPriceLabels, sportsRound } from "../../sports-procurement.ts";
 import { catalogTheme } from "../../web-ant-theme.ts";
 import { Alert, Button, Card, Collapse, ConfigProvider, Descriptions, Empty, Form, Input, Pagination, Select, Spin, Table, Tabs, Tag } from "antd";
 import type { DescriptionsProps, TableColumnsType } from "antd";
@@ -846,6 +847,7 @@ function QuotePage() {
           {quote.spine_award.qualification && <p>原表计价备注 {quote.spine_award.qualification}</p>}
           <p>首轮历史报价 · <a href="/procurement?category=骨科脊柱&amp;round_id=GH-HD2022-1">查看采购政策与适用范围</a></p>
         </>}
+        {quote.sports_award && <SportsPriceEvidence award={quote.sports_award} />}
         {quote.trauma_award && <TraumaPriceEvidence award={quote.trauma_award} round={quote.round_id} />}
         {quote.attachment && <p><DossierSource source={quote.attachment} /></p>}
         {quote.attachment_sha256 && <p>SHA-256 <code>{quote.attachment_sha256}</code></p>}
@@ -881,6 +883,40 @@ function QuotePage() {
     </section> : result.error === 404
       ? <StateMessage><Empty description="暂无这条已发布价格" /></StateMessage>
       : <ArchiveState error={result.error} retry={result.retry} />}
+  </>;
+}
+
+function SportsPriceEvidence({ award }: { award: NonNullable<WebPriceDetail["sports_award"]> }) {
+  type Configuration = typeof award.configurations[number];
+  const items: DescriptionsProps["items"] = [
+    { key: "basis", label: "价格来源", children: sportsPriceLabels[award.basis] },
+    { key: "category", label: "产品类别", children: award.category },
+    { key: "registrant", label: "医疗器械注册人", children: award.registrant },
+    { key: "registration", label: "注册证", children: award.registration ?? "原表未披露" },
+    { key: "code", label: "产品编码", children: award.product_code ?? "原表未披露" },
+    { key: "amount", label: "原表金额", children: award.amount_text },
+    { key: "unit", label: "实物计价单位", children: award.unit === "元" ? "原表未披露" : award.unit },
+    { key: "volume", label: "计价配置体积", children: award.volume_cm3 ? `${award.volume_cm3} cm³` : "原表未披露" },
+    { key: "version", label: "公告版本", children: award.source_version }
+  ];
+  if (award.bidding_group) items.push({ key: "group", label: "竞价单元", children: award.bidding_group });
+  if (award.model) items.push({ key: "model", label: "型号", children: award.model });
+  const columns: TableColumnsType<Configuration> = [
+    { title: "原表行", dataIndex: "row_number", width: 82 },
+    { title: "规格", dataIndex: "specification", width: 160, render: (value: string | null) => value ?? "未披露" },
+    { title: "型号", dataIndex: "model", width: 160, render: (value: string | null) => value ?? "未披露" },
+    { title: "医保品规编码", dataIndex: "specification_code", width: 225, render: (value: string | null) => value ?? "未披露" }
+  ];
+  const topic = new URLSearchParams({ category: "运动医学", round_id: sportsRound });
+  return <>
+    <Descriptions column={{ xs: 1, sm: 2 }} size="small" items={items} />
+    {award.configurations.length > 0 && <>
+      <h3>同部件标识及注册证关联的规格</h3>
+      <p>下表取自规格型号信息表 B、E、M、N、P 列。金额来自部件信息表。</p>
+      <Table<Configuration> aria-label="关联规格" size="small" columns={columns} dataSource={award.configurations}
+        rowKey="row_number" pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }} scroll={{ x: 627 }} />
+    </>}
+    <p><a href={pathWith("/procurement", topic)}>查看采购政策与适用范围</a></p>
   </>;
 }
 

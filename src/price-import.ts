@@ -48,7 +48,7 @@ export function parseImportManifest(input: unknown) {
   const localAward = parseLocalAwardReference(manifest.local_award_reference);
   const region = text("region");
   const procurementScope = parseProcurementScope(manifest.procurement_scope, region, null, true);
-  const source: PriceSource = {
+  const source: PriceSource & { attachment_format?: "html" | "xlsx" } = {
     publisher: text("publisher"),
     notice_title: text("notice_title"),
     notice_url: officialUrl("notice_url"),

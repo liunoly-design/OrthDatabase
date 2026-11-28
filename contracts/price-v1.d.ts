@@ -24,13 +24,40 @@ export interface TraumaAward {
   product_row: number | null;
 }
 
+export type SportsPriceBasis = "national_category" | "national_supply" | "local_component" | "local_supplement";
+
+export interface SportsAward {
+  basis: SportsPriceBasis;
+  category: string;
+  category_number: string | null;
+  bidding_group: string | null;
+  registrant: string;
+  registration: string | null;
+  product_code: string | null;
+  model: string | null;
+  amount_text: string;
+  volume_cm3: string | null;
+  unit: string;
+  pack_quantity: number | null;
+  source_version: string;
+  coverage: string;
+  effective_to: string | null;
+  page?: number;
+  configurations: {
+    row_number: number;
+    specification_code: string | null;
+    specification: string | null;
+    model: string | null;
+  }[];
+}
+
 export interface PriceSource {
   publisher: string;
   notice_title: string;
   notice_url: string;
   attachment_title: string;
   attachment_url: string;
-  attachment_format?: "html" | "xlsx";
+  attachment_format?: "html" | "xlsx" | "pdf" | "docx";
   local_award_reference?: LocalAwardReference;
   sha256: string;
   sheet_name: string;
@@ -38,6 +65,7 @@ export interface PriceSource {
   price_cell: string;
   procurement_scope?: VerifiedProcurementScope;
   trauma_award?: TraumaAward;
+  sports_award?: SportsAward;
   spine_award?: {
     subject_kind: "kit_category" | "kit" | "component";
     category: string;
@@ -191,6 +219,8 @@ export type PublicPriceWithCorrection = PublicPrice & {
 
 export type PriceSearchResult = PublicPriceWithCorrection & {
   published_group: string | null;
+  sports_basis?: SportsPriceBasis;
+  sports_configuration?: string | null;
 };
 
 export interface PriceSearchFilters {

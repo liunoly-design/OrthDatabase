@@ -12,6 +12,7 @@ import {
   priceExecutionDisclosure, pricePolicyLinks, priceSubjectLabels, procurementPricePeriod
 } from "./price-card.ts";
 import { queryProcurementPriceContexts, readPriceSnapshot, type ProcurementPriceContext } from "./procurement-query.ts";
+import { sportsPriceLabels, sportsRound } from "../sports-procurement.ts";
 import { isTraumaRound, searchQuotePrices } from "./price-query.ts";
 import {
   catalogSystemStatus, priceSystemFilters, queryCatalogPrice, queryCatalogPricedComponents, queryCatalogSystem,
@@ -59,18 +60,22 @@ function priceCard(
   const params = returnTo ? "?" + new URLSearchParams({ quote_results: returnTo }) : "";
   const spine = price.round_id === "GH-HD2022-1";
   const trauma = isTraumaRound(price.round_id);
-  const detail = spine || trauma ? `/catalog/quotes/${code}${params}` : `/prices/${code}`;
+  const sports = price.round_id === sportsRound;
+  const basis = "sports_basis" in price ? price.sports_basis : undefined;
+  const configuration = "sports_configuration" in price ? price.sports_configuration : undefined;
+  const detail = spine || trauma || sports ? `/catalog/quotes/${code}${params}` : `/prices/${code}`;
   const localLookup = price.round_id && `/procurement?${new URLSearchParams({ round_id: price.round_id })}`;
   return `<article class="card">
     ${"source" in price ? `<h3><a href="${detail}">${h(price.product_system)}</a></h3>
     <p>${h(price.applicant)}</p>` : ""}
-    <p class="price-type">${h(price.price_type)}</p>
+    <p class="price-type">${h(basis ? sportsPriceLabels[basis] : price.price_type)}</p>
+    ${configuration ? `<p>原表型号或部件标识 <code>${h(configuration)}</code></p>` : ""}
     <p>${nationalAward ? "发布范围 · 全国（国采中选结果）" : `适用地区 · ${h(price.region || "未披露")}`}</p>
     <p class="amount">${h(price.amount)} ${h(price.unit ?? "元")}</p>
     ${price.superseded_by_price_id ? '<p class="state state-warning">已被官方更正</p>' : ""}
     <dl>
       <dt>原价格编码</dt><dd>${h(price.price_id)}</dd>
-      <dt>计价对象</dt><dd>${h(priceSubjectLabels[price.subject_kind])}</dd>
+      <dt>计价对象</dt><dd>${h(basis ? sportsPriceLabels[basis].split(" · ")[1] : priceSubjectLabels[price.subject_kind])}</dd>
       ${price.round_id ? `<dt>采购轮次</dt><dd>${h(price.round_id)}</dd>` : ""}
       ${price.subject_kind === "kit" ? `<dt>产品系统编码</dt><dd>${h(price.kit_version_id)}</dd>` : ""}
       ${spine || trauma ? `<dt>伴随服务费</dt><dd>${h(price.service_fee_basis)}</dd>` : ""}
@@ -165,16 +170,19 @@ export function createCatalogSystemPageRouter(pool: Pool) {
     const spine = round === "GH-HD2022-1";
     const pending = round === "national-spine-lens-sports-renewal-2026";
     const trauma = isTraumaRound(round);
-    const region = trauma && typeof req.query.region === "string" ? req.query.region : "";
+    const sports = round === sportsRound;
+    const region = (trauma || sports) && typeof req.query.region === "string" ? req.query.region : "";
     const object = req.query.object === "system" || req.query.object === "component" ? req.query.object : "";
-    const filters = { q, ...(round && { round_id: round }), ...(object && { object }), ...(region && { region }) };
+    const sportsBasis = sports && typeof req.query.sports_basis === "string" ? req.query.sports_basis : "";
+    const filters = { q, ...(round && { round_id: round }), ...(object && { object }), ...(region && { region }),
+      ...(sportsBasis && { sports_basis: sportsBasis }) };
     const returnTo = "/catalog/quotes?" + new URLSearchParams({
       ...filters, ...(typeof req.query.after === "string" && { after: req.query.after })
     });
     const { results, contexts, coverage } = await readPriceSnapshot(pool, async reader => {
       const results = await searchQuotePrices(reader, req.query);
       const contexts = await queryProcurementPriceContexts(reader, results?.prices.map(price => price.price_id) ?? []);
-      const coverage = results && (trauma || ["GH-HD2021-1", "GH-HD2022-1", "GH-HD2024-1"].includes(round)) && !req.query.after
+      const coverage = results && (trauma || sports || ["GH-HD2021-1", "GH-HD2022-1", "GH-HD2024-1"].includes(round)) && !req.query.after
         ? (await reader.query<{ region: string; subject_kind: "kit" | "kit_category" | "component"; total: string }>(`
           SELECT region, subject_kind, count(*)::text AS total FROM orth_catalog.price_v1
           WHERE round_id = $1
@@ -184,16 +192,17 @@ export function createCatalogSystemPageRouter(pool: Pool) {
     });
     if (!results) res.status(400);
     const next = results?.next_cursor && new URLSearchParams({ ...filters, after: results.next_cursor });
-    const componentHistory = spine || pending || trauma;
-    const title = trauma ? "创伤部件价格沿革" : spine || pending ? "脊柱历史中选价" : "查询套价";
-    const category = trauma ? "骨科创伤" : spine || pending ? "骨科脊柱" : "人工关节";
+    const componentHistory = spine || pending || trauma || sports;
+    const title = sports ? "运动医学中选价格" : trauma ? "创伤部件价格沿革" : spine || pending ? "脊柱历史中选价" : "查询套价";
+    const category = sports ? "运动医学" : trauma ? "骨科创伤" : spine || pending ? "骨科脊柱" : "人工关节";
     const policy = new URLSearchParams({ category, ...(round && { round_id: round }) });
     res.send(catalogPage(title, `
-      <p><a href="${systemsPath}">按名称或编码查具体系统</a></p>
+      ${sports ? "" : `<p><a href="${systemsPath}">按名称或编码查具体系统</a></p>`}
       <p><a href="/procurement?${h(policy.toString())}">查看${category}政策与官方附件</a>
-        ${trauma ? ' · <a href="/procurement?category=骨科创伤">全部创伤轮次</a>' :
+        ${sports ? ' · <a href="/procurement?category=运动医学">全部运动医学进度</a>' :
+          trauma ? ' · <a href="/procurement?category=骨科创伤">全部创伤轮次</a>' :
           spine || pending ? ` · <a href="/catalog/quotes?round_id=${spine ? "national-spine-lens-sports-renewal-2026" : "GH-HD2022-1"}">${spine ? "查看接续阶段" : "查看首轮价格"}</a>` :
-          ' · <a href="/catalog/quotes?round_id=GH-HD2022-1">查看脊柱国采首轮</a> · <a href="/catalog/quotes?round_id=LH-HD2023-12">查看创伤部件价格</a>'}</p>
+          ' · <a href="/catalog/quotes?round_id=GH-HD2022-1">查看脊柱国采首轮</a> · <a href="/catalog/quotes?round_id=LH-HD2023-12">查看创伤部件价格</a> · <a href="/catalog/quotes?round_id=GH-HD2023-1">查看运动医学价格</a>'}</p>
       <form method="get" action="/catalog/quotes" role="search" data-catalog-search>
         <label for="quote-round">采购轮次</label>
         <input id="quote-round" name="round_id" list="quote-rounds" value="${h(round)}" maxlength="200">
@@ -201,24 +210,30 @@ export function createCatalogSystemPageRouter(pool: Pool) {
           <option value="GH-HD2021-1">人工关节国采首轮</option>
           <option value="GH-HD2024-1">人工关节协议期满接续</option>
           <option value="GH-HD2022-1">骨科脊柱国采首轮</option>
+          <option value="${sportsRound}">运动医学国采首轮</option>
           <option value="national-spine-lens-sports-renewal-2026">骨科脊柱等接续进度</option>
           <option value="trauma-henan-alliance-2021">创伤河南十二省联盟</option>
           <option value="trauma-jjj-3n-2022">创伤京津冀「3+N」联盟</option>
           <option value="LH-HD2023-12">创伤省际联盟共同接续</option>
           <option value="trauma-jjj-renewal-2026">创伤京津冀接续进度</option>
         </datalist>
-        ${trauma ? `<label for="quote-region">地区</label>
+        ${trauma || sports ? `<label for="quote-region">地区</label>
           <input id="quote-region" name="region" value="${h(region)}" maxlength="200" placeholder="如青海省">` : ""}
+        ${sports ? `<label for="quote-sports-basis">价格来源</label>
+          <select id="quote-sports-basis" name="sports_basis">
+            <option value="">全部</option>
+            ${Object.entries(sportsPriceLabels).map(([value, label]) => `<option value="${value}"${value === sportsBasis ? " selected" : ""}>${h(label)}</option>`).join("")}
+          </select>` : ""}
         ${spine ? `<label for="quote-object">计价对象</label>
           <select id="quote-object" name="object">
             <option value="">全部</option>
             <option value="system"${object === "system" ? " selected" : ""}>竞价组套（含国家类别报价）</option>
             <option value="component"${object === "component" ? " selected" : ""}>部件</option>
           </select>` : ""}
-        <label for="quote-query">${trauma ? "部件名称、型号、注册证、产品编码或医保品规编码" :
+        <label for="quote-query">${trauma || sports ? "品种名称、型号、注册证、产品编码或医保品规编码" :
           spine ? "申报企业、系统或部件名称及编码" : "申报企业、产品系统类别或价格编码"}</label>
         <div class="search-controls">
-          <input id="quote-query" name="q" value="${h(q)}" maxlength="200" placeholder="也可输入具体产品系统编码">
+          <input id="quote-query" name="q" value="${h(q)}" maxlength="200" placeholder="${sports ? "如半月板缝合系统" : "也可输入具体产品系统编码"}">
           <button type="submit">${componentHistory ? "查询价格" : "查询套价"}</button>
         </div>
       </form>
@@ -230,8 +245,9 @@ export function createCatalogSystemPageRouter(pool: Pool) {
       ${spine ? "<p>本页收录首轮历史报价。组套、部件和骨水泥包装以各自官方金额为准。全国公告公布日与地方执行日分别记录。</p>" : ""}
       ${pending ? "<p>已核实的接续阶段为产品信息维护、确认及公示。正式结果和价格附件待公开核验。</p>" : ""}
       ${trauma ? `<p>${h(traumaCoverage[round])}</p>` : ""}
+      ${sports ? "<p>供应配置以原表体积、型号或部件标识区分。仅标为「元」的金额未披露实物计价单位。</p>" : ""}
       ${searchStatus}
-      ${results ? `<section aria-label="${trauma ? "部件价格查询结果" : "套价查询结果"}" data-catalog-results>
+      ${results ? `<section aria-label="${sports ? "运动医学价格查询结果" : trauma ? "部件价格查询结果" : "套价查询结果"}" data-catalog-results>
         ${results.prices.map(price => priceCard(price, contexts.get(price.price_id), returnTo)).join("") ||
           `<p class="state state-info">暂无匹配的已发布${componentHistory ? "价格" : "套价"}。</p><p><a href="${h(feedbackFormPath({
             page: "quotes", filters: { ...filters, ...(typeof req.query.after === "string" && { after: req.query.after }) }

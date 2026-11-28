@@ -77,7 +77,7 @@ test("从已发布湖南原价的 007 库升级，重复执行目录迁移各登
       "017-product-materials.sql", "018-policy-library.sql", "019-policy-analysis.sql", "020-mixed-replay.sql", "021-web-account.sql", "022-customer-feedback.sql",
       "023-collection-monitor.sql", "024-survey-ledger.sql", "025-monitor-reconciliation.sql", "026-survey-notices.sql",
       "027-price-search-indexes.sql", "028-joint-history.sql", "029-system-award-supplements.sql", "030-public-price-version-evidence.sql", "031-spine-history.sql",
-      "032-trauma-history.sql", "033-trauma-prices.sql"]);
+      "032-trauma-history.sql", "033-trauma-prices.sql", "034-sports-history.sql", "035-sports-prices.sql"]);
   assert.deepEqual((await application.pool.query(
     "SELECT account_id,created_at,display_name FROM orth_app.account")).rows,
   [{ ...existingAccount, display_name: "应用用户" }]);

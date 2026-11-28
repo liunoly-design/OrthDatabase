@@ -1,4 +1,5 @@
 import { escapeHtml as h } from "./http.ts";
+import { sportsPriceLabels, sportsRound } from "./sports-procurement.ts";
 import type { EvidenceReference } from "../contracts/price-v1.d.ts";
 import type { CollectionSource, CollectionTask } from "./collection-store.ts";
 import { publishedPriceId, type CandidateSummary, type ReviewCandidate } from "./price-store.ts";
@@ -139,6 +140,7 @@ export function candidatePage(
     (_, index) => index < 26 ? String.fromCharCode(65 + index) : "A" + String.fromCharCode(39 + index));
   const spine = source.spine_award;
   const trauma = source.trauma_award;
+  const sports = source.sports_award;
   const rows = candidate.original_rows.map(({ number, cells }) => `<tr><th scope="row">${number}</th>
     ${cells.map((cell, index) => {
       const isPrice = columns[index] + number === source.price_cell;
@@ -169,6 +171,15 @@ export function candidatePage(
         ${trauma.service_amount === null ? "未单列" : h(trauma.service_amount) + " 元"}</p>`}
       ${trauma.product_row ? `<p>企业及部件核对 · 产品表第 ${trauma.product_row} 行</p>` : ""}
       ${trauma.other_fee_basis ? `<p>${h(trauma.other_fee_basis)}</p>` : ""}` : ""}
+    ${sports ? `<h2>运动医学价格证据</h2>
+      <p>${sportsRound} · ${h(sportsPriceLabels[sports.basis])} · ${h(sports.category)} · 公告版本 ${h(sports.source_version)}</p>
+      <p>注册人 ${h(sports.registrant)} · 注册证 ${h(sports.registration ?? "原表未披露")} ·
+        产品编码 ${h(sports.product_code ?? "原表未披露")}${sports.model ? " · 型号 " + h(sports.model) : ""}</p>
+      <p>原表金额 ${h(sports.amount_text)} · 实物计价单位 ${h(sports.unit === "元" ? "原表未披露" : sports.unit)} ·
+        包装数量 ${h(sports.pack_quantity?.toString() ?? "原表未披露")}</p>
+      ${sports.configurations.length ? `<details><summary>规格型号信息 · ${sports.configurations.length} 行</summary>
+        <ul>${sports.configurations.map(spec => `<li>第 ${spec.row_number} 行 B、E、M、N、P 列 ·
+          ${[spec.specification, spec.model, spec.specification_code].filter(Boolean).map(value => h(value!)).join(" · ")}</li>`).join("")}</ul></details>` : ""}` : ""}
     ${source.procurement_scope ? `<h2>拟发布的计价口径</h2><p>
       ${source.procurement_scope.tier === "alliance" ? h(source.procurement_scope.alliance_name ?? "联盟") : "省级"} ·
       ${h(source.procurement_scope.round_id ?? "")} · ${h(source.procurement_scope.coverage)} ·
@@ -189,8 +200,8 @@ export function candidatePage(
     <p>${h(source.publisher)} · <a href="${h(source.notice_url)}">${h(source.notice_title)}</a></p>
     <p><a href="${h(source.attachment_url)}">${h(source.attachment_title)}</a>
       · <a download href="/ops/candidates/${h(priceId)}/attachment">下载留档原表</a></p>
-    <p>${source.attachment_format === "html" ? "" : "工作表 "}${h(source.sheet_name)} · 第 ${source.row_number} 行 · 价格格 ${h(source.price_cell)}</p>
-    ${spine || trauma ? `<p>SHA-256 <code>${h(source.sha256)}</code></p>` : ""}
+    <p>${source.attachment_format === "xlsx" || !source.attachment_format ? "工作表 " : ""}${h(source.sheet_name)} · 第 ${source.row_number} 行 · 价格格 ${h(source.price_cell)}</p>
+    ${spine || trauma || sports ? `<p>SHA-256 <code>${h(source.sha256)}</code></p>` : ""}
     ${localAward ? `<p><a href="${h(localAward.url)}#page=${localAward.page}">${h(localAward.title)}</a>
       · PDF 第 ${localAward.page} 页 · 序号 ${localAward.serial_number} · SHA-256 ${h(localAward.sha256)}</p>` : ""}
     <div class="table"><table aria-label="原表表头与所选行">

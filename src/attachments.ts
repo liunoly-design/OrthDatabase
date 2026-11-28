@@ -7,7 +7,7 @@ export function sha256(content: Buffer | string) {
   return createHash("sha256").update(content).digest("hex");
 }
 
-type AttachmentFormat = "xls" | "xlsx" | "html" | "pdf" | "json" | "zip";
+type AttachmentFormat = "xls" | "xlsx" | "html" | "pdf" | "docx" | "json" | "zip";
 
 export function attachmentPath(root: string, digest: string, format: AttachmentFormat = "xls") {
   if (!/^[a-f0-9]{64}$/.test(digest)) throw new Error("Invalid attachment digest");

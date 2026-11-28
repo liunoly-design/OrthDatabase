@@ -73,6 +73,7 @@ export interface WebPriceDetail extends WebQuote {
   kit_version_id?: string;
   kit_category?: string;
   spine_award?: NonNullable<PriceSource["spine_award"]>;
+  sports_award?: NonNullable<PriceSource["sports_award"]>;
   trauma_award?: NonNullable<PriceSource["trauma_award"]>;
   related_trauma_prices?: {
     price_id: string;

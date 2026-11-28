@@ -395,8 +395,9 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
   const subject = "product_system" in price ? price.product_system : objects[0]?.name ??
     (price.subject_kind === "component" ? "部件" : "品规");
   const announced = ownScope?.announced_on ?? (predecessor ? null : award?.announced_on) ?? null;
+  const sports = "source" in price ? price.source.sports_award : undefined;
   const attachment = "source" in price && validHttps(price.source.attachment_url) ? {
-    url: price.source.attachment_url, title: price.source.attachment_title,
+    url: price.source.attachment_url + (sports?.page ? `#page=${sports.page}` : ""), title: price.source.attachment_title,
     location: [price.source.sheet_name, price.source.price_cell].join(" · ")
   } : null;
   const spine = "source" in price && price.source.spine_award ? price.source : null;
@@ -427,7 +428,7 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
     effective_from: price.effective_from, effective_to: price.effective_to,
     effective_date_text: "effective_date_text" in price ? price.effective_date_text ?? null : null,
     announced_on: announced, service_fee_basis: price.service_fee_basis, pack_quantity: price.pack_quantity,
-    coverage: scope?.coverage ?? null, record_version: "record_version" in price ? price.record_version : 1,
+    coverage: scope?.coverage ?? sports?.coverage ?? null, record_version: "record_version" in price ? price.record_version : 1,
     supersedes_price_id: "supersedes_price_id" in price ? price.supersedes_price_id : null, superseded_by_price_id,
     objects: objects.map(({ kind, key, name }) => ({ kind, key, name })),
     ...(price.subject_kind === "kit" ? {
@@ -438,6 +439,7 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
     ...(spine ? { spine_award: spine.spine_award, attachment_sha256: spine.sha256 } : {}),
     ...(trauma && "source" in price ? { trauma_award: trauma, attachment_sha256: price.source.sha256,
       related_trauma_prices: relatedTrauma } : {}),
+    ...(sports && "source" in price ? { sports_award: sports, attachment_sha256: price.source.sha256 } : {}),
     ...(publishedVersions.length ? { published_versions: publishedVersions } : {})
   };
 }

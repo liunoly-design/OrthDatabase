@@ -1,5 +1,6 @@
 import express from "express";
 import type { Pool } from "pg";
+import { sportsPriceLabels, sportsRound } from "../sports-procurement.ts";
 import type {
   PriceSearchFilters, PriceSearchResponse, PublicPriceWithCorrection
 } from "../../contracts/price-v1.d.ts";
@@ -11,8 +12,8 @@ const exactFilters = [
 const pageSize = 30;
 
 export function searchConditions(query: express.Request["query"]) {
-  const { q = "", pack_quantity, after, ...tags } = query;
-  const inputs = [q, pack_quantity, after, ...exactFilters.map((key) => tags[key])];
+  const { q = "", pack_quantity, after, sports_basis, ...tags } = query;
+  const inputs = [q, pack_quantity, after, sports_basis, ...exactFilters.map((key) => tags[key])];
   if (!inputs.every((value) => value === undefined ||
     (typeof value === "string" && value.length <= 200 && !value.includes("\0")))) return null;
   if (typeof q !== "string") return null;
@@ -34,6 +35,17 @@ export function searchConditions(query: express.Request["query"]) {
       OR lower(source#>>'{trauma_award,registration}') = lower($1)
       OR lower(source#>>'{trauma_award,model}') = lower($1)
       OR lower(source#>>'{trauma_award,specification}') = lower($1)))
+    OR (source ? 'sports_award' AND (
+      strpos(lower(source#>>'{sports_award,category}'), lower($1)) > 0
+      OR strpos(lower(source#>>'{sports_award,registrant}'), lower($1)) > 0
+      OR lower(source#>>'{sports_award,registration}') = lower($1)
+      OR lower(source#>>'{sports_award,product_code}') = lower($1)
+      OR lower(source#>>'{sports_award,model}') = lower($1)
+      OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements(source#>'{sports_award,configurations}') AS spec
+        WHERE lower(spec->>'specification_code') = lower($1) OR lower(spec->>'model') = lower($1)
+          OR lower(spec->>'specification') = lower($1)
+      )))
     ${systemCode})`];
   for (const key of exactFilters) {
     const value = tags[key];
@@ -41,6 +53,10 @@ export function searchConditions(query: express.Request["query"]) {
       conditions.push(`${key} = ${bind(value)}`);
       if (key === "product_system") conditions.push("subject_kind = 'kit_category'");
     }
+  }
+  if (typeof sports_basis === "string" && sports_basis) {
+    if (!Object.hasOwn(sportsPriceLabels, sports_basis)) return null;
+    conditions.push(`source#>>'{sports_award,basis}' = ${bind(sports_basis)}`);
   }
   if (pack_quantity === "unknown") {
     conditions.push("pack_quantity IS NULL");
@@ -89,6 +105,10 @@ function matchingPricesQuery(search: PriceSearch, object?: "system" | "component
   return `
     SELECT COALESCE(jsonb_agg(to_jsonb(result) - 'product_alias' ||
       jsonb_build_object('superseded_by_price_id', replacement.price_id, 'source', ${noticeJson("result")})
+      || CASE WHEN result.source ? 'sports_award' THEN jsonb_build_object(
+        'sports_basis', result.source#>>'{sports_award,basis}',
+        'sports_configuration', coalesce(result.source#>>'{sports_award,model}', result.source#>>'{sports_award,product_code}'))
+        ELSE '{}'::jsonb END
       ORDER BY result.price_id), '[]') AS prices
     FROM (
       SELECT * FROM orth_catalog.price_search_v1
@@ -116,15 +136,18 @@ export function isTraumaRound(round: unknown) {
 export function quoteSearchConditions(query: express.Request["query"]) {
   const object = query.object;
   if (object !== undefined && object !== "" && object !== "system" && object !== "component") return null;
-  if (object === "component" && query.round_id !== "GH-HD2022-1" && !isTraumaRound(query.round_id)) return null;
+  const sports = query.round_id === sportsRound;
+  if (object === "component" && query.round_id !== "GH-HD2022-1" && !isTraumaRound(query.round_id) && !sports) return null;
+  if (query.sports_basis && !sports) return null;
   return searchConditions({ q: query.q, round_id: query.round_id, after: query.after,
-    ...(isTraumaRound(query.round_id) && { region: query.region }) });
+    ...((sports || isTraumaRound(query.round_id)) && { region: query.region }),
+    ...(sports && { sports_basis: query.sports_basis }) });
 }
 
 export async function searchQuotePrices(pool: Pick<Pool, "query">, query: express.Request["query"]) {
   const search = quoteSearchConditions(query);
   if (!search) return null;
-  const object = isTraumaRound(query.round_id) ? (query.object === "system" ? "system" : "component") : query.round_id === "GH-HD2022-1" ?
+  const object = isTraumaRound(query.round_id) ? (query.object === "system" ? "system" : "component") : query.round_id === "GH-HD2022-1" || query.round_id === sportsRound ?
     (query.object === "system" || query.object === "component" ? query.object : undefined) : "system";
   const { rows: [{ prices }] } = await pool.query<Pick<PriceSearchResponse, "prices">>(
     matchingPricesQuery(search, object), search.values);

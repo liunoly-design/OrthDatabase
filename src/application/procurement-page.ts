@@ -5,6 +5,7 @@ import {
   priceExecutionDisclosure, pricePolicyLinks, priceSubjectLabels, procurementDisclosureLabels, procurementPricePeriod, procurementSourceLink
 } from "./price-card.ts";
 import type { ProcurementFilters } from "./procurement-query.ts";
+import { sportsRound } from "../sports-procurement.ts";
 import { isTraumaRound } from "./price-query.ts";
 
 const eventLabels = {
@@ -15,6 +16,7 @@ const eventLabels = {
   catalog_update: "清单更新",
   historical_data_reporting: "历史采购数据填报",
   demand_reporting: "采购需求量填报",
+  award_supplement: "原轮次增补",
   annual_renewal: "年度续签",
   local_execution: "地方执行",
   product_information_maintenance: "产品信息维护",
@@ -46,7 +48,7 @@ function eventCard(event: ProcurementEvent) {
 
 function priceCard(price: ProcurementResponse["prices"][number]) {
   const { execution } = price;
-  const path = isTraumaRound(price.round_id) ? "/catalog/quotes/" : "/prices/";
+  const path = isTraumaRound(price.round_id) || price.round_id === sportsRound ? "/catalog/quotes/" : "/prices/";
   return `<article class="card">
     <h3><a href="${path}${encodeURIComponent(price.price_id)}">${h(price.product_system)}</a></h3>
     <p>${h(price.applicant)}</p>
@@ -67,7 +69,8 @@ export function procurementPage(filters: ProcurementFilters, results: Procuremen
   const { category, region, round_id, date } = filters;
   const spine = category === "骨科脊柱" || round_id === "GH-HD2022-1" || round_id === "national-spine-lens-sports-renewal-2026";
   const trauma = category === "骨科创伤" || isTraumaRound(round_id);
-  const quoteRound = round_id ?? (spine ? "GH-HD2022-1" : trauma ? "LH-HD2023-12" : null);
+  const sports = category === "运动医学" || round_id === "GH-HD2023-1";
+  const quoteRound = round_id ?? (sports ? "GH-HD2023-1" : spine ? "GH-HD2022-1" : trauma ? "LH-HD2023-12" : null);
   const next = results?.next_price_cursor;
   const nextPage = next ? `/procurement?${new URLSearchParams({ ...filters, after: next })}#prices` : null;
   return `<!doctype html>
@@ -78,10 +81,11 @@ export function procurementPage(filters: ProcurementFilters, results: Procuremen
 </head><body>
   ${siteHeader}
   <main>
-    <h1>政策与执行价</h1>
+    <h1>${sports ? "运动医学采购历史" : "政策与执行价"}</h1>
     <p><a href="/policies">进入政策文件库，搜索与下载全文</a>
       · <a href="/procurement?category=骨科脊柱">骨科脊柱采购历史</a>
-      · <a href="/procurement?category=骨科创伤">骨科创伤采购历史</a></p>
+      · <a href="/procurement?category=骨科创伤">骨科创伤采购历史</a>
+      · <a href="/procurement?category=运动医学">运动医学采购历史</a></p>
     <form action="/procurement" method="get" role="search" class="procurement-filters">
       <label>品类<input name="category" placeholder="如骨科脊柱或人工关节" value="${h(category ?? "")}" maxlength="200"></label>
       <label>地区<input name="region" placeholder="如湖南省" value="${h(region ?? "")}" maxlength="200"></label>
@@ -90,6 +94,7 @@ export function procurementPage(filters: ProcurementFilters, results: Procuremen
         <option value="GH-HD2021-1">人工关节国采首轮</option>
         <option value="GH-HD2024-1">人工关节协议期满接续</option>
         <option value="GH-HD2022-1">骨科脊柱国采首轮</option>
+        <option value="GH-HD2023-1">运动医学国采首轮</option>
         <option value="national-spine-lens-sports-renewal-2026">骨科脊柱等接续进度</option>
         <option value="trauma-henan-alliance-2021">创伤河南十二省联盟</option>
         <option value="trauma-jjj-3n-2022">创伤京津冀「3+N」联盟</option>
@@ -102,7 +107,7 @@ export function procurementPage(filters: ProcurementFilters, results: Procuremen
     <p>政策按公开日期回看，价格按当地执行日期核对。请使用结果中的品类、地区和轮次名称筛选。</p>
     ${results ? `<section aria-labelledby="prices">
       <h2 id="prices">执行价</h2>
-      <p><a href="/catalog/quotes${quoteRound ? `?round_id=${encodeURIComponent(quoteRound)}` : ""}">按采购轮次查询已发布${spine || trauma ? "价格" : "套价"}</a></p>
+      <p><a href="/catalog/quotes${quoteRound ? `?round_id=${encodeURIComponent(quoteRound)}` : ""}">按采购轮次查询已发布${spine || trauma || sports ? "价格" : "套价"}</a></p>
       ${results.prices.map(priceCard).join("") || "<p>当前筛选暂无带地方执行依据的已发布价格。</p>"}
       ${nextPage ? `<p><a href="${h(nextPage)}">下一页价格</a></p>` : ""}
     </section>
