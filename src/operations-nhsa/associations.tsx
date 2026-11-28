@@ -134,6 +134,17 @@ function Review({ item, direction, refresh }: { item: AssociationMatter; directi
           <a href={new URL(item.applicationPath + "?tab=insurance", origin).href} target="_blank" rel="noreferrer">查看发布后的客户档案</a>}
       </Space>
     </Card>
+    {item.udi_source_review && <Alert showIcon
+      type={item.udi_source_review.status === "pending" ? "warning" : "info"}
+      title={item.udi_source_review.status === "pending" ? "当前 UDI 来源版本待复核" : "当前 UDI 来源版本已核验"}
+      description={<Space wrap>
+        <a href={"/ops/udi#record=" + item.udi_source_review.record_id}>核对 UDI 来源记录</a>
+        <span>{item.udi_source_review.source.location}</span>
+        {item.udi_source_review.matches?.filter(match => match.record_id !== item.udi_source_review?.record_id).map(match =>
+          <a key={match.record_key} href={"/ops/udi#record=" + match.record_id}>
+            {match.matched_kind === "package" ? "同码包装" : "同码器械"} · {match.source.location}
+          </a>)}
+      </Space>} />}
     <Card size="small" title="Agent 关联建议" extra={<Button size="small" onClick={refresh}>重新评估</Button>}>
       {top ? <>
         <Alert showIcon type={top.eligible ? "info" : "warning"}
@@ -294,7 +305,8 @@ function App() {
               <List dataSource={list.data.items} rowKey="id" locale={{ emptyText: "暂无符合条件的事项" }}
                 renderItem={row => <List.Item>
                   <Button className="association-item" type="text" onClick={() => open(row.id)} aria-pressed={row.id === selected}>
-                    <span><strong>{[row.model, row.specification].filter(Boolean).join(" · ") || row.name}</strong><Status value={row.status} /></span>
+                    <span><strong>{[row.model, row.specification].filter(Boolean).join(" · ") || row.name}</strong><Status value={row.status} />
+                      {row.udi_source_status === "pending" && <Tag color="orange">UDI 来源待复核</Tag>}</span>
                     <code>{direction === "udi" ? row.dis.join(" · ") : row.code}</code>
                     <small>{row.id}</small>
                   </Button>

@@ -11,6 +11,7 @@ const catalog = "orth_governance.association_catalog_v1";
 const history = "orth_governance.association_history_v1";
 const devices = "orth_governance.association_udi_v1";
 const events = "orth_governance.code_association_event";
+const udiSourceStatus = "orth_governance.udi_source_association_status_v1";
 const actions = ["publish", "reject", "close", "reopen", "revoke"] as const;
 const statuses = ["pending", "published", "rejected", "closed", "revoked"] as const;
 const matterId = /^(?:hc|raw|udi)_[a-f0-9]{32}$/;
@@ -30,6 +31,7 @@ export interface AssociationQueueItem {
   code: string | null;
   dis: string[];
   status: AssociationStatus;
+  udi_source_status: "published" | "pending" | null;
 }
 
 export interface AssociationQueue {
@@ -133,6 +135,13 @@ export interface AssociationCandidate {
 export interface AssociationMatter extends AssociationQueueItem {
   revision: string;
   applicationPath: string | null;
+  udi_source_review: {
+    scope: "sample"; release_id: string; record_key: string; record_id: string;
+    source: WebNmpaRecord["source"]; status: "published" | "pending";
+    matches: {
+      record_key: string; record_id: string; matched_kind: "device" | "package"; source: WebNmpaRecord["source"];
+    }[] | null;
+  } | null;
   anchor: AssociationSource;
   candidates: AssociationCandidate[];
   events: { action: AssociationAction | "blocked"; note: string; operator: string; date: string; candidate: string | null }[];
@@ -249,10 +258,11 @@ async function queue(pool: Pool, direction: AssociationDirection, status: string
       SELECT 'hc_' || md5(jsonb_build_array('product_spec',b->>'namespace',b->>'value')::text) AS id, b->>'code' AS code
       FROM jsonb_array_elements($6::jsonb) b
     ), matched AS MATERIALIZED (
-      SELECT m.id,m.name,m.model,m.specification,m.code,m.dis,m.status
+      SELECT m.id,m.name,m.model,m.specification,m.code,m.dis,m.status,s.status AS udi_source_status
       FROM ${matters} m LEFT JOIN bindings b USING(id)
+      LEFT JOIN ${udiSourceStatus} s ON s.matter_id=m.id AND s.scope='sample'
       WHERE CASE WHEN $1='nhsa' THEN m.nhsa ELSE cardinality(m.udi_ids)>0 END
-        AND ($2='' OR m.status=$2)
+        AND ($2='' OR m.status=$2 OR ($2='pending' AND s.status='pending'))
         AND CASE WHEN $5<>'' THEN ${focusMatch("$5")} ELSE true END
         AND NOT EXISTS (SELECT 1 FROM unnest($3::text[]) word
           WHERE strpos(lower(concat_ws(' ',m.name,m.model,m.specification,m.id,m.code,b.code,
@@ -322,8 +332,10 @@ async function reverseCandidates(pool: Pool, u: DeviceRow) {
 }
 
 async function readMatter(pool: Pool, id: string): Promise<AssociationMatter | null> {
-  const { rows: [m] } = await pool.query<AssociationQueueItem & { revision: string; udi_ids: string[] }>(
-    `SELECT id,name,model,specification,code,dis,status,revision,udi_ids FROM ${matters} WHERE id=$1`, [id]);
+  const { rows: [m] } = await pool.query<AssociationQueueItem & Pick<AssociationMatter, "udi_source_review"> & { revision: string; udi_ids: string[] }>(
+    `SELECT m.id,m.name,m.model,m.specification,m.code,m.dis,m.status,m.revision,m.udi_ids,
+      s.status AS udi_source_status, to_jsonb(s) - 'matter_id' AS udi_source_review
+      FROM ${matters} m LEFT JOIN ${udiSourceStatus} s ON s.matter_id=m.id AND s.scope='sample' WHERE m.id=$1`, [id]);
   if (!m) return null;
   const { udi_ids, ...summary } = m;
   const c = id.startsWith("hc_") ? await findCatalog(pool, id) : undefined;
