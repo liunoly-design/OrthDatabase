@@ -12,6 +12,9 @@
     <navigator id="products-entry" class="card entry" url="/pages/catalog/index?mode=products">
       <text>按产品查</text><view class="muted">按名称或编码查部件、品规与报价</view>
     </navigator>
+    <navigator id="udi-entry" class="card entry" url="/pages/catalog/index?mode=udi">
+      <text>查国家 UDI</text><view class="muted">按完整 DI 查器械、包装和出处</view>
+    </navigator>
     <navigator class="text-link" url="/pages/price/index">按关键词、标签或价格编码查询</navigator>
   </block>
 
@@ -23,11 +26,64 @@
     <navigator wx:if="{{mode === 'systems'}}" id="quote-search" class="text-link" url="/pages/price/index">按企业或类别查套价</navigator>
   </form>
 
+  <block wx:if="{{mode === 'udi'}}">
+    <view class="heading">国家 UDI 查询</view>
+    <form id="udi-search" class="card" bindsubmit="submitUdi">
+      <label for="udi-di">完整 DI</label>
+      <input id="udi-di" name="di" type="text" value="{{keyword}}" maxlength="-1"
+        placeholder="输入器械主 DI 或包装 DI" disabled="{{loading}}" />
+      <button class="primary" form-type="submit" disabled="{{loading}}">查询</button>
+      <view class="muted udi-scope">查询范围为已发布的国家药监局数据样例。</view>
+    </form>
+    <block wx:if="{{udiResult}}">
+      <view wx:if="{{udiResult.release_id}}" class="muted" id="udi-release">来源发布版本 {{udiResult.release_id}}</view>
+      <view wx:if="{{udiResult.status === 'not_found'}}" class="state state-info" id="udi-not-found">
+        {{udiResult.release_id ? '已发布样例中没有匹配的 DI。请核对完整标识。' : '暂无已发布的国家 UDI 样例。'}}
+      </view>
+      <block wx:else>
+        <view wx:if="{{udiResult.status === 'ambiguous'}}" class="state state-warning" id="udi-ambiguous">
+          同一 DI 命中 {{udiResult.items.length}} 条官方记录。请核对各条记录的产品、包装层级和出处。
+        </view>
+        <view class="muted udi-scope">当前样例查询暂无可用的已核验跨库关联。</view>
+        <view wx:for="{{udiResult.items}}" wx:for-item="hit" wx:key="record_key" class="card udi-record">
+          <view class="title">{{hit.device.product_name}}</view>
+          <view>{{hit.matched_kind === 'device' ? '命中器械主 DI' : '命中包装 DI'}} <text user-select>{{hit.matched_di}}</text></view>
+          <view>最小销售单元 DI <text user-select>{{hit.device.di}}</text></view>
+          <view>编码体系 {{hit.device.issuer}}</view>
+          <view>型号规格／包装规格 {{hit.device.model_specification || '—'}}</view>
+          <view wx:if="{{hit.device.trade_name}}">商品名称 {{hit.device.trade_name}}</view>
+          <view wx:if="{{hit.device.manufacturer_reference}}">厂家编码／REF {{hit.device.manufacturer_reference}}</view>
+          <view wx:if="{{hit.device.nmpa_classification_code}}">药监分类编码 {{hit.device.nmpa_classification_code}}</view>
+          <view>注册证号 {{hit.device.registration || '—'}}</view>
+          <view>注册人 {{hit.device.registrant}}</view>
+          <view wx:if="{{hit.device.registrant_credit_code}}">注册人统一社会信用代码 {{hit.device.registrant_credit_code}}</view>
+          <view>最小销售单元内使用单元数 {{hit.device.package_quantity === null ? '—' : hit.device.package_quantity}}</view>
+          <view>标识发布日期 {{hit.device.di_publication_date || '—'}}</view>
+          <view>公开版本 {{hit.device.version}}</view>
+          <view>版本发布日期 {{hit.device.version_date || '—'}}</view>
+          <view>版本状态 {{hit.device.version_status || '—'}}</view>
+          <view>纠错序号 {{hit.correction_order}}</view>
+          <view class="section-title">上级包装</view>
+          <view wx:if="{{!hit.device.packages.length}}" class="muted">未登记上级包装</view>
+          <view wx:for="{{hit.device.packages}}" wx:for-item="pack" wx:key="di" class="udi-package">
+            <view>{{pack.level || '层级未披露'}} · <text user-select>{{pack.di}}</text></view>
+            <view class="muted">下一级包装数量 {{pack.quantity === null ? '—' : pack.quantity}}</view>
+            <view class="muted">下一级包装产品标识 {{pack.child_di || '—'}}</view>
+          </view>
+          <view class="section-title">公开登记</view>
+          <view>{{hit.device.source.title}}</view>
+          <view class="muted">{{hit.device.source.location}}</view>
+          <button class="udi-source" size="mini" data-url="{{hit.device.source.url}}" bindtap="copyUdiSource">复制官方来源链接</button>
+        </view>
+      </block>
+    </block>
+  </block>
+
   <view wx:if="{{mode === 'price-systems'}}" class="heading">报价关联的具体系统</view>
-  <view wx:if="{{loading}}" id="catalog-loading" class="state state-info">正在查询目录…</view>
+  <view wx:if="{{loading}}" id="catalog-loading" class="state state-info">{{mode === 'udi' ? '正在查询国家 UDI…' : '正在查询目录…'}}</view>
   <view wx:if="{{empty}}" id="catalog-empty" class="state state-info">{{empty}}</view>
   <view wx:if="{{error}}" id="catalog-error" class="state state-error">
-    {{error}}<button size="mini" bindtap="retry">重试</button>
+    {{error}}<button id="catalog-retry" size="mini" bindtap="retry">重试</button>
   </view>
 
   <view wx:for="{{systems}}" wx:key="itemKey" class="card">

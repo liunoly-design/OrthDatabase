@@ -72,6 +72,7 @@ export function createWebCatalogRouter(pool: Pool, now = () => new Date()) {
   });
   const catalogPage = (res: Response, path: string, title: string, archive?: WebCatalogArchive | WebEntityArchive | WebPriceDetail) =>
     webShell(res, title, "catalog", undefined, siteHeaderWithAccountReturn(path, res.locals.webAccess?.permissions), archive);
+  router.get("/catalog/udi", (req, res) => { catalogPage(res, req.originalUrl, "国家 UDI 查询"); });
   router.get(["/catalog/quotes/:priceId", "/api/v1/catalog/quotes/:priceId"], async (req, res) => {
     const { priceId } = req.params;
     const { object_namespace, object_value } = req.query;

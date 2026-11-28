@@ -10,7 +10,8 @@
 /** @template T @typedef {T & {itemKey: string}} Keyed */
 /** @typedef {SystemResponse["system"]["members"][number]} Member */
 /** @typedef {Pick<ProductResponse["systems"][number], "system"> & {members: Keyed<Member>[]}} ProductSystem */
-/** @typedef {"home" | "systems" | "products" | "price-systems" | "system" | "product"} Mode */
+/** @typedef {import("../../../contracts/udi-source-v1").UdiSourceLookup} UdiSourceLookup */
+/** @typedef {"home" | "systems" | "products" | "price-systems" | "system" | "product" | "udi"} Mode */
 
 const path = "/pages/catalog/index";
 const pricePath = "/pages/price/index";
@@ -52,7 +53,7 @@ function requestCatalog(endpoint) {
       success: ({ data, statusCode }) => {
         if (statusCode === 200) resolve(/** @type {T} */ (data));
         else if (statusCode === 404) resolve(null);
-        else reject(new Error("目录查询失败"));
+        else reject(Object.assign(new Error("目录查询失败"), { status: statusCode }));
       },
       fail: reject
     });
@@ -83,6 +84,7 @@ Page({
     mode: /** @type {Mode} */ ("home"),
     keyword: "",
     activeQuery: "",
+    udiResult: /** @type {UdiSourceLookup | null} */ (null),
     priceId: "",
     key: { namespace: "", value: "" },
     kind: /** @type {"component" | "product_spec"} */ ("component"),
@@ -104,8 +106,12 @@ Page({
   },
 
   onLoad(options) {
-    const { mode, kind, namespace, value, price_id } = options ?? {};
-    if (mode === "systems" || mode === "products") {
+    const { mode, kind, namespace, value, price_id, di } = options ?? {};
+    if (mode === "udi") {
+      const keyword = di?.trim() ?? "";
+      this.setData({ mode, keyword });
+      if (keyword) this.lookupUdi(keyword);
+    } else if (mode === "systems" || mode === "products") {
       this.setData({ mode });
       this.loadList();
     } else if (mode === "price-systems" && price_id) {
@@ -114,6 +120,36 @@ Page({
     } else if (namespace && value && (mode === "system" || mode === "product" && (kind === "component" || kind === "product_spec"))) {
       this.setData({ mode, key: { namespace, value }, kind: kind === "product_spec" ? kind : "component" });
       this.loadDetail();
+    }
+  },
+
+  /** @param {WechatMiniprogram.CustomEvent<{value: {di: string}}>} event */
+  submitUdi(event) {
+    return this.lookupUdi(event.detail.value.di.trim());
+  },
+
+  /** @param {string} di */
+  async lookupUdi(di) {
+    if (this.data.loading) return;
+    this.setData({ keyword: di, udiResult: null, empty: "", error: "" });
+    if (!di) {
+      this.setData({ empty: "请输入完整 DI。" });
+      return;
+    }
+    this.setData({ loading: true });
+    try {
+      /** @type {UdiSourceLookup | null} */
+      const result = await requestCatalog("/udi/lookup?" + queryString({ scope: "sample", di }));
+      if (!result) throw new Error("UDI 查询不可用");
+      this.setData({ udiResult: result });
+    } catch (error) {
+      if (error instanceof Error && "status" in error && error.status === 400) {
+        this.setData({ empty: "DI 格式有误。请输入完整的器械主 DI 或包装 DI。" });
+      } else {
+        this.setData({ error: "暂时无法查询国家 UDI。" });
+      }
+    } finally {
+      this.setData({ loading: false });
     }
   },
 
@@ -223,6 +259,7 @@ Page({
 
   retry() {
     const { mode, nextCursor } = this.data;
+    if (mode === "udi") return this.lookupUdi(this.data.keyword);
     if (nextCursor) return this.more();
     if (mode === "system" || mode === "product") return this.loadDetail();
     return this.loadList();
@@ -243,5 +280,10 @@ Page({
   /** @param {WechatMiniprogram.TouchEvent} event */
   openPrice(event) {
     navigate(pricePath + "?" + queryString({ price_id: event.currentTarget.dataset.priceId }));
+  },
+
+  /** @param {WechatMiniprogram.TouchEvent} event */
+  copyUdiSource(event) {
+    wx.setClipboardData({ data: event.currentTarget.dataset.url });
   }
 });
