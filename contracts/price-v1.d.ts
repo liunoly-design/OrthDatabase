@@ -8,6 +8,22 @@ export interface LocalAwardReference {
   product_system: string;
 }
 
+export interface TraumaAward {
+  component_code: string;
+  specification_code: string | null;
+  registration: string;
+  specification: string;
+  model: string;
+  material: string;
+  manufacturer: string;
+  category: string;
+  unit: "元/个";
+  bundled_amount: string | null;
+  service_amount: string | null;
+  other_fee_basis: string | null;
+  product_row: number | null;
+}
+
 export interface PriceSource {
   publisher: string;
   notice_title: string;
@@ -21,6 +37,7 @@ export interface PriceSource {
   row_number: number;
   price_cell: string;
   procurement_scope?: VerifiedProcurementScope;
+  trauma_award?: TraumaAward;
   spine_award?: {
     subject_kind: "kit_category" | "kit" | "component";
     category: string;

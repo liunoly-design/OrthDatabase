@@ -3,7 +3,7 @@ import type { PriceSearchResult } from "./price-v1.d.ts";
 export type ProcurementEventType =
   "submission" | "official_award" | "annual_renewal" | "local_execution" |
   "product_information_maintenance" | "product_information_confirmation" | "product_information_notice" |
-  "provisional_award" | "transition" | "catalog_update";
+  "provisional_award" | "transition" | "catalog_update" | "historical_data_reporting" | "demand_reporting";
 
 export interface ProcurementSource {
   title: string;
@@ -33,6 +33,7 @@ export interface ProcurementEvent {
     pricing_unit_source?: ProcurementSource;
     attachments?: ProcurementSource[];
     referenced_award_event_id?: string;
+    predecessor_rounds?: { round_id: string; title: string; evidence: ProcurementSource }[];
   };
 }
 

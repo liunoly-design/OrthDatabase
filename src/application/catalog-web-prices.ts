@@ -400,6 +400,21 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
     location: [price.source.sheet_name, price.source.price_cell].join(" · ")
   } : null;
   const spine = "source" in price && price.source.spine_award ? price.source : null;
+  const trauma = "source" in price ? price.source.trauma_award : undefined;
+  const relatedTrauma = trauma && includeDetails
+    ? (await db.query<NonNullable<WebPriceDetail["related_trauma_prices"]>[number]>(`
+      SELECT p.price_id, p.region, p.effective_from, p.amount, p.unit
+      FROM orth_catalog.price_v1 AS p
+      WHERE p.round_id = $1 AND p.price_id <> $2 AND p.region <> $3
+        AND p.source->'trauma_award' @> $4::jsonb
+        AND (p.product_system, p.applicant) = ($5, $6)
+        AND NOT EXISTS (SELECT 1 FROM orth_catalog.price_v1 AS successor WHERE successor.supersedes_price_id = p.price_id)
+      ORDER BY p.effective_from, p.region, p.price_id
+    `, [price.round_id, priceId, price.region, JSON.stringify({
+      component_code: trauma.component_code, specification_code: trauma.specification_code,
+      registration: trauma.registration, specification: trauma.specification,
+      model: trauma.model, material: trauma.material, manufacturer: trauma.manufacturer, category: trauma.category
+    }), "product_system" in price ? price.product_system : null, "applicant" in price ? price.applicant : null])).rows : [];
   const publishedVersions = includeDetails && "record_version" in price && price.record_version > 1
     ? (await db.query<NonNullable<WebPriceDetail["published_versions"]>[number]>(`
       SELECT record_version, amount, unit, published_at, attachment, operation, evidence
@@ -421,6 +436,8 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
     } : {}),
     ...(attachment ? { attachment } : {}),
     ...(spine ? { spine_award: spine.spine_award, attachment_sha256: spine.sha256 } : {}),
+    ...(trauma && "source" in price ? { trauma_award: trauma, attachment_sha256: price.source.sha256,
+      related_trauma_prices: relatedTrauma } : {}),
     ...(publishedVersions.length ? { published_versions: publishedVersions } : {})
   };
 }

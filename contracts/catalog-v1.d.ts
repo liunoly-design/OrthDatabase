@@ -73,12 +73,12 @@ type CatalogSpecificationPrice = Omit<Extract<TracePriceDetail, { subject_kind: 
   unit: string | null;
 };
 
-type SpineComponentPrice = Extract<PublishedPriceSnapshot, { subject_kind: "component" }> & {
+type AwardComponentPrice = Extract<PublishedPriceSnapshot, { subject_kind: "component" }> & {
   component: CatalogKey;
   evidence: EvidenceReference[];
 };
 
-export type CatalogPrice = Exclude<PublishedPriceSnapshot, { subject_kind: "component" }> | SpineComponentPrice | CatalogSpecificationPrice |
+export type CatalogPrice = Exclude<PublishedPriceSnapshot, { subject_kind: "component" }> | AwardComponentPrice | CatalogSpecificationPrice |
   Extract<TracePriceDetail, { subject_kind: "component" }>;
 type PublicCatalogCategoryPrice = Omit<PublicPrice, "published_at">;
 type PublicCatalogSpecificationPrice = Omit<Extract<PublicTracePriceDetail, { subject_kind: "product_spec" }>, "unit"> & {

@@ -36,7 +36,7 @@ export function publishedPriceId({ source_price_id, change }: Pick<Candidate, "s
 export type CandidateSummary = Pick<ReviewCandidate, "price_id" | "product_system" | "applicant" | "status">;
 
 const priceColumns = `
-  c.price_id, c.amount::text, 'CNY' AS currency, coalesce(c.source#>>'{spine_award,unit}', '元/套') AS unit,
+  c.price_id, c.amount::text, 'CNY' AS currency, coalesce(c.source#>>'{trauma_award,unit}', c.source#>>'{spine_award,unit}', '元/套') AS unit,
   '正式中选价' AS price_type, c.product_system, c.applicant, c.region,
   to_char(c.effective_from, 'YYYY-MM-DD') AS effective_from, c.service_fee_basis, c.source`;
 

@@ -73,6 +73,14 @@ export interface WebPriceDetail extends WebQuote {
   kit_version_id?: string;
   kit_category?: string;
   spine_award?: NonNullable<PriceSource["spine_award"]>;
+  trauma_award?: NonNullable<PriceSource["trauma_award"]>;
+  related_trauma_prices?: {
+    price_id: string;
+    region: string;
+    effective_from: string;
+    amount: string;
+    unit: string;
+  }[];
   attachment_sha256?: string;
   attachment?: WebSource;
   published_versions?: {

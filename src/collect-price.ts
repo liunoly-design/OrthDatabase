@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { downloadOfficialDocument } from "./official-download.ts";
-import { saveAttachment } from "./attachments.ts";
+import { saveAttachment, sha256 } from "./attachments.ts";
 import { attachmentRoot, connect } from "./database.ts";
 import { awardTableBytes, extractCandidate, htmlResultsParserVersion, parseImportManifest, preflightSpineAward, type ImportManifest } from "./price-import.ts";
 import { parserVersion, skillVersion } from "./governance-input.ts";
-import { addCandidate, ImportConflict, publishedPriceId } from "./price-store.ts";
+import { addCandidate, ImportConflict, publishedPriceId, type Candidate } from "./price-store.ts";
 import { supplyParserVersion } from "./supply-evidence.ts";
 import { firstJointSystemParserVersion } from "./joint-system-award.ts";
 import { isSpineAward, spineAwardParserVersion } from "./spine-award.ts";
@@ -109,8 +109,18 @@ export async function collectPrice(manifestFile: string, resultsFile: string | u
 // the single-row collector. Each small transaction can be safely replayed.
 export async function stageSpineAwardBatch(manifest: ImportManifest, document: Buffer, databaseVariable: string) {
   const result = preflightSpineAward(manifest, document);
-  const { attachment, candidates } = result;
-  const { source } = manifest;
+  await stageAwardBatch(result.candidates, result.attachment, databaseVariable, spineAwardParserVersion);
+  return result;
+}
+
+export async function stageAwardBatch(candidates: Candidate[], attachment: Buffer, databaseVariable: string, version: string) {
+  if (!candidates.length) return;
+  const { source } = candidates[0];
+  if (candidates.some(candidate => candidate.source.sha256 !== source.sha256 ||
+      candidate.source.notice_url !== source.notice_url || candidate.source.attachment_url !== source.attachment_url)) {
+    throw new Error("整批候选须来自同一正式通知及原件");
+  }
+  if (sha256(attachment) !== source.sha256) throw new Error("原表与导入清单的 SHA-256 不一致");
   await saveAttachment(attachmentRoot(), source.sha256, attachment, source.attachment_format);
   const pool = connect(databaseVariable);
   try {
@@ -131,7 +141,7 @@ export async function stageSpineAwardBatch(manifest: ImportManifest, document: B
                 (task_id, notice_url, attachment_url, sha256, sheet_name, row_number, skill_version, parser_version)
               VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             `, [taskId, source.notice_url, source.attachment_url, source.sha256, source.sheet_name, source.row_number,
-              skillVersion, spineAwardParserVersion]);
+              skillVersion, version]);
             await addCandidate(client, candidate);
             await client.query(`
               UPDATE orth_governance.collection_task
@@ -151,5 +161,4 @@ export async function stageSpineAwardBatch(manifest: ImportManifest, document: B
   } finally {
     await pool.end();
   }
-  return result;
 }

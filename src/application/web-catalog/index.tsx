@@ -846,8 +846,15 @@ function QuotePage() {
           {quote.spine_award.qualification && <p>原表计价备注 {quote.spine_award.qualification}</p>}
           <p>首轮历史报价 · <a href="/procurement?category=骨科脊柱&amp;round_id=GH-HD2022-1">查看采购政策与适用范围</a></p>
         </>}
+        {quote.trauma_award && <TraumaPriceEvidence award={quote.trauma_award} round={quote.round_id} />}
         {quote.attachment && <p><DossierSource source={quote.attachment} /></p>}
         {quote.attachment_sha256 && <p>SHA-256 <code>{quote.attachment_sha256}</code></p>}
+      </div>}
+      {quote.trauma_award && <div className="catalog-quote-objects">
+        <h2>同品规各地执行记录</h2>
+        {quote.related_trauma_prices?.length ? <ul>{quote.related_trauma_prices.map(price =>
+          <li key={price.price_id}><a href={quoteLink(price.price_id)}>{price.region} · {price.effective_from} · {price.amount} {price.unit}</a></li>
+        )}</ul> : <p>暂无其他地区经原表确认的同品规执行价格。</p>}
       </div>}
       {!!quote.published_versions?.length && <div className="catalog-quote-objects">
         <h2>发布版本</h2>
@@ -874,6 +881,23 @@ function QuotePage() {
     </section> : result.error === 404
       ? <StateMessage><Empty description="暂无这条已发布价格" /></StateMessage>
       : <ArchiveState error={result.error} retry={result.retry} />}
+  </>;
+}
+
+function TraumaPriceEvidence({ award, round }: {
+  award: NonNullable<WebPriceDetail["trauma_award"]>;
+  round: WebPriceDetail["round_id"];
+}) {
+  return <>
+    <p>部件类别 {award.category} · 生产企业 {award.manufacturer}</p>
+    <p>注册证 <code>{award.registration}</code> · 型号 {award.model} · 规格 {award.specification} · 材质 {award.material}</p>
+    <p>原表部件标识 <code>{award.component_code}</code></p>
+    {award.specification_code && <p>医保品规编码 <code>{award.specification_code}</code></p>}
+    {award.bundled_amount !== null && <p>原表中选价 {award.bundled_amount} 元 · 伴随服务金额
+      {award.service_amount === null ? " 未单列" : ` ${award.service_amount} 元`}</p>}
+    {award.other_fee_basis && <p>{award.other_fee_basis}</p>}
+    {award.product_row && <p>企业及部件核对 · 产品表第 {award.product_row} 行</p>}
+    <p><a href={pathWith("/procurement", new URLSearchParams({ category: "骨科创伤", ...(round && { round_id: round }) }))}>查看采购政策与适用范围</a></p>
   </>;
 }
 

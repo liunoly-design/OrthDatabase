@@ -85,8 +85,12 @@ export function priceOriginPage(origin: NonNullable<Awaited<ReturnType<typeof pu
       · ${h(candidate.source.sheet_name)} · ${h(candidate.source.price_cell)}</li>`
   ] : []).join("") : "";
   const trace = "trace" in origin && origin.trace ? evidenceLinks(origin.trace.evidence) : "";
+  const versions = "history" in origin ? origin.history?.revisions.map(revision =>
+    `<li>第 ${revision.record_version} 版 · ${h(revision.price.amount)} ${h(revision.price.unit)}
+      · ${timestamp(revision.published_at)} · ${h(revision.source.sheet_name)} · ${h(revision.source.price_cell)}</li>`).join("") : "";
   return page("价格原表回查", operationsNav("/ops") +
     `<p>价格 ID <code>${h(origin.price_id)}</code></p><ul>${documents}${candidates ?? ""}</ul>` +
+    (versions ? `<h2>发布版本</h2><ul>${versions}</ul>` : "") +
     (trace ? `<p>${trace}</p>` : "") +
     (origin.original_rows.length ? `<h2>原表行</h2><pre>${h(JSON.stringify(origin.original_rows, null, 2))}</pre>` : ""));
 }
@@ -134,6 +138,7 @@ export function candidatePage(
   const columns = Array.from({ length: Math.max(8, ...candidate.original_rows.map(row => row.cells.length)) },
     (_, index) => index < 26 ? String.fromCharCode(65 + index) : "A" + String.fromCharCode(39 + index));
   const spine = source.spine_award;
+  const trauma = source.trauma_award;
   const rows = candidate.original_rows.map(({ number, cells }) => `<tr><th scope="row">${number}</th>
     ${cells.map((cell, index) => {
       const isPrice = columns[index] + number === source.price_cell;
@@ -156,12 +161,21 @@ export function candidatePage(
     ${spine ? `<p>GH-HD2022-1 · ${h(spine.category)} · ${h({ kit: "具体产品系统", kit_category: "产品系统类别", component: "部件" }[spine.subject_kind])}
       · 公布日 ${h(spine.announced_on)}</p>
       <p>${[spine.subject_code, spine.parent_system_code, spine.bidding_group, spine.qualification].filter(Boolean).map(value => h(value!)).join(" · ")}</p>` : ""}
+    ${trauma ? `<p>${h(trauma.category)} · ${h(trauma.manufacturer)} · ${h(trauma.registration)}
+      · ${h(trauma.model)} · ${h(trauma.specification)} · ${h(trauma.material)}</p>
+      <p>原表部件标识 <code>${h(trauma.component_code)}</code>
+      ${trauma.specification_code ? ` · 医保品规编码 <code>${h(trauma.specification_code)}</code>` : ""}</p>
+      ${trauma.bundled_amount === null ? "" : `<p>原表中选价 ${h(trauma.bundled_amount)} 元 · 伴随服务金额
+        ${trauma.service_amount === null ? "未单列" : h(trauma.service_amount) + " 元"}</p>`}
+      ${trauma.product_row ? `<p>企业及部件核对 · 产品表第 ${trauma.product_row} 行</p>` : ""}
+      ${trauma.other_fee_basis ? `<p>${h(trauma.other_fee_basis)}</p>` : ""}` : ""}
     ${source.procurement_scope ? `<h2>拟发布的计价口径</h2><p>
       ${source.procurement_scope.tier === "alliance" ? h(source.procurement_scope.alliance_name ?? "联盟") : "省级"} ·
       ${h(source.procurement_scope.round_id ?? "")} · ${h(source.procurement_scope.coverage)} ·
       ${source.procurement_scope.announced_on ? "公布日 " + h(source.procurement_scope.announced_on) : "公布日未披露"}
-      </p><p>关联对象 ${h(source.procurement_scope.category_anchor_id ??
-        [source.procurement_scope.category_system?.namespace, source.procurement_scope.category_system?.value].join(" / "))}</p>
+      </p>${source.procurement_scope.category_anchor_id || source.procurement_scope.category_system ? `<p>关联对象
+        ${h(source.procurement_scope.category_anchor_id ??
+          [source.procurement_scope.category_system?.namespace, source.procurement_scope.category_system?.value].join(" / "))}</p>` : ""}
       <p>${evidenceLinks(source.procurement_scope.basis_evidence ?? [])}</p>` : ""}
     <p>价格编码 <code>${h(publishedPriceId(candidate))}</code>
       ${change ? ` · 候选编码 <code>${h(priceId)}</code>` : ""}</p>
@@ -176,7 +190,7 @@ export function candidatePage(
     <p><a href="${h(source.attachment_url)}">${h(source.attachment_title)}</a>
       · <a download href="/ops/candidates/${h(priceId)}/attachment">下载留档原表</a></p>
     <p>${source.attachment_format === "html" ? "" : "工作表 "}${h(source.sheet_name)} · 第 ${source.row_number} 行 · 价格格 ${h(source.price_cell)}</p>
-    ${spine ? `<p>SHA-256 <code>${h(source.sha256)}</code></p>` : ""}
+    ${spine || trauma ? `<p>SHA-256 <code>${h(source.sha256)}</code></p>` : ""}
     ${localAward ? `<p><a href="${h(localAward.url)}#page=${localAward.page}">${h(localAward.title)}</a>
       · PDF 第 ${localAward.page} 页 · 序号 ${localAward.serial_number} · SHA-256 ${h(localAward.sha256)}</p>` : ""}
     <div class="table"><table aria-label="原表表头与所选行">

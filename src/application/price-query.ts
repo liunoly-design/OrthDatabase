@@ -27,6 +27,13 @@ export function searchConditions(query: express.Request["query"]) {
       strpos(lower(source#>>'{spine_award,category}'), lower($1)) > 0
       OR lower(source#>>'{spine_award,subject_code}') = lower($1)
       OR lower(source#>>'{spine_award,parent_system_code}') = lower($1)))
+    OR (source ? 'trauma_award' AND (
+      strpos(lower(source#>>'{trauma_award,category}'), lower($1)) > 0
+      OR lower(source#>>'{trauma_award,component_code}') = lower($1)
+      OR lower(source#>>'{trauma_award,specification_code}') = lower($1)
+      OR lower(source#>>'{trauma_award,registration}') = lower($1)
+      OR lower(source#>>'{trauma_award,model}') = lower($1)
+      OR lower(source#>>'{trauma_award,specification}') = lower($1)))
     ${systemCode})`];
   for (const key of exactFilters) {
     const value = tags[key];
@@ -101,17 +108,23 @@ function pricePage(prices: PriceSearchResponse["prices"]) {
   };
 }
 
+export function isTraumaRound(round: unknown) {
+  return round === "LH-HD2023-12" || round === "trauma-henan-alliance-2021" ||
+    round === "trauma-jjj-3n-2022" || round === "trauma-jjj-renewal-2026";
+}
+
 export function quoteSearchConditions(query: express.Request["query"]) {
   const object = query.object;
   if (object !== undefined && object !== "" && object !== "system" && object !== "component") return null;
-  if (object === "component" && query.round_id !== "GH-HD2022-1") return null;
-  return searchConditions({ q: query.q, round_id: query.round_id, after: query.after });
+  if (object === "component" && query.round_id !== "GH-HD2022-1" && !isTraumaRound(query.round_id)) return null;
+  return searchConditions({ q: query.q, round_id: query.round_id, after: query.after,
+    ...(isTraumaRound(query.round_id) && { region: query.region }) });
 }
 
 export async function searchQuotePrices(pool: Pick<Pool, "query">, query: express.Request["query"]) {
   const search = quoteSearchConditions(query);
   if (!search) return null;
-  const object = query.round_id === "GH-HD2022-1" ?
+  const object = isTraumaRound(query.round_id) ? (query.object === "system" ? "system" : "component") : query.round_id === "GH-HD2022-1" ?
     (query.object === "system" || query.object === "component" ? query.object : undefined) : "system";
   const { rows: [{ prices }] } = await pool.query<Pick<PriceSearchResponse, "prices">>(
     matchingPricesQuery(search, object), search.values);
