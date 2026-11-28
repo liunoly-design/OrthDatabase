@@ -53,6 +53,7 @@ export const homePage = publicPage("公开价格查询", `
       <strong>按产品查</strong><span>按名称或编码查部件、品规与报价</span>
     </a>
   </nav>
+  <p><a href="/catalog/udi">按完整 DI 查国家 UDI</a></p>
   <section class="card">${priceCodeForm()}</section>
   <p><a href="/procurement">按地区和日期查询政策与执行价</a></p>`);
 

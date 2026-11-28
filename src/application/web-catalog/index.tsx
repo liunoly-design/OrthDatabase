@@ -10,6 +10,7 @@ import type {
   WebEntityProducts, WebEnterpriseRecord, WebNhsaRecord, WebNmpaRecord, WebObjectKey, WebPriceDetail, WebQuote, WebSource, WebUdiPackage,
   WebPublicIdentifiers, WebSearchField, WebSearchFields
 } from "../../../contracts/catalog-web-v1.d.ts";
+import type { UdiSourceItem, UdiSourceLookup } from "../../../contracts/udi-source-v1.d.ts";
 
 import type { DossierCertificate, DossierHospital } from "../../../contracts/product-materials-v1.d.ts";
 import { enterpriseRoles, hospitalAmounts, hospitalEvents } from "../../product-materials-labels.ts";
@@ -17,6 +18,7 @@ import { enterpriseRoles, hospitalAmounts, hospitalEvents } from "../../product-
 import { MaterialSlots } from "../../web-material-slots.tsx";
 
 const searchPath = "/catalog/search";
+const udiPath = "/catalog/udi";
 const searchFields = [
   ["system_id", "系统唯一 ID"], ["insurance", "耗材医保编码"], ["di", "UDI-DI"], ["specification", "品规"],
   ["manufacturer", "厂家编码"], ["name", "产品名称"], ["category", "产品分类"], ["registration", "注册证号"],
@@ -306,6 +308,7 @@ function SearchPage() {
                 aria-pressed={kind === value} onClick={() => void form.validateFields().then(fields => submit(fields, value)).catch(() => {})}>{label}</Button>)}
           </div>
           <div className="catalog-actions">
+            <Button href={udiPath}>查国家 UDI</Button>
             <Button onClick={() => submit({}, kind === "system" || kind === "products" ? kind : "all")}>清空</Button>
           </div>
         </div>
@@ -404,21 +407,27 @@ const udiPackageColumns: TableColumnsType<WebUdiPackage> = [
   { title: "下一级包装产品标识", dataIndex: "child_di", width: 172, render: fallback }
 ];
 
-function UdiDossier({ record, object }: { record: WebNmpaRecord; object: WebObjectKey }) {
+function UdiDossier({ record, object, hit }: { record: WebNmpaRecord; object?: WebObjectKey; hit?: UdiSourceItem }) {
   return <article className="catalog-registry-record">
+    {hit && <>
+      <h2>{record.product_name}</h2>
+      <p><Tag>{hit.matched_kind === "device" ? "命中器械主 DI" : "命中包装 DI"}</Tag>
+        <code className="catalog-mono">{hit.matched_di}</code></p>
+    </>}
     <DossierFields fields={[
       { key: "di", label: "UDI-DI", children: <span className="catalog-mono">{record.di}</span> },
       { key: "issuer", label: "编码体系", children: record.issuer },
       { key: "version", label: "公开版本", children: record.version },
       { key: "version-date", label: "版本发布日期", children: fallback(record.version_date) },
       { key: "version-status", label: "版本状态", children: fallback(record.version_status) },
-      { key: "name", label: "产品名称", children: record.product_name },
+      { key: "correction", label: "纠错序号", children: hit?.correction_order },
+      { key: "name", label: "产品名称", children: hit ? null : record.product_name },
       { key: "trade-name", label: "商品名称", children: fallback(record.trade_name) },
       { key: "model", label: "型号规格／包装规格", children: fallback(record.model_specification) },
       { key: "reference", label: "厂家编码／REF", children: fallback(record.manufacturer_reference) },
       { key: "classification", label: "药监分类编码", children: fallback(record.nmpa_classification_code) },
-      { key: "register", label: "注册证号", children: record.registrations.length ? <IdentifierValues link="registration" values={record.registrations} object={object} /> : "—" },
-      { key: "registrant", label: "注册人", children: <EntityLink kind="enterprise" value={record.registrant} /> },
+      { key: "register", label: "注册证号", children: record.registrations.length ? <IdentifierValues link={object ? "registration" : undefined} values={record.registrations} object={object} /> : "—" },
+      { key: "registrant", label: "注册人", children: object ? <EntityLink kind="enterprise" value={record.registrant} /> : record.registrant },
       { key: "registrant-credit", label: "注册人统一社会信用代码", children: fallback(record.registrant_credit_code) },
       { key: "level", label: "包装层级", children: "最小销售单元" },
       { key: "pack", label: "最小销售单元内使用单元数", children: record.package_quantity ?? "—" },
@@ -427,9 +436,68 @@ function UdiDossier({ record, object }: { record: WebNmpaRecord; object: WebObje
     ]} />
     <h3>上级包装</h3>
     {record.packages?.length
-      ? <Table<WebUdiPackage> rowKey="di" columns={udiPackageColumns} dataSource={record.packages} pagination={false} size="small" scroll={{ x: 589 }} />
+      ? <>
+        <Table<WebUdiPackage> className={hit ? "catalog-udi-package-table" : undefined} rowKey="di"
+          columns={udiPackageColumns} dataSource={record.packages} pagination={false} size="small" scroll={{ x: 589 }} />
+        {hit && <div className="catalog-udi-package-list">
+          {record.packages.map(pack => <dl key={pack.di}>
+            <dt>包装产品标识</dt><dd><code className="catalog-mono">{pack.di}</code></dd>
+            <dt>产品包装级别</dt><dd>{fallback(pack.level)}</dd>
+            <dt>下一级包装数量</dt><dd>{pack.quantity ?? "—"}</dd>
+            <dt>下一级包装产品标识</dt><dd><code className="catalog-mono">{fallback(pack.child_di)}</code></dd>
+          </dl>)}
+        </div>}
+      </>
       : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="未登记上级包装" />}
   </article>;
+}
+
+function UdiLookupResult({ di }: { di: string }) {
+  const query = new URLSearchParams({ scope: "sample", di });
+  const result = usePublicData<UdiSourceLookup>(pathWith("/api/v1/catalog/udi/lookup", query));
+  if (result.error === 400) return <StateMessage><Alert type="warning" showIcon
+    title="DI 格式有误" description="请输入完整的器械主 DI 或包装 DI。" /></StateMessage>;
+  if (result.error) return <StateMessage><Alert type="error" showIcon title="暂时无法查询国家 UDI"
+    action={<Button onClick={result.retry}>重试</Button>} /></StateMessage>;
+  if (!result.data) return <StateMessage><p role="status">正在查询国家 UDI…</p></StateMessage>;
+  const { status, release_id, items } = result.data;
+  return <section className="catalog-results" aria-label="国家 UDI 查询结果">
+    {release_id && <p className="catalog-muted">来源发布版本 <code className="catalog-mono">{release_id}</code></p>}
+    {status === "not_found" ? <StateMessage><Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+      description={release_id ? "已发布样例中没有匹配的 DI。请核对完整标识。" : "暂无已发布的国家 UDI 样例。"} /></StateMessage>
+      : <>
+        {status === "ambiguous" && <Alert type="warning" showIcon title={`同一 DI 命中 ${items.length} 条官方记录`}
+          description="请核对各条记录的产品、包装层级和出处。" />}
+        <p className="catalog-muted">当前样例查询暂无可用的已核验跨库关联。</p>
+        <div className="catalog-panel catalog-identity catalog-udi-records">
+          {items.map(hit => <UdiDossier key={hit.record_key} record={hit.device} hit={hit} />)}
+        </div>
+      </>}
+  </section>;
+}
+
+function UdiLookupPage() {
+  const di = locationParams.get("di")?.trim();
+  return <>
+    <section className="catalog-query-hero">
+      <h1>国家 UDI 查询</h1>
+    </section>
+    <section className="catalog-panel catalog-search-panel" aria-label="DI 查询条件">
+      <form action={udiPath} method="get" role="search">
+        <div className="catalog-keyword-line">
+          <div className="catalog-udi-field">
+            <label htmlFor="udi-di">完整 DI</label>
+            <Input id="udi-di" name="di" defaultValue={di} required autoComplete="off" spellCheck={false}
+              placeholder="输入器械主 DI 或包装 DI" />
+          </div>
+          <Button type="primary" htmlType="submit">查询</Button>
+        </div>
+      </form>
+      <p className="catalog-muted">查询范围为已发布的国家药监局数据样例。</p>
+    </section>
+    {di ? <UdiLookupResult di={di} /> : locationParams.has("di") &&
+      <StateMessage><Alert type="warning" showIcon title="请输入完整 DI" /></StateMessage>}
+  </>;
 }
 
 function insuranceFields(record: WebNhsaRecord, includeCode: boolean, object?: WebObjectKey): NonNullable<DescriptionsProps["items"]> {
@@ -772,6 +840,7 @@ if (mount) createRoot(mount).render(
   <ConfigProvider locale={zhCN} button={{ autoInsertSpace: false }} theme={catalogTheme} csp={{ nonce: mount.dataset.styleNonce }}>
     {location.pathname.startsWith("/catalog/entities/") ? <EntityArchivePage /> :
       location.pathname.startsWith("/catalog/archive/") ? <ArchivePage /> :
-      location.pathname.startsWith(quotePath) ? <QuotePage /> : <SearchPage />}
+      location.pathname.startsWith(quotePath) ? <QuotePage /> :
+      location.pathname === udiPath ? <UdiLookupPage /> : <SearchPage />}
   </ConfigProvider>
 );

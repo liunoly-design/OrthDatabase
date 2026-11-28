@@ -4,3 +4,7 @@
 .text-link { color: var(--color-link); margin: 16rpx 0 0; }
 .section-title { font-size: 34rpx; font-weight: 650; margin: 30rpx 0 14rpx; }
 .muted { color: var(--color-text-secondary); font-size: 27rpx; overflow-wrap: anywhere; }
+.udi-record { overflow-wrap: anywhere; }
+.udi-record > view { margin-bottom: 8rpx; }
+.udi-scope, .udi-source { margin-top: 12rpx; }
+.udi-package { padding: 12rpx 0; border-bottom: 1rpx solid var(--color-border); }
