@@ -89,7 +89,7 @@ function PolicyList({ result }: { result: PolicySearch }) {
 }
 
 function PolicyTags({ item }: { item: PolicyListItem }) {
-  return <div className="policy-tags"><Tag color="blue">{item.region}</Tag><Tag>{item.category}</Tag></div>;
+  return <div className="policy-tags"><Tag color="blue">{item.region}</Tag>{(item.applicable_categories ?? [item.category]).map(category => <Tag key={category}>{category}</Tag>)}</div>;
 }
 
 type FavoriteStatus = "loading" | "guest" | "expired" | "saved" | "unsaved" | "disabled" | "unavailable" | "error";

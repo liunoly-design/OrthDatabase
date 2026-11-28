@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { topicReplay } from "./topic-replay.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -13,10 +14,11 @@ import {
 import { readTraumaHenanRow, traumaAwardParserVersion, traumaSources } from "../../src/trauma-award.ts";
 import { sportsRenewal, sportsRound } from "../../src/sports-procurement.ts";
 
-const app = "http://127.0.0.1:45711";
-const governance = "http://127.0.0.1:45712/api/governance/v1/";
-const directory = ".orth-data/sources/";
-const evidence = ".orth-data/evidence/";
+const replay = topicReplay(15);
+const app = replay.app;
+const governance = replay.governance + "/api/governance/v1/";
+const directory = replay.originals + "/";
+const evidence = replay.evidence + "/";
 const files = { award: "national-results.docx", supply: "national-supply.docx", shenzhen: "shenzhen.xlsx",
   qinghai: "qinghai.xlsx", jiangsu: "jiangsu.pdf" };
 const regional = {
@@ -223,7 +225,7 @@ async function preflight(persist) {
     excluded_eye: audit.excluded_eye?.length ?? 0, duplicates: audit.duplicates?.length ?? 0
   }])));
   if (persist) {
-    assert.equal(process.env.ORTH_WORKER_DATABASE_URL, "postgresql://orth15_worker@127.0.0.1:45710/orth15");
+    assert.equal(process.env.ORTH_WORKER_DATABASE_URL, replay.database("worker"));
     assert.equal(process.env.ORTH_DATA_DIR, resolve(".orth-data/attachments"));
     for (const [kind, batch] of Object.entries(batches)) {
       await stageAwardBatch(batch.candidates, originals[kind], "ORTH_WORKER_DATABASE_URL", sportsPriceParserVersion);
@@ -295,7 +297,7 @@ async function verify() {
 }
 
 async function seedRegressions() {
-  assert.equal(process.env.ORTH_WORKER_DATABASE_URL, "postgresql://orth15_worker@127.0.0.1:45710/orth15");
+  assert.equal(process.env.ORTH_WORKER_DATABASE_URL, replay.database("worker"));
   assert.equal(process.env.ORTH_DATA_DIR, resolve(".orth-data/attachments"));
   const ids = [];
   for (const [file, extension] of [["hunan-joint-results", "xls"], ["spine-beijing-components", "xlsx"]]) {

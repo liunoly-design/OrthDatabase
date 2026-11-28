@@ -17,6 +17,7 @@ export interface PolicyMetadata {
 export interface PolicyListItem extends PolicyMetadata {
   policy_id: string;
   id: string;
+  applicable_categories?: string[];
 }
 
 export interface PolicyParagraph {

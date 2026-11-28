@@ -83,6 +83,9 @@ test("国采与湖南、湖北报价各守计价对象，公开详情和运营�
   assert.deepEqual([detail.price_id, detail.amount, detail.subject_kind, detail.unit, detail.record_status],
     [componentId, "2600.00", "component", null, "published"]);
   assert.deepEqual(detail.objects[0].key, component.key);
+  assert.equal(detail.attachment?.location, "系统表 · AA9734");
+  assert.match(detail.attachment.url, /^https:\/\//);
+  assert.match(detail.attachment_sha256, /^[a-f0-9]{64}$/);
   assert.equal(price_records?.[0].price_id, componentId);
   assert.equal(price_records?.[0].subject, detail.subject);
   assert.match(price_records?.[0].subject ?? "", /股骨柄/);

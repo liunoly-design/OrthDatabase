@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { topicReplay } from "./topic-replay.mjs";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -6,15 +7,16 @@ import { pathToFileURL } from "node:url";
 import { Pool } from "pg";
 import { sha256 } from "../../src/attachments.ts";
 
-const app = "http://127.0.0.1:45691";
-const ops = "http://127.0.0.1:45693";
-const gov = "http://127.0.0.1:45692";
+const replay = topicReplay(13);
+const app = replay.app;
+const ops = replay.ops;
+const gov = replay.governance;
 const { ORTH_OPERATOR_USER: username, ORTH_OPERATOR_PASSWORD: password } = process.env;
 assert.equal(process.env.ORTH_APPLICATION_API_ORIGIN, app);
 assert.equal(process.env.ORTH_OPERATIONS_ORIGIN, ops);
-assert.equal(process.env.ORTH_APPLICATION_DATABASE_URL, "postgresql://orth13_application@127.0.0.1:45690/orth13");
-assert.equal(process.env.ORTH_GOVERNANCE_DATABASE_URL, "postgresql://orth13_governance@127.0.0.1:45690/orth13");
-const evidence = ".orth-data/evidence";
+assert.equal(process.env.ORTH_APPLICATION_DATABASE_URL, replay.database("application"));
+assert.equal(process.env.ORTH_GOVERNANCE_DATABASE_URL, replay.database("governance"));
+const evidence = replay.evidence;
 const screens = evidence + "/screens";
 const rows = JSON.parse(await readFile(evidence + "/price-rows.json", "utf8"));
 const at = (sheet, cell) => rows.find(row => row.sheet === sheet && row.cell === cell);
@@ -96,6 +98,14 @@ async function inspectOriginal(page, name, url, cell, width, click) {
   await page.getByText(new RegExp("\\b" + cell + "\\b")).first().waitFor();
   await fits(page, width);
   if (!click) return;
+  if (replay.release) {
+    const row = url.endsWith(".xlsx") ? samples.component : samples.award;
+    const archived = await fetch(ops + "/ops/candidates/" + row.price_id + "/attachment", { headers: { authorization } });
+    assert.equal(archived.status, 200);
+    assert.equal(sha256(Buffer.from(await archived.arrayBuffer())), row.digest);
+    checks.push({ officialLink: url, archivedSha256: row.digest });
+    return;
+  }
   if (url.endsWith(".xlsx")) {
     const download = page.waitForEvent("download", { timeout: 25_000 });
     await source.click();
@@ -156,7 +166,7 @@ async function verify(width) {
   await page.goto(app + "/prices/aj_8ccf6bc8657afcaaa14a3a3e901056fc");
   await page.locator("#amount").getByText("5896.00 元/套").waitFor();
   await role(page, "link", "查看价格原件与发布版本").click();
-  await page.getByRole("link", { name: /人工关节.*G5/ }).waitFor();
+  await page.getByRole("link", { name: /人工关节.*G5/ }).first().waitFor();
   await fits(page, width);
   await snap(page, "old-share-" + width);
   checks.push({ width, timeline: true, kitAndComponent: true, back: true, oldShare: true });

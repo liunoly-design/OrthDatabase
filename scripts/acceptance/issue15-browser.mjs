@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { topicReplay } from "./topic-replay.mjs";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -6,15 +7,16 @@ import { pathToFileURL } from "node:url";
 import { sha256 } from "../../src/attachments.ts";
 import { sportsRound } from "../../src/sports-procurement.ts";
 
-const app = "http://127.0.0.1:45711";
-const governance = "http://127.0.0.1:45712";
-const ops = "http://127.0.0.1:45713";
+const replay = topicReplay(15);
+const app = replay.app;
+const governance = replay.governance;
+const ops = replay.ops;
 const { ORTH_OPERATOR_USER: username, ORTH_OPERATOR_PASSWORD: password } = process.env;
 assert.equal(process.env.ORTH_APPLICATION_API_ORIGIN, app);
 assert.equal(process.env.ORTH_OPERATIONS_ORIGIN, ops);
 assert.equal(process.env.ORTH_GOVERNANCE_API_URL, governance + "/api/governance/v1/");
 const auth = "Basic " + Buffer.from(username + ":" + password).toString("base64");
-const dir = ".orth-data/evidence/";
+const dir = replay.evidence + "/";
 await mkdir(dir + "screens", { recursive: true });
 const rows = JSON.parse(await readFile(dir + "sports-price-candidates.json", "utf8"));
 const choose = (region, cell, basis) => {
@@ -84,14 +86,19 @@ async function verifyOriginal(page, row, width, click) {
   const url = row.source.attachment_url;
   assert.equal(await original.getAttribute("href"), url + (row.source.sports_award.page ? "#page=" + row.source.sports_award.page : ""));
   await fits(page, width);
-  if (click) {
+  if (click && replay.release) {
+    const archived = await fetch(ops + "/ops/candidates/" + row.price_id + "/attachment", { headers: { authorization: auth } });
+    assert.equal(archived.status, 200);
+    assert.equal(sha256(Buffer.from(await archived.arrayBuffer())), row.source.sha256);
+  } else if (click) {
     const requested = page.context().waitForEvent("request", { predicate: request => request.url().split("#")[0] === url, timeout: 25000 });
     await original.click();
     assert.equal((await requested).url().split("#")[0], url);
     const originalBytes = execFileSync("curl", ["-fsSL", "--retry", "2", "--retry-all-errors", "--max-time", "30", url], { maxBuffer: 10 * 1024 * 1024 });
     assert.equal(sha256(originalBytes), row.source.sha256);
   }
-  results.push({ width, region: row.region, cell: row.source.price_cell, official_click: click, sha256: row.source.sha256 });
+  results.push({ width, region: row.region, cell: row.source.price_cell, official_click: click && !replay.release,
+    archived_readback: click && replay.release, sha256: row.source.sha256 });
 }
 
 async function verify(page, width) {

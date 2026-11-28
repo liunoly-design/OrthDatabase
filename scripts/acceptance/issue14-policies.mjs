@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { topicReplay } from "./topic-replay.mjs";
 import { execFile } from "node:child_process";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { sha256 } from "../../src/attachments.ts";
 import { traumaSources } from "../../src/trauma-award.ts";
 
+const replay = topicReplay(14);
 const legacy = "trauma-henan-alliance-2021";
 const renewal = "LH-HD2023-12";
 const next = "trauma-jjj-renewal-2026";
@@ -34,8 +36,8 @@ const sources = [
   ["nmg26.html", "https://ylbzj.nmg.gov.cn/yycgw/ycw_tzgg/ycw_hc/202611/t20261109_2975444.html", "#pare",
     "内蒙古自治区", next, "2026-11-09", null, "内蒙古开展京津冀「3+N」创伤接续采购需求量填报", []]
 ];
-const directory = ".orth-data/sources";
-const output = ".orth-data/evidence";
+const directory = replay.originals;
+const output = replay.evidence;
 const pinned = {
   "qinghai1.xlsx": traumaSources.henan.digest,
   "chengde.xlsx": traumaSources.hebei.digest,
@@ -72,7 +74,7 @@ async function fetchOriginals() {
 }
 
 async function publishPolicies() {
-  const ops = "http://127.0.0.1:45703";
+  const ops = replay.ops;
   assert.equal(process.env.ORTH_OPERATIONS_ORIGIN, ops);
   const auth = "Basic " + Buffer.from(process.env.ORTH_OPERATOR_USER + ":" + process.env.ORTH_OPERATOR_PASSWORD).toString("base64");
   const endpoint = ops + "/ops/policies/data/versions";

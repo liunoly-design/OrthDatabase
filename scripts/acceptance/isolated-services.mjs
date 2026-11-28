@@ -11,15 +11,17 @@ function listeners(port) {
 
 export async function requireDemoServices(includeOperations = false) {
   const issue16 = process.env.ORTH_ACCEPTANCE_PROFILE === "issue16-official";
-  const [dbPort, appPort, govPort, opsPort] = issue16 ? [45670, 45674, 45675, 45676] : [45737, 45740, 45738, 45739];
-  const rolePrefix = issue16 ? "orth16_" : "orth37_";
-  const dbName = issue16 ? "orth16_official" : "orth37_demo";
+  const issue17 = process.env.ORTH17_REPLAY === "1";
+  const [dbPort, appPort, govPort, opsPort] = issue17 ? [45720, 45721, 45722, 45723] :
+    issue16 ? [45670, 45674, 45675, 45676] : [45737, 45740, 45738, 45739];
+  const rolePrefix = issue17 ? "orth17_" : issue16 ? "orth16_" : "orth37_";
+  const dbName = issue17 ? "orth17" : issue16 ? "orth16_official" : "orth37_demo";
   const dbAddress = "127.0.0.1:" + dbPort + "/" + dbName;
   const local = port => "http://127.0.0.1:" + port;
   const database = new URL(process.env.DATABASE_URL);
   const governance = new URL(process.env.ORTH_GOVERNANCE_API_URL);
   const app = new URL(process.env.ORTH_APPLICATION_API_ORIGIN);
-  assert.equal(database.href, "postgresql://" + (issue16 ? "orth16_owner@" : "") + dbAddress);
+  assert.equal(database.href, "postgresql://" + (issue17 || issue16 ? rolePrefix + "owner@" : "") + dbAddress);
   assert.equal(governance.href, local(govPort) + "/api/governance/v1/");
   assert.equal(app.origin, local(appPort));
   const root = realpathSync(".");
@@ -32,8 +34,8 @@ export async function requireDemoServices(includeOperations = false) {
     assert.ok(cwd.split("\n").includes("n" + root), "Unexpected service working directory");
     return pid;
   };
-  const govPid = await verifyProcess(govPort, "governance", "src/start-governance.ts");
-  const appPid = await verifyProcess(appPort, "application", "src/application/start.ts");
+  const govPid = await verifyProcess(govPort, "governance", issue17 ? "dist/governance/start-governance.js" : "src/start-governance.ts");
+  const appPid = await verifyProcess(appPort, "application", issue17 ? "dist/application/application/start.js" : "src/application/start.ts");
   function verifyEnvironment(pid, variable, expected) {
     const environment = execFileSync("ps", ["eww", "-p", pid, "-o", "command="], { encoding: "utf8" });
     assert.ok(environment.split(/\s+/).includes(variable + "=" + expected),
@@ -49,7 +51,7 @@ export async function requireDemoServices(includeOperations = false) {
   }
   if (includeOperations) {
     assert.equal(new URL(process.env.ORTH_OPERATIONS_ORIGIN).origin, local(opsPort));
-    const opsPid = await verifyProcess(opsPort, "operations", "src/start-operations.ts");
+    const opsPid = await verifyProcess(opsPort, "operations", issue17 ? "dist/operations/start-operations.js" : "src/start-operations.ts");
     if (!issue16) verifyEnvironment(opsPid, "ORTH_GOVERNANCE_API_URL", governance.href);
   }
   const authorization = "Basic " + Buffer.from(process.env.ORTH_OPERATOR_USER + ":" + process.env.ORTH_OPERATOR_PASSWORD).toString("base64");

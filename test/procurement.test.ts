@@ -138,9 +138,51 @@ test("两地金额由真实原件导入、复核和发布，各自按执行日�
   assert.deepEqual(Buffer.from(await archivedHtml.arrayBuffer()), originalHtml);
 
   assert.deepEqual((await query({ date: "2024-10-15" })).prices, []);
+  assert.deepEqual(await (await action(fujianId, "publish")).json(), { error: "review_required" });
   for (const id of [hunanId, fujianId]) assert.equal((await action(id, "review")).status, 204);
   assert.deepEqual((await query({ date: "2024-10-15" })).prices, []);
-  for (const id of [hunanId, fujianId]) assert.equal((await action(id, "publish")).status, 204);
+  assert.equal((await action(hunanId, "publish")).status, 204);
+
+  await t.test("发布事务中途失败时保留上次发布，待发布记录可安全重试", async () => {
+    assert.match(fujianId, /^aj_[a-f0-9]{32}$/);
+    // Force the revision write to fail after the function has inserted the price.
+    await database.owner.query(`ALTER TABLE orth_catalog.publication_revision
+      ADD CONSTRAINT exercise_publication_failure CHECK (price_id <> '${fujianId}')`);
+    try {
+      const failed = await action(fujianId, "publish");
+      assert.equal(failed.status, 500);
+      assert.deepEqual((await query({ region: "福建省", date: "2024-10-15" })).prices, []);
+      assert.equal((await fetch(base + "/api/v1/prices/" + fujianId)).status, 404);
+      const surviving = await query({ region: "湖南省", date: "2024-10-15" });
+      assert.deepEqual(surviving.prices.map(price => price.price_id), [hunanId]);
+      const remaining = await fetch(`${governanceBase}/candidates/${fujianId}`, { headers: { authorization } });
+      assert.equal((await remaining.json()).status, "已复核");
+      const { rows } = await database.owner.query(`
+        SELECT (SELECT count(*)::int FROM orth_catalog.price_record WHERE origin_candidate_id = $1) AS prices,
+               (SELECT count(*)::int FROM orth_catalog.publication_revision WHERE candidate_id = $1) AS revisions
+      `, [fujianId]);
+      assert.deepEqual(rows, [{ prices: 0, revisions: 0 }]);
+    } finally {
+      await database.owner.query("ALTER TABLE orth_catalog.publication_revision DROP CONSTRAINT exercise_publication_failure");
+    }
+    assert.equal((await action(fujianId, "publish")).status, 204);
+  });
+
+  const coverage = await fetch(base + "/api/v1/procurement/topics");
+  assert.equal(coverage.status, 200);
+  const { topics } = await coverage.json();
+  assert.deepEqual(topics.map((topic: { category: string }) => topic.category), ["人工关节", "骨科脊柱", "骨科创伤", "运动医学"]);
+  assert.deepEqual(topics[0].rounds.map(({ round_id, coverage }: { round_id: string; coverage: unknown }) => [round_id, coverage]), [
+    ["GH-HD2021-1", []],
+    ["GH-HD2024-1", [
+      { region: "湖南省", granularity: "产品系统类别", price_count: 1 },
+      { region: "福建省", granularity: "产品系统类别", price_count: 1 }
+    ]]
+  ]);
+  assert.ok(topics[1].rounds.every((entry: { coverage: unknown[] }) => entry.coverage.length === 0));
+  const home = await fetch(base).then(response => response.text());
+  assert.match(home, /href="\/topics">集采专题<\/a>/);
+  assert.equal((await fetch(base + "/topics")).status, 200);
 
   assert.deepEqual((await query({ date: "2024-10-11" })).prices, []);
   const { prices: [fujian, ...rest], events: fujianEvents } = await query({ date: "2024-10-12" });

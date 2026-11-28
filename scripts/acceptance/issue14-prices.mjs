@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { topicReplay } from "./topic-replay.mjs";
 import { execFileSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -6,10 +7,11 @@ import { sha256 } from "../../src/attachments.ts";
 import { collectPrice, stageAwardBatch } from "../../src/collect-price.ts";
 import { readTraumaHenanRow, readTraumaRenewalRow, traumaAwardParserVersion, traumaSources } from "../../src/trauma-award.ts";
 
-const app = "http://127.0.0.1:45701";
-const governance = "http://127.0.0.1:45702/api/governance/v1/";
-const directory = ".orth-data/sources";
-const evidence = ".orth-data/evidence";
+const replay = topicReplay(14);
+const app = replay.app;
+const governance = replay.governance + "/api/governance/v1/";
+const directory = replay.originals;
+const evidence = replay.evidence;
 const rowsPath = evidence + "/trauma-price-rows.json";
 const files = { henan: "qinghai1.xlsx", hebei: "chengde.xlsx", renewal: "qinghai-renewal2.xlsx" };
 const authorization = "Basic " + Buffer.from(process.env.ORTH_OPERATOR_USER + ":" + process.env.ORTH_OPERATOR_PASSWORD).toString("base64");
@@ -18,7 +20,7 @@ const renewalKey = row => [row.cells[1], row.cells[12]].join("|");
 
 assert.equal(process.env.ORTH_APPLICATION_API_ORIGIN, app);
 assert.equal(process.env.ORTH_GOVERNANCE_API_URL, governance);
-assert.equal(process.env.ORTH_WORKER_DATABASE_URL, "postgresql://orth14_worker@127.0.0.1:45700/orth14");
+assert.equal(process.env.ORTH_WORKER_DATABASE_URL, replay.database("worker"));
 assert.equal(process.env.ORTH_DATA_DIR, resolve(".orth-data/attachments"));
 
 async function request(url, status = 200, method = "GET") {

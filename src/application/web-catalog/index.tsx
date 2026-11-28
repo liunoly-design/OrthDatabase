@@ -15,6 +15,7 @@ import type {
   WebPublicIdentifiers, WebSearchField, WebSearchFields
 } from "../../../contracts/catalog-web-v1.d.ts";
 
+import type { ProcurementTopicsResponse } from "../../../contracts/procurement-v1.d.ts";
 import type { DossierCertificate, DossierHospital } from "../../../contracts/product-materials-v1.d.ts";
 import { hospitalAmounts, hospitalEvents } from "../../product-materials-labels.ts";
 
@@ -947,10 +948,39 @@ function TraumaPriceEvidence({ award, round }: {
   </>;
 }
 
+function ProcurementTopicsPage() {
+  const result = usePublicData<ProcurementTopicsResponse>("/api/v1/procurement/topics");
+  return <>
+    <header className="catalog-query-hero">
+      <h1>集采专题</h1>
+      <p className="catalog-muted">按轮次显示已发布价格的适用地区和计价对象。地方执行日期以各地公告为准。</p>
+    </header>
+    {result.data ? <div className="catalog-topic-grid">
+      {result.data.topics.map(({ category, rounds }) => <Card key={category} className="catalog-topic"
+        title={<h2><a href={pathWith("/procurement", new URLSearchParams({ category }))}>{category}</a></h2>}
+        extra={<a href={pathWith("/policies", new URLSearchParams({ category }))}>政策文件</a>}>
+        {rounds.map(({ round_id, title, coverage }) => <section className="catalog-topic-round" key={round_id}>
+          <h3>{title}</h3>
+          <div className="catalog-actions">
+            <a href={pathWith("/procurement", new URLSearchParams({ category, round_id }))}>政策与执行</a>
+            {!!coverage.length && <a href={pathWith("/catalog/quotes", new URLSearchParams({ round_id }))}>查已发布价格</a>}
+          </div>
+          {coverage.length > 0 ? <ul>
+            {[...new Set(coverage.map(row => row.region))].map(region => <li key={region}>
+              <strong>{region}</strong> · {coverage.filter(row => row.region === region).map(row => `${row.granularity} ${row.price_count.toLocaleString("zh-CN")} 条`).join("、")}
+            </li>)}
+          </ul> : <p className="catalog-muted">暂无已发布价格</p>}
+        </section>)}
+      </Card>)}
+    </div> : <ArchiveState error={result.error} retry={result.retry} />}
+  </>;
+}
+
 const mount = document.getElementById("catalog-web");
 if (mount) createRoot(mount).render(
   <ConfigProvider locale={zhCN} button={{ autoInsertSpace: false }} theme={catalogTheme} csp={{ nonce: mount.dataset.styleNonce }}>
     {mount.dataset.feedbackContext ? <FeedbackPage context={JSON.parse(mount.dataset.feedbackContext) as FeedbackContext} /> :
+      location.pathname === "/topics" ? <ProcurementTopicsPage /> :
       location.pathname.startsWith("/catalog/entities/") ? <EntityArchivePage /> :
       location.pathname.startsWith("/catalog/archive/") ? <ArchivePage /> :
       location.pathname.startsWith(quotePath) ? <QuotePage /> : <SearchPage />}

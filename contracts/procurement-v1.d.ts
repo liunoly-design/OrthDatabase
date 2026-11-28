@@ -45,3 +45,15 @@ export interface ProcurementResponse {
     applicable_to: string | null })[];
   next_price_cursor: string | null;
 }
+
+export interface ProcurementTopicsResponse {
+  contract_version: 1;
+  topics: {
+    category: string;
+    rounds: {
+      round_id: string;
+      title: string;
+      coverage: { region: string; granularity: string; price_count: number }[];
+    }[];
+  }[];
+}

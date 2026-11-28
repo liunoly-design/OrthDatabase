@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { topicReplay } from "./topic-replay.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { sha256 } from "../../src/attachments.ts";
 
-const ops = "http://127.0.0.1:45693";
+const replay = topicReplay(13);
+const ops = replay.ops;
 assert.equal(process.env.ORTH_OPERATIONS_ORIGIN, ops);
 const auth = "Basic " + Buffer.from(process.env.ORTH_OPERATOR_USER + ":" + process.env.ORTH_OPERATOR_PASSWORD).toString("base64");
 const endpoint = ops + "/ops/policies/data/versions";
@@ -51,7 +53,7 @@ async function request(url, status, body) {
 
 const published = [];
 for (const { file, ...record } of records) {
-  const bytes = await readFile(".orth-data/originals/" + file);
+  const bytes = await readFile(replay.originals + "/" + file);
   assert.ok(bytes.toString("utf8").includes(record.title));
   const version_label = "官方归档 " + record.published_date;
   const { items } = await request(endpoint + "?q=" + encodeURIComponent(record.title), 200);
@@ -67,4 +69,4 @@ for (const { file, ...record } of records) {
   published.push({ title: record.title, policy_id: version.policy_id, version_id: version.id,
     source_url: record.source_url, sha256: sha256(bytes), round: record.round });
 }
-await writeFile(".orth-data/evidence/policies.json", JSON.stringify(published, null, 2));
+await writeFile(replay.evidence + "/policies.json", JSON.stringify(published, null, 2));

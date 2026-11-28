@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
+import { topicReplay } from "./topic-replay.mjs";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const app = "http://127.0.0.1:45701";
-const ops = "http://127.0.0.1:45703";
+const replay = topicReplay(14);
+const app = replay.app;
+const ops = replay.ops;
 const { ORTH_OPERATOR_USER: username, ORTH_OPERATOR_PASSWORD: password } = process.env;
 assert.equal(process.env.ORTH_APPLICATION_API_ORIGIN, app);
 assert.equal(process.env.ORTH_OPERATIONS_ORIGIN, ops);
 const auth = "Basic " + Buffer.from(username + ":" + password).toString("base64");
-const dir = ".orth-data/evidence";
+const dir = replay.evidence;
 const screenDir = dir + "/screens";
 await mkdir(screenDir, { recursive: true });
 const rows = JSON.parse(await readFile(dir + "/trauma-price-rows.json", "utf8"));
@@ -84,7 +86,7 @@ try {
         await page.getByRole("link", { name: "查看原价与版本" }).click();
         await page.getByRole("heading", { name: "价格原表回查" }).waitFor();
         await page.getByText(/第 1 版/).waitFor();
-        const origin = await fetch("http://127.0.0.1:45702/api/governance/v1/prices/" + sample.price_id + "/origin",
+        const origin = await fetch(replay.governance + "/api/governance/v1/prices/" + sample.price_id + "/origin",
           { headers: { authorization: auth } });
         assert.equal(origin.status, 200);
         const { history } = await origin.json();
@@ -116,11 +118,15 @@ try {
       assert.equal(await original.getAttribute("href"), counterpart.source.attachment_url);
       await fits(page, width);
       await snap(page, "client-regional-history-" + width, true);
-      const outbound = context.waitForEvent("request", { predicate: request =>
-        request.url() === counterpart.source.attachment_url });
-      await original.click();
-      assert.equal((await outbound).url(), counterpart.source.attachment_url);
-      const verified = await fetch(counterpart.source.attachment_url);
+      if (!replay.release) {
+        const outbound = context.waitForEvent("request", { predicate: request =>
+          request.url() === counterpart.source.attachment_url });
+        await original.click();
+        assert.equal((await outbound).url(), counterpart.source.attachment_url);
+      }
+      const verified = replay.release
+        ? await fetch(ops + "/ops/candidates/" + counterpart.price_id + "/attachment", { headers: { authorization: auth } })
+        : await fetch(counterpart.source.attachment_url);
       assert.equal(verified.status, 200);
       assert.equal(await digest(verified.body), counterpart.source.sha256);
       await page.goto(app + "/catalog/quotes?" + new URLSearchParams({ round_id: "LH-HD2023-12",
@@ -138,7 +144,7 @@ try {
         await page.getByText(new RegExp(expected), { exact: false }).first().waitFor();
         if (path.startsWith("/prices/")) {
           await page.getByRole("link", { name: "查看价格原件与发布版本" }).click();
-          await page.getByRole("link", { name: /人工关节.*G5/ }).waitFor();
+          await page.getByRole("link", { name: /人工关节.*G5/ }).first().waitFor();
         } else {
           await page.getByRole("link", { name: /中选部件.*M2/ }).waitFor();
         }

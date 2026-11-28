@@ -1,4 +1,5 @@
 import express from "express";
+import { queryProcurementTopics } from "./procurement-topics.ts";
 import type { Pool, PoolClient } from "pg";
 import type { ProcurementResponse } from "../../contracts/procurement-v1.d.ts";
 
@@ -95,6 +96,7 @@ export async function queryProcurementPriceContexts(pool: Pick<Pool, "query">, p
 
 export function createProcurementQueryRouter(pool: Pool) {
   const router = express.Router();
+  router.get("/topics", async (_req, res) => { res.json(await queryProcurementTopics(pool)); });
   router.get("/", async (req, res) => {
     const filters = procurementFilters(req.query);
     if (!filters) {

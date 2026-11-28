@@ -1,17 +1,19 @@
 import assert from "node:assert/strict";
+import { topicReplay } from "./topic-replay.mjs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { sha256 } from "../../src/attachments.ts";
 
+const replay = topicReplay(12);
 const app = process.env.ORTH_APPLICATION_API_ORIGIN;
 const ops = process.env.ORTH_OPERATIONS_ORIGIN;
-assert.equal(app, "http://127.0.0.1:45681");
-assert.equal(ops, "http://127.0.0.1:45683");
+assert.equal(app, replay.app);
+assert.equal(ops, replay.ops);
 const username = process.env.ORTH_OPERATOR_USER;
 const password = process.env.ORTH_OPERATOR_PASSWORD;
 const authorization = "Basic " + Buffer.from(username + ":" + password).toString("base64");
-const evidence = ".orth-data/evidence";
+const evidence = replay.evidence;
 const { chromium } = await import(pathToFileURL(resolve(
   process.env.ORTH12_PLAYWRIGHT ?? ".orth-data/browser/node_modules/playwright/index.mjs")).href);
 const browser = await chromium.launch({

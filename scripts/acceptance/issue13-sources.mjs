@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
+import { topicReplay } from "./topic-replay.mjs";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { read, utils } from "xlsx";
 import { sha256 } from "../../src/attachments.ts";
 
-const folder = ".orth-data/originals/";
-const evidence = ".orth-data/evidence/";
+const replay = topicReplay(13);
+const folder = replay.originals + "/";
+const evidence = replay.evidence + "/";
 const files = [
   ["tianjin-14397.html", "https://hc.tjmpc.cn:10128/public/show14397.html", "采购公告"],
   ["tianjin-rules.pdf", "https://hc.tjmpc.cn:10128/upload/202209/07/202209072042181898.pdf", "采购文件第 56–58 页与附件 4"],

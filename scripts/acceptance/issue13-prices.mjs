@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { topicReplay } from "./topic-replay.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -6,14 +7,15 @@ import { read } from "xlsx";
 import { collectPrice, stageSpineAwardBatch } from "../../src/collect-price.ts";
 import { parseImportManifest, preflightSpineAward } from "../../src/price-import.ts";
 
+const replay = topicReplay(13);
 const env = process.env;
-const app = "http://127.0.0.1:45691";
-const governance = "http://127.0.0.1:45692/api/governance/v1/";
-const evidence = ".orth-data/evidence";
+const app = replay.app;
+const governance = replay.governance + "/api/governance/v1/";
+const evidence = replay.evidence;
 const rowsPath = evidence + "/price-rows.json";
 assert.equal(env.ORTH_APPLICATION_API_ORIGIN, app);
 assert.equal(env.ORTH_GOVERNANCE_API_URL, governance);
-assert.equal(env.ORTH_WORKER_DATABASE_URL, "postgresql://orth13_worker@127.0.0.1:45690/orth13");
+assert.equal(env.ORTH_WORKER_DATABASE_URL, replay.database("worker"));
 assert.equal(env.ORTH_DATA_DIR, resolve(".orth-data/attachments"));
 const credentials = Buffer.from(env.ORTH_OPERATOR_USER + ":" + env.ORTH_OPERATOR_PASSWORD).toString("base64");
 
@@ -72,11 +74,13 @@ async function stage(persist) {
   await writeFile(rowsPath, JSON.stringify(rows, null, 2));
   await writeFile(evidence + "/intake.json", JSON.stringify(audit, null, 2));
   if (persist) {
-    const originalPath = ".orth-data/originals/tianjin-14403.html";
-    await writeFile(".orth-data/hunan-legacy.json", await readFile("samples/hunan-joint-results.json"));
-    await collectPrice(".orth-data/hunan-legacy.json", "samples/hunan-joint-results.xls", "ORTH_WORKER_DATABASE_URL");
-    const id = "aj_8ccf6bc8657afcaaa14a3a3e901056fc";
-    for (const action of ["review", "publish"]) await request(governance + "candidates/" + id + "/" + action, 204, "POST");
+    const originalPath = replay.originals + "/tianjin-14403.html";
+    if (!replay.release) {
+      await writeFile(".orth-data/hunan-legacy.json", await readFile("samples/hunan-joint-results.json"));
+      await collectPrice(".orth-data/hunan-legacy.json", "samples/hunan-joint-results.xls", "ORTH_WORKER_DATABASE_URL");
+      const id = "aj_8ccf6bc8657afcaaa14a3a3e901056fc";
+      for (const action of ["review", "publish"]) await request(governance + "candidates/" + id + "/" + action, 204, "POST");
+    }
     // Re-read the live page copy when present so original evidence is checked independently of the embedded sample.
     const official = await readFile(originalPath).catch(error => {
       if (error.code !== "ENOENT") throw error;

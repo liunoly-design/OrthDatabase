@@ -216,3 +216,32 @@ test("运营标题筛选使用稳定游标并忽略浏览时新增登记", async
   assert.deepEqual(next.items.map((item: { version_label: string }) => item.version_label), [versions + "2", versions + "1"]);
   assert.equal(next.next_cursor, null);
 });
+
+test("同一接续公告可按各适用品类找到同一已发布版本", async t => {
+  const { customer, post } = await start(t);
+  const shared = await post("/versions", {
+    ...draft, category: "骨科脊柱", region: "全国", published_date: "2026-11-10",
+    round: "national-spine-lens-sports-renewal-2026", source_url: "https://hc.tjmpc.cn:10128/public/show14567.html"
+  });
+  assert.equal(shared.status, 201);
+  const { id, policy_id } = await shared.json();
+  const read = async (category: string) => {
+    const response = await fetch(customer + "/api/v1/policies?" + new URLSearchParams({ category }));
+    return response.json();
+  };
+  assert.deepEqual((await read("运动医学")).items, []);
+  const converted = await post("/versions/" + id + "/convert", {});
+  const { attempt } = await converted.json();
+  assert.equal((await post("/versions/" + id + "/publish", {
+    attempt, confirmed: true, note: "核对接续公告原件"
+  })).status, 200);
+
+  for (const category of ["骨科脊柱", "运动医学", "人工晶体"]) {
+    const result = await read(category);
+    assert.equal(result.total, 1);
+    assert.deepEqual(result.items.map((item: { id: string; policy_id: string }) => [item.id, item.policy_id]), [[id, policy_id]]);
+    assert.ok(result.items[0].applicable_categories.includes(category));
+    assert.ok(result.categories.includes(category));
+  }
+  assert.deepEqual((await read("骨科创伤")).items, []);
+});

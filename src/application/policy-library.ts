@@ -6,12 +6,22 @@ import { pageCsp, publicPage } from "./page.ts";
 import { webShell } from "./catalog-web.ts";
 
 const pageSize = 24;
-type VersionRow = Pick<PolicyListItem, "id" | "policy_id" | "version_label"> & { metadata: PolicyMetadata };
+type VersionRow = Pick<PolicyListItem, "id" | "policy_id" | "version_label" | "applicable_categories"> & { metadata: PolicyMetadata };
 type DetailRow = VersionRow & Pick<PolicyDetail, "paragraphs" | "attachments" | "versions">;
 
-function policyItem({ metadata, id, policy_id, version_label }: VersionRow): PolicyListItem {
-  return { ...metadata, id, policy_id, version_label };
+function policyItem({ metadata, id, policy_id, version_label, applicable_categories }: VersionRow): PolicyListItem {
+  return { ...metadata, id, policy_id, version_label, applicable_categories };
 }
+
+// Match the published notice and round together. An umbrella notice can apply to
+// several categories while retaining a single version and favorite identity.
+const applicableCategories = `ARRAY(
+  SELECT metadata->>'category'
+  UNION
+  SELECT unnest(event.categories) FROM orth_catalog.procurement_event_v1 AS event
+  WHERE event.round_id = metadata->>'round' AND event.source->>'url' = metadata->>'source_url'
+  ORDER BY 1
+)`;
 
 const searchSql = `
   WITH terms AS MATERIALIZED (
@@ -19,10 +29,12 @@ const searchSql = `
   ), latest AS MATERIALIZED (
     SELECT DISTINCT ON (policy_id) id,policy_id,version_label,metadata,markdown
       FROM orth_catalog.policy_version_v1 ORDER BY policy_id,published_date DESC,sequence DESC
+  ), scoped AS MATERIALIZED (
+    SELECT latest.*, ${applicableCategories} AS applicable_categories FROM latest
   ), matches AS MATERIALIZED (
-    SELECT id,policy_id,version_label,metadata FROM latest
+    SELECT id,policy_id,version_label,metadata,applicable_categories FROM scoped
       WHERE ($1 = '' OR metadata->>'region' = $1)
-        AND ($2 = '' OR metadata->>'category' = $2)
+        AND ($2 = '' OR $2 = ANY(applicable_categories))
         AND NOT EXISTS (
           SELECT 1 FROM terms
           WHERE term <> '' AND strpos(orth_catalog.policy_search_text(concat_ws(' ', metadata->>'title',
@@ -33,7 +45,7 @@ const searchSql = `
   )
   SELECT (SELECT count(*)::int FROM matches) total,
     ARRAY(SELECT DISTINCT metadata->>'region' FROM latest ORDER BY 1) regions,
-    ARRAY(SELECT DISTINCT metadata->>'category' FROM latest ORDER BY 1) categories,
+    ARRAY(SELECT DISTINCT unnest(applicable_categories) FROM scoped ORDER BY 1) categories,
     COALESCE((SELECT jsonb_agg(to_jsonb(page) ORDER BY metadata->>'published_date' DESC,policy_id) FROM page), '[]') items
 `;
 
@@ -55,6 +67,7 @@ async function detail(pool: Pool, policyId: string, versionId?: string) {
       SELECT * FROM orth_catalog.policy_version_v1 WHERE policy_id = $1
     )
     SELECT v.id,v.policy_id,v.version_label,v.metadata,v.paragraphs,
+      ${applicableCategories} AS applicable_categories,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('id',a.id,'name',a.name,'url',a.url,
         'downloadable',a.downloadable) ORDER BY a.position)
         FROM orth_catalog.policy_attachment_v1 a WHERE a.version_id = v.id), '[]') attachments,

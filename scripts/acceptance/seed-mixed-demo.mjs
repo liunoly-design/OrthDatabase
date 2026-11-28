@@ -4,6 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createReadStream } from "node:fs";
 
+const release = process.env.ORTH17_REPLAY === "1";
 const [originals, nmpa, policies, out] = process.argv.slice(2);
 assert.ok(out, "usage: seed-mixed-demo.mjs <原件> <#29公开原件留档> <#35政策留档> <证据目录>");
 const api = process.env.ORTH_GOVERNANCE_API_URL;
@@ -29,10 +30,12 @@ const { review_id } = await ask(replay + "/reviews", {
 });
 await ask(replay + "/reviews/" + review_id + "/review", {});
 await ask(replay + "/reviews/" + review_id + "/publish", {});
-const hunan = "aj_8ccf6bc8657afcaaa14a3a3e901056fc";
-await ask("candidates/" + hunan + "/review", {});
-await ask("candidates/" + hunan + "/publish", {});
-console.log("已通过正式接口发布原目录和原湖南价格");
+if (!release) {
+  const hunan = "aj_8ccf6bc8657afcaaa14a3a3e901056fc";
+  await ask("candidates/" + hunan + "/review", {});
+  await ask("candidates/" + hunan + "/publish", {});
+}
+console.log("已通过正式接口发布原目录");
 
 const bytes = await readFile(join(originals, "hubei-20241115.xlsx"));
 const nhsa = await ask("nhsa/preflight", {
@@ -43,19 +46,21 @@ const nhsa = await ask("nhsa/preflight", {
 });
 if (nhsa.status === "preview") await ask("nhsa/batches/" + nhsa.id + "/confirm", {});
 
-const packageManifest = await readFile(join(nmpa, "nmpa-998.json"));
-const packageInfo = JSON.parse(packageManifest);
-const source = (await readFile(join(originals, "udi_full.url"), "utf8")).trim();
-const upload = await fetch(api + "udi/originals/" + packageInfo.archiveSha256, {
-  method: "PUT", duplex: "half", headers: { authorization: auth, "content-type": "application/zip" },
-  body: createReadStream(join(originals, "udi_full.zip"))
-});
-assert.equal(upload.status, 204, await upload.text());
-const packageBatch = await ask("udi/preflight", {
-  kind: "package", originalUrl: source, fileName: "nmpa-998.json", bytes: packageManifest.toString("base64")
-});
-assert.equal(packageBatch.total, 998);
-assert.equal(packageBatch.failed, 0);
+if (!release) {
+  const packageManifest = await readFile(join(nmpa, "nmpa-998.json"));
+  const packageInfo = JSON.parse(packageManifest);
+  const source = (await readFile(join(originals, "udi_full.url"), "utf8")).trim();
+  const upload = await fetch(api + "udi/originals/" + packageInfo.archiveSha256, {
+    method: "PUT", duplex: "half", headers: { authorization: auth, "content-type": "application/zip" },
+    body: createReadStream(join(originals, "udi_full.zip"))
+  });
+  assert.equal(upload.status, 204, await upload.text());
+  const packageBatch = await ask("udi/preflight", {
+    kind: "package", originalUrl: source, fileName: "nmpa-998.json", bytes: packageManifest.toString("base64")
+  });
+  assert.equal(packageBatch.total, 998);
+  assert.equal(packageBatch.failed, 0);
+}
 const detail = [];
 for (const fileName of ["udi.nmpa.gov.cn.json", "udi-154.json"]) {
   const content = await readFile(join(nmpa, fileName));
@@ -67,7 +72,12 @@ for (const fileName of ["udi.nmpa.gov.cn.json", "udi-154.json"]) {
   });
   detail.push({ di: device.zxxsdycpbs, version: device.versionNumber, record: batch.id + ".1", systemId: pub.systemId });
 }
-console.log("药监 998 条官方包挂起，两个独立详情已核验发布", JSON.stringify(detail));
+console.log("两个独立药监详情已核验发布", JSON.stringify(detail));
+
+if (release) {
+  await writeFile(join(out, "catalog-reference.json"), JSON.stringify({ review_id, nhsa, detail }, null, 2));
+  process.exit(0);
+}
 
 const policyManifest = JSON.parse(await readFile(join(policies, "manifest.json"), "utf8"));
 const specs = {

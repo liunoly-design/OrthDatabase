@@ -402,9 +402,15 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
       notice.effective_from === price.effective_from && notice.evidence.attachments?.some(attachment =>
         attachment.url === price.source.attachment_url && attachment.sha256 === price.source.sha256))?.effective_to
     : null;
+  const workbookReference = "source" in price ? undefined : price.evidence.find(reference =>
+    "sheet_name" in reference && reference.price_cell && /^[a-f0-9]{64}$/.test(reference.sha256 ?? "") &&
+    validHttps(reference.url));
   const attachment = "source" in price && validHttps(price.source.attachment_url) ? {
     url: price.source.attachment_url + (sports?.page ? `#page=${sports.page}` : ""), title: price.source.attachment_title,
     location: [price.source.sheet_name, price.source.price_cell].join(" · ")
+  } : workbookReference && "sheet_name" in workbookReference ? {
+    url: workbookReference.url, title: workbookReference.title,
+    location: [workbookReference.sheet_name, workbookReference.price_cell].join(" · ")
   } : null;
   const spine = "source" in price && price.source.spine_award ? price.source : null;
   const trauma = "source" in price ? price.source.trauma_award : undefined;
@@ -443,6 +449,7 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
       ...(price.source.system_award && { kit_category: price.source.system_award.category })
     } : {}),
     ...(attachment ? { attachment } : {}),
+    ...(workbookReference ? { attachment_sha256: workbookReference.sha256 } : {}),
     ...(spine ? { spine_award: spine.spine_award, attachment_sha256: spine.sha256 } : {}),
     ...(trauma && "source" in price ? { trauma_award: trauma, attachment_sha256: price.source.sha256,
       related_trauma_prices: relatedTrauma } : {}),

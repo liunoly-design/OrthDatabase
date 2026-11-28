@@ -1,13 +1,17 @@
 import json
+import sys
 from collections import Counter
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import openpyxl
 
+originals = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".orth-data/originals")
+output = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(".orth-data/evidence/prepare-comparison.json")
+
 
 def workbook(name):
-    return openpyxl.load_workbook(Path(".orth-data/originals", name), read_only=True, data_only=True)
+    return openpyxl.load_workbook(originals / name, read_only=True, data_only=True)
 
 
 def priced_value(value):
@@ -77,7 +81,7 @@ try:
     report = {"counts": dict(counts), "prepare_keys": len(early), "changes": changes,
               "specification_sheet": {"range": spec.calculate_dimension(),
                                       "header": next(spec.iter_rows(values_only=True))}}
-    Path(".orth-data/evidence/prepare-comparison.json").write_text(
+    output.write_text(
         json.dumps(report, ensure_ascii=False, indent=2, default=str), encoding="utf8")
 finally:
     with_prepare.close()

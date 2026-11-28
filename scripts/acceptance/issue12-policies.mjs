@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
+import { topicReplay } from "./topic-replay.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { sha256 } from "../../src/attachments.ts";
 
+const replay = topicReplay(12);
 const ops = process.env.ORTH_OPERATIONS_ORIGIN;
 const gov = process.env.ORTH_GOVERNANCE_API_URL;
 const app = process.env.ORTH_APPLICATION_API_ORIGIN;
-assert.equal(ops, "http://127.0.0.1:45683");
-assert.equal(gov, "http://127.0.0.1:45682/api/governance/v1/");
-assert.equal(app, "http://127.0.0.1:45681");
+assert.equal(ops, replay.ops);
+assert.equal(gov, replay.governance + "/api/governance/v1/");
+assert.equal(app, replay.app);
 const authorization = "Basic " + Buffer.from(process.env.ORTH_OPERATOR_USER + ":" + process.env.ORTH_OPERATOR_PASSWORD).toString("base64");
 const policyRoute = ops + "/ops/policies/data/versions";
-const originals = ".orth-data/originals/";
+const originals = replay.originals + "/";
 const firstRound = "GH-HD2021-1";
 const extensionRound = "GH-HD2024-1";
 const hebei = await readFile("samples/hebei-joint-first-system.json", "utf8").then(JSON.parse);
@@ -143,4 +145,4 @@ for (const { file, ...record } of records) {
   policies.push({ title: record.title, round: record.round, version_id: version.id, policy_id: version.policy_id,
     source_url: record.source_url, original_sha256: file[1] });
 }
-await writeFile(".orth-data/evidence/policies.json", JSON.stringify(policies, null, 2));
+await writeFile(replay.evidence + "/policies.json", JSON.stringify(policies, null, 2));

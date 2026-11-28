@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { topicReplay } from "./topic-replay.mjs";
 import { dirname, resolve } from "node:path";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
@@ -7,16 +8,17 @@ import { awardTableBytes, extractHtmlAwardCandidates, parseImportManifest } from
 import { collectPrice } from "../../src/collect-price.ts";
 import { sha256 } from "../../src/attachments.ts";
 
+const replay = topicReplay(12);
 const app = process.env.ORTH_APPLICATION_API_ORIGIN;
 const gov = process.env.ORTH_GOVERNANCE_API_URL;
 const ops = process.env.ORTH_OPERATIONS_ORIGIN;
-assert.equal(app, "http://127.0.0.1:45681");
-assert.equal(gov, "http://127.0.0.1:45682/api/governance/v1/");
-assert.equal(ops, "http://127.0.0.1:45683");
-assert.equal(process.env.ORTH_WORKER_DATABASE_URL, "postgresql://orth12_worker@127.0.0.1:45680/orth12");
+assert.equal(app, replay.app);
+assert.equal(gov, replay.governance + "/api/governance/v1/");
+assert.equal(ops, replay.ops);
+assert.equal(process.env.ORTH_WORKER_DATABASE_URL, replay.database("worker"));
 assert.equal(process.env.ORTH_DATA_DIR, resolve(".orth-data/attachments"));
 
-const evidence = ".orth-data/evidence";
+const evidence = replay.evidence;
 const manifestFolder = ".orth-data/manifests";
 const statePath = evidence + "/price-rows.json";
 const flaggedSerials = new Set([23, 62, 166]);
@@ -53,7 +55,7 @@ async function stageRows() {
   const [first, national, hunan, fujian] = await Promise.all(
     ["hebei-joint-first-system", "national-joint-extension", "hunan-joint-results", "fujian-joint-results"].map(manifest));
   const hebeiFile = "samples/hebei-joint-first-system.xlsx";
-  const nationalFile = ".orth-data/originals/extension-tianjin.html";
+  const nationalFile = replay.originals + "/extension-tianjin.html";
   const hunanFile = "samples/hunan-joint-results.xls";
   const nationalBytes = awardTableBytes(parseImportManifest(national).source, await readFile(nationalFile));
   assert.ok(nationalBytes.equals(gunzipSync(await readFile("samples/national-joint-results.html.gz"))));

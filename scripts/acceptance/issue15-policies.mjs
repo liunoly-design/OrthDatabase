@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { topicReplay } from "./topic-replay.mjs";
 import { execFile } from "node:child_process";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
@@ -6,8 +7,9 @@ import { sha256 } from "../../src/attachments.ts";
 import { sportsSources } from "../../src/sports-award.ts";
 import { sportsRenewal, sportsRound } from "../../src/sports-procurement.ts";
 
-const directory = ".orth-data/sources/";
-const endpoint = "http://127.0.0.1:45713/ops/policies/data/versions";
+const replay = topicReplay(15);
+const directory = replay.originals + "/";
+const endpoint = replay.ops + "/ops/policies/data/versions";
 const platform = "https://hc.tjmpc.cn:10128/public/";
 const sourceNotice = (id, file, selector, summary, attachments) => {
   const source = sportsSources[id];
@@ -86,7 +88,7 @@ if (process.argv[2] === "fetch") {
     await rename(directory + file + ".part", directory + file);
   }
 } else if (process.argv[2] === "publish") {
-  assert.equal(process.env.ORTH_OPERATIONS_ORIGIN, "http://127.0.0.1:45713");
+  assert.equal(process.env.ORTH_OPERATIONS_ORIGIN, replay.ops);
   const authorization = "Basic " + Buffer.from(process.env.ORTH_OPERATOR_USER + ":" + process.env.ORTH_OPERATOR_PASSWORD).toString("base64");
   async function request(path, status, body) {
     const response = await fetch(endpoint + path, {
@@ -117,5 +119,5 @@ if (process.argv[2] === "fetch") {
       version_id: draft.id, sha256: sha256(html), round: metadata.round });
     console.log("已发布", file, draft.policy_id);
   }
-  await writeFile(".orth-data/evidence/sports-policies.json", JSON.stringify(published, null, 2) + "\n");
+  await writeFile(replay.evidence + "/sports-policies.json", JSON.stringify(published, null, 2) + "\n");
 } else throw new Error("Use fetch or publish");

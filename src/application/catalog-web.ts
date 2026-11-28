@@ -50,6 +50,7 @@ export function webShell(res: Response, title: string, bundle = "catalog", feedb
 
 export function createWebCatalogRouter(pool: Pool) {
   const router = express.Router();
+  router.get("/topics", (_req, res) => { webShell(res, "集采专题"); });
   router.get("/catalog/search", (_req, res) => { webShell(res, "骨科耗材查询"); });
   router.get("/catalog/quotes/:priceId", (_req, res) => { webShell(res, "价格详情"); });
   router.get("/api/v1/catalog/quotes/:priceId", async (req, res) => {
