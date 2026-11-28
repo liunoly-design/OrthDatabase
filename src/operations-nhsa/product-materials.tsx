@@ -1,3 +1,4 @@
+import { dossierFields } from "../catalog-dossier-fields.ts";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -189,11 +190,20 @@ function DraftForm({ current, create, busy }: {
 }
 
 const businessLabels: Record<string, string> = {
-  name: "名称", version: "版本", certificate_number: "注册证号", certificate_version: "证书版本", number: "注册证号",
-  product_name: "注册证产品名称", registrant: "医疗器械注册人", status: "证书状态", valid_from: "有效期开始",
-  valid_to: "有效期截至", role: "企业角色", subject_code: "医院主体码", event: "实际发生事项",
-  date: "采购／执行日期", amount: "披露金额", amount_kind: "金额口径", unit: "原单价单位"
+  version: "资料版本", certificate_number: dossierFields.certificate.number,
+  certificate_version: dossierFields.certificate.version, number: dossierFields.certificate.number,
+  product_name: dossierFields.certificate.product, registrant: dossierFields.certificate.registrant,
+  status: dossierFields.certificate.status, role: dossierFields.enterprise.role, subject_code: dossierFields.hospital.subject,
+  event: dossierFields.hospital.event, amount: dossierFields.hospital.amount, amount_kind: dossierFields.hospital.amountKind,
+  unit: dossierFields.hospital.unit
 };
+function previewLabel(entry: DossierSubmission, key: string) {
+  if (key === "name") return entry.kind === "hospital" ? dossierFields.hospital.name
+    : entry.kind === "enterprise" ? dossierFields.enterprise.name : "文件名称";
+  if (key === "date") return entry.business.event === "execution" ? dossierFields.hospital.execution : dossierFields.hospital.purchase;
+  if (key === "version" && entry.kind === "registration") return dossierFields.certificate.version;
+  return businessLabels[key];
+}
 function businessValue(key: string, value: string | null) {
   if (!value) return "—";
   if (key === "status") return value === "current" ? "现行" : "历史";
@@ -219,8 +229,15 @@ function SubmissionPreview({ entry, target, candidates, decide, busy }: {
   const [checked, setChecked] = useState(false);
   const current = entry.target_revision === target.revision;
   const file = api + "/submissions/" + entry.id + "/file";
-  const fields: Fields = Object.entries(entry.business).flatMap(([key, value]) => businessLabels[key]
-    ? [{ key, label: businessLabels[key], children: businessValue(key, value) }] : []);
+  const fields: Fields = Object.entries(entry.business).flatMap(([key, value]) => {
+    const label = previewLabel(entry, key);
+    return label ? [{ key, label, children: businessValue(key, value) }] : [];
+  });
+  if (entry.kind === "registration") {
+    const { valid_from, valid_to } = entry.business;
+    fields.push({ key: "validity", label: dossierFields.certificate.validity,
+      children: valid_from || valid_to ? `${valid_from ?? "起始日未披露"} 至 ${valid_to ?? "截止日未披露"}` : "—" });
+  }
   const archived = entry.status === "published" && !entry.visible;
   return <Card title="发布预览" className="material-preview">
     <Space wrap className="material-status">

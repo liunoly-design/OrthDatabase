@@ -1,3 +1,4 @@
+import { dossierFields, dossierTabs } from "./catalog-dossier-fields.ts";
 import type { WebNmpaRecord, WebSource } from "../contracts/catalog-web-v1.d.ts";
 
 export const udiMapping = "nmpa-udi-json/1";
@@ -19,20 +20,23 @@ const identifier = (device: Device, name: string) => {
   return value && udiIdentifier.test(value) ? value : null;
 };
 
+const udiPlacement = (field: keyof typeof dossierFields.udi) => `${dossierTabs.udi} · ${dossierFields.udi[field]}`;
 export const udiFieldPlacement: Record<string, string> = {
-  zxxsdycpbs: "UDI-DI 列、最小销售单元标识",
-  cpbsbmtxmc: "UDI 档案 · 编码体系",
-  cpmctymc: "产品名称列、UDI 档案 · 产品名称",
-  ggxh: "品规列、UDI 档案 · 型号规格",
-  cphhhbh: "厂家编码列、UDI 档案 · 厂家货号",
-  zczbhhzbapzbh: "注册证号列、UDI 档案 · 注册证号",
-  ylqxzcrbarmc: "企业名称列、UDI 档案 · 注册人",
-  tyshxydm: "UDI 档案 · 注册人统一社会信用代码",
-  flbm: "UDI 档案 · 药监分类编码",
-  cpbsfbrq: "UDI 档案 · 产品标识发布日期",
-  zxxsdyzsydydsl: "UDI 档案 · 最小销售单元内使用单元数",
-  versionNumber: "UDI 档案 · 公开版本",
-  versionTime: "UDI 档案 · 版本发布日期",
+  zxxsdycpbs: `UDI-DI 列、${udiPlacement("di")}`,
+  cpbsbmtxmc: udiPlacement("issuer"),
+  cpmctymc: `产品名称列、${udiPlacement("name")}`,
+  ggxh: `品规列、${udiPlacement("model")}`,
+  cphhhbh: `厂家编码列、${udiPlacement("reference")}`,
+  zczbhhzbapzbh: `注册证号列、${udiPlacement("registration")}`,
+  ylqxzcrbarmc: `企业名称列、${udiPlacement("registrant")}`,
+  tyshxydm: udiPlacement("credit"),
+  flbm: udiPlacement("classification"),
+  cpbsfbrq: udiPlacement("publication"),
+  zxxsdyzsydydsl: udiPlacement("uses"),
+  versionNumber: udiPlacement("version"),
+  versionTime: udiPlacement("versionDate"),
+  versionStauts: udiPlacement("versionStatus"),
+  spmc: udiPlacement("tradeName"),
   packingInfoList: "UDI 档案 · 上级包装",
   packingList: "UDI 档案 · 上级包装"
 };

@@ -68,7 +68,7 @@ test("国采与湖南、湖北报价各守计价对象，公开详情和运营�
     system.latest_provincial_price.date_basis, system.latest_provincial_price.date
   ], [legacyId, "5896.00", "effective", "2024-10-15"]);
   assert.equal(system.highest_provincial_price?.price_id, legacyId);
-  const { object: component } = await archive("/component/gh-hd2024-1/" + productCode);
+  const { object: component, price_records } = await archive("/component/gh-hd2024-1/" + productCode);
   assert.equal(component.national_price.kind, "unverified");
   assert.deepEqual(component.latest_provincial_price && [
     component.latest_provincial_price.price_id, component.latest_provincial_price.unit,
@@ -83,6 +83,9 @@ test("国采与湖南、湖北报价各守计价对象，公开详情和运营�
   assert.deepEqual([detail.price_id, detail.amount, detail.subject_kind, detail.unit, detail.record_status],
     [componentId, "2600.00", "component", null, "published"]);
   assert.deepEqual(detail.objects[0].key, component.key);
+  assert.equal(price_records?.[0].price_id, componentId);
+  assert.equal(price_records?.[0].subject, detail.subject);
+  assert.match(price_records?.[0].subject ?? "", /股骨柄/);
   for (const customer of [system.national_price, system.latest_provincial_price, component.latest_provincial_price, detail,
     await (await fetch(base + "/api/v1/prices/" + legacyId + "?include_correction=1")).json()]) {
     assert.doesNotMatch(JSON.stringify(customer), /"evidence"|"original_rows"|"sha256"|"price_cell"|"reviewed_by"|"attachment_url"/);

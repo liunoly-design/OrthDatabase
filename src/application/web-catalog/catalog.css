@@ -183,3 +183,17 @@
   .analysis-chat > .ant-card-head { padding-inline: 12px; }
   .analysis-feed { max-height: 56vh; }
 }
+
+.catalog-dossier-group + .catalog-dossier-group, .catalog-registry-record > .catalog-dossier-group {
+  border-top: 1px solid #e3eaf3;
+  margin-top: 16px;
+  padding-top: 12px;
+}
+.catalog-dossier-group h3 { font-size: 16px; margin: 0 0 10px; }
+.catalog-identifier-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+.catalog-identifier-groups .ant-card { border-color: #ccd8e7; min-width: 0; overflow-wrap: anywhere; }
+.catalog-identifier-groups .ant-descriptions-item-label,
+.catalog-identifier-groups .ant-descriptions-item-content { min-width: 0; }
+@media (max-width: 760px) {
+  .catalog-identifier-groups { grid-template-columns: minmax(0, 1fr); }
+}

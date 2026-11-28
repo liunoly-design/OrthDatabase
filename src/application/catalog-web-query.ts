@@ -8,7 +8,7 @@ import type {
   WebNationalPrices, WebNmpaRecord, WebObjectKey, WebObjectKind, WebPublicIdentifiers, WebSearchFields, WebSource
 } from "../../contracts/catalog-web-v1.d.ts";
 import { validCatalogKeyPart } from "./catalog-system-query.ts";
-import { catalogAwards, catalogPrices, emptyRegionalPrices } from "./catalog-web-prices.ts";
+import { catalogAwards, catalogPrices, catalogQuoteDetail, emptyRegionalPrices } from "./catalog-web-prices.ts";
 import { findOfficialCompanyProducts, findOfficialInsuranceCode, historicalInsuranceSource, officialArchiveRecords, officialInsuranceBindings } from "./catalog-web-authority.ts";
 
 type Db = Pick<PoolClient, "query">;
@@ -444,7 +444,12 @@ function enterpriseRecords(row: ObjectRow, authority: WebAuthorityRecords) {
       add(record.business.registrant, "医疗器械注册人", record.source);
     }
   }
-  return records;
+  return records.map(record => {
+    if (record.role !== "医疗器械注册人") return record;
+    const codes = [...new Set(authority.nmpa.flatMap(entry =>
+      entry.registrant === record.name && entry.registrant_credit_code ? [entry.registrant_credit_code] : []))];
+    return codes.length === 1 ? { ...record, credit_code: codes[0] } : record;
+  });
 }
 
 async function exactObject(db: Db, kind: WebObjectKind, namespace: string, value: string, allowAlias = false) {
@@ -519,6 +524,16 @@ export async function webCatalogArchive(db: Db, kind: WebObjectKind, namespace: 
     ORDER BY business->>'date' DESC,business->>'name',id
   `, [object.kind, object.namespace, object.value]);
   const identity = webRow(object, price, authority);
+  const priceIds = new Set([
+    ...price.national_price.candidates, price.alliance_price, price.latest_provincial_price, price.highest_provincial_price
+  ].flatMap(quote => quote ? [quote.price_id] : []));
+  const priceRecords = [];
+  for (const id of priceIds) {
+    const record = await catalogQuoteDetail(db, id, identity.key, false);
+    if (!record) continue;
+    const range = record.subject_kind;
+    priceRecords.push(range === "component" || range === "product_spec" ? { ...record, subject: snapshot.name } : record);
+  }
   return {
     object: identity,
     status: snapshot.status.kind,
@@ -526,11 +541,15 @@ export async function webCatalogArchive(db: Db, kind: WebObjectKind, namespace: 
     specification: object.governed_specification ?? specification?.specification ?? object.udi?.model_specification ?? null,
     ...(object.insurance_classification ? { insurance_classification: object.insurance_classification } : {}),
     authority_records: authority,
+    historical_insurance_details: identity.historical_insurance.map(code => ({
+      code, status: "historical", current_codes: object.alias_id ? identity.insurance : []
+    })),
     manufacturer: enterprises.find(record => record.name === identity.enterprise && record.role === identity.enterprise_role) ?? null,
     enterprise_records: enterprises,
     certificates: archiveCertificates(object),
     related_components: await relatedComponents(db, object),
     related_specifications: await relatedSpecifications(db, object),
+    price_records: priceRecords,
     hospital_records: hospital.map(({ business, source }) => source ? { ...business, source } : business),
     materials: materials.map(({ certificate_number, certificate_version, ...file }) =>
       certificate_number ? { ...file, certificate_number, certificate_version } : file)

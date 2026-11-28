@@ -1,3 +1,5 @@
+import { dossierFields, dossierTabs } from "./catalog-dossier-fields.ts";
+
 export type NhsaKind = "summary" | "history";
 export type NhsaFormat = "pdf" | "xlsx";
 export type NhsaStatus = "unlinked" | "file_pending" | "failed" | "classification";
@@ -12,8 +14,10 @@ interface Rule {
 const field = (field: string, label: string, placement: string, ...headings: string[]): Rule =>
   ({ field, label, placement, headings });
 
-const classification = "已核分类 → 耗材筛选、产品基本信息及医保档案";
-const historical = "确认适用品规后 → 医保档案 · 历史编码";
+const classificationField = (key: keyof typeof dossierFields.insuranceClassification) =>
+  `发布已核分类后 → ${dossierTabs.insurance} · ${dossierFields.insuranceClassification[key]}`;
+const classification = classificationField("path");
+const historical = `确认适用品规后 → ${dossierTabs.insurance} · 历史编码 · ${dossierFields.history.code}`;
 const evidence = "采集记录详情 · 来源证据";
 const categories = [
   field("category_1", "一级分类", classification, "一级分类", "一级分类（学科、品类）"),
@@ -28,14 +32,14 @@ export const nhsaMappings = {
     length: 20, code: "summary_code", name: "generic_name", category: "category_1",
     target: "医保分类汇总 · 20 位",
     rules: [
-      field("summary_code", "医保 20 位汇总码", "医保汇总 · 保留汇总粒度", "耗材代码", "耗材编码", "医保20位汇总编码"),
+      field("summary_code", "医保 20 位汇总码", classificationField("aggregate"), "耗材代码", "耗材编码", "医保20位汇总编码"),
       ...categories,
       field("generic_category", "医保通用名分类", classification, "医保通用名分类", "通用名分类"),
-      field("material", "耗材材质", "医保档案 · 分类属性", "耗材材质", "医保材质"),
-      field("characteristic", "规格特征", "医保档案 · 分类属性", "规格（特征、参数）", "规格特征"),
-      field("generic_code", "医保通用名编号", classification, "医保通用名编号", "通用名编号"),
-      field("generic_name", "医保通用名", classification, "医保通用名", "通用名"),
-      field("insurance_company", "医保耗材企业", "医保档案 · 医保耗材企业", "耗材企业", "耗材企业名称")
+      field("material", "耗材材质", evidence, "耗材材质", "医保材质"),
+      field("characteristic", "规格特征", evidence, "规格（特征、参数）", "规格特征"),
+      field("generic_code", "医保通用名编号", classificationField("genericCode"), "医保通用名编号", "通用名编号"),
+      field("generic_name", "医保通用名", classificationField("name"), "医保通用名", "通用名"),
+      field("insurance_company", "医保耗材企业", evidence, "耗材企业", "耗材企业名称")
     ]
   },
   history: {
@@ -46,13 +50,13 @@ export const nhsaMappings = {
     rules: [
       field("historical_code", "历史医保编码", historical, "国家医保编码（27位）", "医保编码（27位）", "历史医保码"),
       field("previous_code", "原历史医保编码", historical, "原国家医保编码（27位）", "原医保编码（27位）"),
-      field("product_name", "单件产品名称", historical, "国家医用耗材代码单件产品名称", "单件产品名称", "部件产品名称"),
+      field("product_name", "单件产品名称", evidence, "国家医用耗材代码单件产品名称", "单件产品名称", "部件产品名称"),
       ...categories,
-      field("generic_name", "医保通用名", historical, "医保通用名"),
-      field("material", "医保材质", historical, "医保材质", "耗材材质"),
-      field("characteristic", "医保规格特征", historical, "医保规格"),
-      field("specification", "规格", historical, "规格", "产品规格"),
-      field("model", "型号", historical, "型号", "产品型号"),
+      field("generic_name", "医保通用名", evidence, "医保通用名"),
+      field("material", "医保材质", evidence, "医保材质", "耗材材质"),
+      field("characteristic", "医保规格特征", evidence, "医保规格"),
+      field("specification", "规格", evidence, "规格", "产品规格"),
+      field("model", "型号", evidence, "型号", "产品型号"),
       field("source_di", "原表 UDI 线索", "治理核验 · 原表 DI", "药监UDI码", "UDI-DI", "UDI"),
       field("udi_detail_url", "产品标识官方详情链接", evidence, "产品标识官方详情链接", "药监UDI公示详情链接"),
       field("package_scope", "UDI 包装范围", evidence, "UDI包装范围"),

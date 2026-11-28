@@ -1,3 +1,4 @@
+import { dossierFields, dossierTabs } from "../../catalog-dossier-fields.ts";
 import { catalogTheme } from "../../web-ant-theme.ts";
 import { Alert, Button, Card, Collapse, ConfigProvider, Descriptions, Empty, Form, Input, Pagination, Select, Spin, Table, Tabs, Tag } from "antd";
 import type { DescriptionsProps, TableColumnsType } from "antd";
@@ -6,13 +7,13 @@ import { useEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type {
-  WebAuthorityRecords, WebCatalogArchive, WebCatalogRow, WebCatalogSearch, WebEntityArchive, WebEntityKind, WebEntityProduct,
-  WebEntityProducts, WebEnterpriseRecord, WebNhsaRecord, WebNmpaRecord, WebObjectKey, WebPriceDetail, WebQuote, WebSource, WebUdiPackage,
+  WebCatalogArchive, WebCatalogRow, WebCatalogSearch, WebEntityArchive, WebEntityKind, WebEntityProduct,
+  WebEntityProducts, WebEnterpriseRecord, WebHistoricalInsurance, WebNhsaRecord, WebNmpaRecord, WebObjectKey, WebPriceDetail, WebQuote, WebSource, WebUdiPackage,
   WebPublicIdentifiers, WebSearchField, WebSearchFields
 } from "../../../contracts/catalog-web-v1.d.ts";
 
 import type { DossierCertificate, DossierHospital } from "../../../contracts/product-materials-v1.d.ts";
-import { enterpriseRoles, hospitalAmounts, hospitalEvents } from "../../product-materials-labels.ts";
+import { hospitalAmounts, hospitalEvents } from "../../product-materials-labels.ts";
 
 import { MaterialSlots } from "../../web-material-slots.tsx";
 
@@ -89,7 +90,7 @@ function entityUrl(kind: WebEntityKind, value: string, object?: WebObjectKey) {
   return url.pathname + url.search;
 }
 const fallback = (value: string | null | undefined) => value?.trim() ? value : "—";
-const money = ({ amount, unit }: WebQuote) => amount.replace(/\B(?=(\d{3})+(?!\d)(?=\.|$))/g, ",") + " " + (unit || "元");
+const money = ({ amount, unit }: WebQuote) => amount == null ? "—" : String(amount).replace(/\B(?=(\d{3})+(?!\d)(?=\.|$))/g, ",") + " " + (unit || "元");
 const rowKey = (row: WebObjectKey) => JSON.stringify([row.kind, row.key.namespace, row.key.value]);
 
 type Pageable = Pick<WebEntityProducts, "previous" | "next">;
@@ -157,10 +158,10 @@ function rememberPricePosition(event: MouseEvent<HTMLAnchorElement>) {
 }
 
 function PriceCell({ row, column }: { row: WebCatalogRow; column: PriceColumn }) {
-  const quote = column === "national_price" ? row.national_price.candidates[0] : row[column];
-  const note = column === "national_price" ? (row.national_price.kind === "multiple" ? "multiple" : null)
-    : row.price_notes[column];
-  if (!quote) return note ? <Tag>{note === "multiple" ? "多条价格待区分" : "暂无同口径可比价"}</Tag>
+  const quote = column === "national_price" ? row.national_price?.candidates?.[0] : row[column];
+  const note = column === "national_price" ? (row.national_price?.kind === "multiple" ? "multiple" : null)
+    : row.price_notes?.[column];
+  if (!quote?.price_id) return note ? <Tag>{note === "multiple" ? "多条价格待区分" : "暂无同口径可比价"}</Tag>
     : <span className="catalog-muted" title="暂无已核验价格">—</span>;
   const context = [quote.alliance_name ?? (quote.tier === "national" ? null : quote.region),
     quote.tier === "national" ? null : dateLabel(quote), quote.unit ? null : "计价单位未披露"].filter(Boolean);
@@ -172,25 +173,28 @@ function PriceCell({ row, column }: { row: WebCatalogRow; column: PriceColumn })
   </div>;
 }
 
-function EntityLink({ kind, value, object }: { kind: WebEntityKind; value: string; object?: WebObjectKey }) {
+function EntityLink({ kind, value, object }: { kind: WebEntityKind; value?: string | null; object?: WebObjectKey }) {
+  if (!value?.trim()) return fieldValue(null);
   return <a href={entityUrl(kind, value, object)} className="catalog-field-link">{value}</a>;
 }
 
-function IdentifierValues({ values, link, object }: {
-  values: string[]; link?: "insurance" | "registration"; object?: WebObjectKey;
+function IdentifierValues({ values, link, object, confirmed }: {
+  values: readonly string[]; link?: "insurance" | "registration"; object?: WebObjectKey; confirmed?: readonly string[];
 }) {
   if (!values.length) return <span className="catalog-muted">—</span>;
   return <span className="catalog-mono catalog-identifiers">
-    {values.map(value => link ? <EntityLink key={value} kind={link} value={value} object={object} /> : <span key={value}>{value}</span>)}
+    {values.map(value => link && (!confirmed || confirmed.includes(value)) ? <EntityLink key={value} kind={link} value={value} object={object} /> : <span key={value}>{value}</span>)}
   </span>;
 }
 
 function InsuranceIdentifiers({ row }: { row: WebPublicIdentifiers & WebObjectKey }) {
-  if (!row.insurance.length && !row.historical_insurance.length) return <span className="catalog-muted">—</span>;
+  const current = list(row.insurance);
+  const historical = list(row.historical_insurance);
+  if (!current.length && !historical.length) return fieldValue(null);
   return <div className="catalog-insurance-identifiers">
-    {row.insurance.length > 0 && <IdentifierValues link="insurance" values={row.insurance} />}
-    {row.historical_insurance.map(value => <span key={value} className="catalog-mono">
-      {row.kind === "product_spec" && row.udi_di.length
+    {current.length > 0 && <IdentifierValues link="insurance" values={current} />}
+    {historical.map(value => <span key={value} className="catalog-mono">
+      {row.kind === "product_spec" && list(row.udi_di).length
         ? <EntityLink kind="insurance" value={value} />
         : <a href={archiveUrl(row, "insurance")} className="catalog-field-link">{value}</a>} <Tag>历史</Tag>
     </span>)}
@@ -201,10 +205,10 @@ const identifierColumns = {
   insurance: { title: "耗材医保编码", key: "insurance", width: 226,
     render: (_: unknown, row: WebPublicIdentifiers & WebObjectKey) => <InsuranceIdentifiers row={row} /> },
   udi: { title: "UDI-DI", key: "udi_di", width: 146,
-    render: (_: unknown, row: WebPublicIdentifiers & WebObjectKey) => row.udi_di.length
+    render: (_: unknown, row: WebPublicIdentifiers & WebObjectKey) => list(row.udi_di).length
       ? <a className="catalog-mono catalog-field-link" href={archiveUrl(row, "udi")}>{row.udi_di.join(" · ")}</a> : "—" },
   registration: { title: "注册证号", key: "registration", width: 176,
-    render: (_: unknown, row: WebPublicIdentifiers & WebObjectKey) => <IdentifierValues link="registration" values={row.registration} object={row} /> }
+    render: (_: unknown, row: WebPublicIdentifiers & WebObjectKey) => <IdentifierValues link="registration" values={list(row.registration)} object={row} /> }
 };
 
 const columns: TableColumnsType<WebCatalogRow> = [
@@ -367,234 +371,321 @@ function SourceLink({ url, children }: { url: string; children: ReactNode }) {
   return href ? <a href={href} target="_blank" rel="noopener noreferrer">{children} ↗</a> : <span>{children}</span>;
 }
 
-function EmptyDossier() {
-  return <Tag>暂无已核验记录</Tag>;
+function DossierFields<const K extends string>({ labels, values }: {
+  labels: Readonly<Record<K, string>>; values: Partial<Record<K, ReactNode>>;
+}) {
+  const items: DescriptionsProps["items"] = (Object.keys(labels) as K[]).map(key => ({
+    key, label: labels[key], children: fieldValue(values[key])
+  }));
+  return <Descriptions size="small" column={{ xs: 1, sm: 2, xl: 3 }} colon={false} items={items} />;
 }
 
-function DossierFields({ fields }: { fields: NonNullable<DescriptionsProps["items"]> }) {
-  return <Descriptions size="small" column={{ xs: 1, sm: 2, xl: 3 }} colon={false}
-    items={fields.filter(({ children }) => children !== null && children !== undefined && children !== "")} />;
+const list = <T,>(items?: readonly T[] | null): readonly T[] => Array.isArray(items) ? items : [];
+function fieldValue(value: ReactNode) {
+  if (value == null || (typeof value === "string" && !value.trim())) return <span className="catalog-muted">—</span>;
+  if (typeof value === "boolean") return value ? "是" : "否";
+  return value;
 }
 
-function DossierSource({ source }: { source: WebSource }) {
+function DossierSource({ source }: { source?: WebSource | null }) {
+  if (!source?.title) return fieldValue(null);
   return <SourceLink url={source.url}>{source.title}{source.location && ` · ${source.location}`}</SourceLink>;
 }
 
-function ProcurementDossier({ data: { object } }: { data: WebCatalogArchive }) {
-  return <DossierFields fields={priceColumns.map(([column, label]) => ({
-    key: column, label, children: <PriceCell row={object} column={column} />
-  }))} />;
-}
-
-function RegistryRecords({ records, udi, object }: {
-  records: WebAuthorityRecords; udi: boolean; object: WebObjectKey;
+function DossierRecords<T>({ records, recordKey, render, empty }: {
+  records?: readonly T[] | null; recordKey: (record: T) => string; render: (record?: T) => ReactNode; empty?: string;
 }) {
-  if (udi) return records.nmpa.length ? records.nmpa.map(record =>
-    <UdiDossier key={record.di} record={record} object={object} />) : <EmptyDossier />;
-
-  return records.nhsa.length ? records.nhsa.map(record => <article className="catalog-registry-record" key={record.code}>
-    <DossierFields fields={insuranceFields(record, true, object)} />
-  </article>) : <EmptyDossier />;
+  const rows = list(records);
+  return rows.length ? rows.map((record, index) => <article className="catalog-registry-record" key={recordKey(record) || index}>{render(record)}</article>)
+    : <article className="catalog-registry-record">{empty && <p className="catalog-muted">{empty}</p>}{render()}</article>;
 }
 
-const udiPackageColumns: TableColumnsType<WebUdiPackage> = [
-  { title: "包装产品标识", dataIndex: "di", width: 165 },
-  { title: "产品包装级别", dataIndex: "level", width: 122, render: fallback },
-  { title: "下一级包装数量", dataIndex: "quantity", width: 130, render: (quantity: number | null) => quantity ?? "—" },
-  { title: "下一级包装产品标识", dataIndex: "child_di", width: 172, render: fallback }
-];
-
-function UdiDossier({ record, object }: { record: WebNmpaRecord; object: WebObjectKey }) {
-  return <article className="catalog-registry-record">
-    <DossierFields fields={[
-      { key: "di", label: "UDI-DI", children: <span className="catalog-mono">{record.di}</span> },
-      { key: "issuer", label: "编码体系", children: record.issuer },
-      { key: "version", label: "公开版本", children: record.version },
-      { key: "version-date", label: "版本发布日期", children: fallback(record.version_date) },
-      { key: "version-status", label: "版本状态", children: fallback(record.version_status) },
-      { key: "name", label: "产品名称", children: record.product_name },
-      { key: "trade-name", label: "商品名称", children: fallback(record.trade_name) },
-      { key: "model", label: "型号规格／包装规格", children: fallback(record.model_specification) },
-      { key: "reference", label: "厂家编码／REF", children: fallback(record.manufacturer_reference) },
-      { key: "classification", label: "药监分类编码", children: fallback(record.nmpa_classification_code) },
-      { key: "register", label: "注册证号", children: record.registrations.length ? <IdentifierValues link="registration" values={record.registrations} object={object} /> : "—" },
-      { key: "registrant", label: "注册人", children: <EntityLink kind="enterprise" value={record.registrant} /> },
-      { key: "registrant-credit", label: "注册人统一社会信用代码", children: fallback(record.registrant_credit_code) },
-      { key: "level", label: "包装层级", children: "最小销售单元" },
-      { key: "pack", label: "最小销售单元内使用单元数", children: record.package_quantity ?? "—" },
-      { key: "publication", label: "标识发布日期", children: fallback(record.di_publication_date) },
-      { key: "source", label: "公开登记", span: "filled", children: <DossierSource source={record.source} /> }
-    ]} />
-    <h3>上级包装</h3>
-    {record.packages?.length
-      ? <Table<WebUdiPackage> rowKey="di" columns={udiPackageColumns} dataSource={record.packages} pagination={false} size="small" scroll={{ x: 589 }} />
-      : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="未登记上级包装" />}
-  </article>;
+const priceTiers = { national: "国家", alliance: "联盟", provincial: "省级" };
+const priceSubjects = { kit_category: "产品系统类别", kit: "具体产品系统", component: "部件", product_spec: "品规" };
+function PriceFields({ record, idLink }: { record?: Partial<WebPriceDetail>; idLink?: string }) {
+  return <DossierFields labels={dossierFields.price} values={{
+    id: record?.price_id && (idLink ? <a href={idLink}>{record.price_id}</a> : <code>{record.price_id}</code>),
+    type: record?.price_type,
+    amount: record?.amount,
+    subject: record?.subject,
+    basis: record?.subject_kind && priceSubjects[record.subject_kind],
+    round: record?.round_id,
+    tier: record?.tier && priceTiers[record.tier],
+    unit: record?.price_id && (record.unit || "计价单位未披露"),
+    fee: record?.service_fee_basis,
+    region: record?.region,
+    from: record?.effective_from,
+    to: record?.effective_to,
+    coverage: record?.coverage,
+    categoryPrice: record?.category_price,
+    alliance: record?.alliance_name ?? (record?.tier === "national" ? "不适用" : null),
+    announcement: record?.announced_on,
+    execution: record?.effective_date_text,
+    pack: record?.pack_quantity,
+    applicant: record?.applicant
+  }} />;
 }
 
-function insuranceFields(record: WebNhsaRecord, includeCode: boolean, object?: WebObjectKey): NonNullable<DescriptionsProps["items"]> {
-  return [
-    { key: "code", label: "耗材医保编码", children: includeCode ? <IdentifierValues link="insurance" values={[record.code]} /> : null },
-    { key: "name", label: "医保通用名", children: record.insurance_name },
-    { key: "version", label: "发布批次", children: record.release_version },
-    { key: "classification", label: "医保分类代码", children: record.classification_code },
-    { key: "product", label: "单件产品名称", children: record.product_name },
-    { key: "model", label: "型号规格", children: record.model + " · " + record.specification },
-    { key: "registration", label: "注册备案号", children: <EntityLink kind="registration" value={record.registration} object={object} /> },
-    { key: "company", label: "耗材企业", children: <EntityLink kind="enterprise" value={record.company} /> },
-    { key: "path", label: "医保分类路径", span: "filled", children: record.classification },
-    { key: "source", label: "来源", span: "filled", children: <DossierSource source={record.source} /> }
-  ];
+function ProcurementDossier({ data: { object, price_records } }: { data: WebCatalogArchive }) {
+  const selections = priceColumns.flatMap(([column]) => {
+    const quote = column === "national_price" ? list(object.national_price?.candidates)[0] : object[column];
+    return quote?.price_id ? [{ column, quote }] : [];
+  });
+  const distinct = [...new Map(selections.map(entry => [entry.quote.price_id, entry])).values()];
+  return <>
+    <DossierFields labels={dossierFields.prices} values={Object.fromEntries(priceColumns.map(([column]) =>
+      [column, <PriceCell row={object} column={column} />]))} />
+    <section className="catalog-dossier-group" aria-label="价格记录">
+      <h3>价格记录</h3>
+      <DossierRecords records={distinct} recordKey={({ quote }) => quote.price_id} empty="暂无已核验价格记录"
+        render={entry => <PriceFields record={entry && (list(price_records).find(record => record.price_id === entry.quote.price_id) ?? entry.quote)}
+          idLink={entry && quoteUrl(entry.quote.price_id, object, entry.column)} />} />
+    </section>
+  </>;
 }
 
-function ManufacturerDossier({ records }: { records: WebEnterpriseRecord[] }) {
-  return <DossierFields fields={enterpriseRoles.map(role => ({
-    key: role, label: role, children: records.some(record => record.role === role)
-      ? <ul className="catalog-dossier-list">{records.filter(record => record.role === role).map(company =>
-        <li key={company.name}><EntityLink kind="enterprise" value={company.name} />
-          {company.source && <small><DossierSource source={company.source} /></small>}
-        </li>)}</ul> : <EmptyDossier />
-  }))} />;
+const udiPackageColumns: TableColumnsType<WebUdiPackage> = Object.entries(dossierFields.package).map(([key, title]) => ({
+  key, title, dataIndex: key, width: key === "child_di" ? 172 : 140, render: (value: string | number | null) => fieldValue(value)
+}));
+
+function UdiDossier({ records, object }: { records?: WebNmpaRecord[]; object: WebCatalogRow }) {
+  return <DossierRecords records={records} recordKey={record => record.di} empty="暂无已核验 UDI 记录" render={record => <>
+    <DossierFields labels={dossierFields.udi} values={{
+      di: record?.di, issuer: record?.issuer, name: record?.product_name, model: record?.model_specification,
+      level: record?.packaging_level ?? (record?.di ? "最小销售单元" : null), quantity: record?.packaging_quantity,
+      uses: record?.package_quantity, reference: record?.manufacturer_reference, classification: record?.nmpa_classification_code,
+      registration: <IdentifierValues link="registration" values={record?.registrations == null
+        ? record?.registration?.split(/[,，;；、]/u).map(value => value.trim()).filter(Boolean) ?? []
+        : list(record.registrations)} object={object}
+        confirmed={record?.registrations == null ? list(object.registration) : undefined} />,
+      registrant: <EntityLink kind="enterprise" value={record?.registrant} />, credit: record?.registrant_credit_code,
+      publication: record?.di_publication_date, version: record?.version, versionDate: record?.version_date,
+      tradeName: record?.trade_name, versionStatus: record?.version_status, source: <DossierSource source={record?.source} />
+    }} />
+    <section className="catalog-dossier-group" aria-label="上级包装"><h3>上级包装</h3>
+      <Table<WebUdiPackage> rowKey="di" columns={udiPackageColumns} dataSource={list(record?.packages)}
+        pagination={false} size="small" scroll={{ x: 592 }}
+        locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无已核验上级包装" /> }} />
+    </section>
+  </>} />;
 }
 
-function certificateFields(record: DossierCertificate, object?: WebObjectKey): NonNullable<DescriptionsProps["items"]> {
+function InsuranceCurrent({ record, object, entity, classification }: {
+  record?: WebNhsaRecord; object?: WebObjectKey; entity?: boolean; classification?: WebCatalogArchive["insurance_classification"];
+}) {
+  const verifiedClassification = classification && record?.classification === classification.path ? classification : undefined;
+  return <DossierFields labels={dossierFields.insurance} values={{
+    code: entity ? record?.code : <IdentifierValues link="insurance" values={record?.code ? [record.code] : []} />,
+    status: record?.code ? "现行" : null, name: record?.insurance_name, classification: record?.classification,
+    categoryCode: record?.category_code ?? verifiedClassification?.category_code, genericCode: record?.generic_code ?? verifiedClassification?.generic_code,
+    aggregate: record?.aggregate_code ?? verifiedClassification?.aggregate_code ??
+      (/^C[0-9]{19}$/.test(record?.classification_code ?? "") ? record?.classification_code : null), product: record?.product_name,
+    company: <EntityLink kind="enterprise" value={record?.company} />,
+    registration: <EntityLink kind="registration" value={record?.registration} object={object} />,
+    model: record?.model, specification: record?.specification, version: record?.release_version,
+    source: <DossierSource source={record?.source} />
+  }} />;
+}
+
+function InsuranceHistory({ record, linkCode }: { record?: WebHistoricalInsurance; linkCode?: boolean }) {
+  return <DossierFields labels={dossierFields.history} values={{
+    code: linkCode ? <EntityLink kind="insurance" value={record?.code} /> : record?.code,
+    status: record?.status === "historical" ? "历史" : null, ended: record?.ended_on,
+    current: <IdentifierValues link="insurance" values={list(record?.current_codes)} />
+  }} />;
+}
+
+function InsuranceDossier({ data }: { data: WebCatalogArchive }) {
+  const { insurance_classification: classification, object } = data;
+  const histories = list(object.historical_insurance).map(code =>
+    list(data.historical_insurance_details).find(record => record.code === code) ?? { code, status: "historical" as const, current_codes: [] });
+  return <>
+    <section className="catalog-dossier-group" aria-label="现行医保记录"><h3>现行医保记录</h3>
+      <DossierRecords records={data.authority_records?.nhsa} recordKey={record => record.code} empty="暂无已核验医保记录"
+        render={record => <InsuranceCurrent record={record} classification={classification} object={object} />} />
+    </section>
+    <section className="catalog-dossier-group" aria-label="历史医保记录"><h3>历史医保记录</h3>
+      <DossierRecords records={histories} recordKey={record => record.code} empty="暂无已核验历史医保记录"
+        render={record => <InsuranceHistory record={record} linkCode={list(object.udi_di).length > 0} />} />
+    </section>
+    <section className="catalog-dossier-group" aria-label="医保通用分类"><h3>医保通用分类</h3>
+      <DossierFields labels={dossierFields.insuranceClassification} values={{
+        aggregate: classification?.aggregate_code, categoryCode: classification?.category_code, name: classification?.generic_name,
+        genericCode: classification?.generic_code, version: classification?.version, path: classification?.path,
+        source: <DossierSource source={classification?.source} />
+      }} />
+    </section>
+  </>;
+}
+
+function EnterpriseFields({ record, entity }: { record?: Partial<WebEnterpriseRecord>; entity?: boolean }) {
+  const website = record?.website && officialUrl(record.website);
+  return <DossierFields labels={dossierFields.enterprise} values={{
+    name: entity ? record?.name : <EntityLink kind="enterprise" value={record?.name} />, role: record?.role,
+    credit: record?.credit_code, website: website && <SourceLink url={website}>{website}</SourceLink>,
+    source: <DossierSource source={record?.source} />
+  }} />;
+}
+
+function ManufacturerDossier({ data }: { data: WebCatalogArchive }) {
+  return <DossierRecords records={data.enterprise_records ?? (data.manufacturer ? [data.manufacturer] : [])} recordKey={record => JSON.stringify([record.name, record.role])}
+    empty="暂无已核验厂家记录" render={record => <EnterpriseFields record={record} />} />;
+}
+
+function CertificateFields({ record, object, history, related }: {
+  record?: Partial<DossierCertificate>; object?: WebObjectKey; history?: readonly DossierCertificate[];
+  related?: WebCatalogArchive["related_components"];
+}) {
   const statuses = { current: "现行（据已收录记录）", historical: "历史", unverified: "暂无已核验状态" };
-  return [
-    { key: "number", label: "注册证号", children: object
-      ? <EntityLink kind="registration" value={record.number} object={object} /> : <code>{record.number}</code> },
-    { key: "product", label: "注册证产品名称", children: fallback(record.product_name) },
-    { key: "version", label: "证书版本", children: record.version ?? <Tag>暂无已核验版本</Tag> },
-    { key: "status", label: "记录状态", children: <Tag>{statuses[record.status]}</Tag> },
-    { key: "registrant", label: "医疗器械注册人", children: record.registrant
-      ? <EntityLink kind="enterprise" value={record.registrant} /> : "—" },
-    { key: "validity", label: "注册证有效期", children: record.valid_from || record.valid_to
-      ? `${record.valid_from ?? "起始日未披露"} 至 ${record.valid_to ?? "截止日未披露"}` : <Tag>暂无已核验有效期</Tag> },
-    { key: "source", label: "公开登记出处", span: "filled", children: record.source && <DossierSource source={record.source} /> }
-  ];
+  return <DossierFields labels={dossierFields.certificate} values={{
+    number: object ? <EntityLink kind="registration" value={record?.number} object={object} /> : record?.number,
+    product: record?.product_name, registrant: <EntityLink kind="enterprise" value={record?.registrant} />,
+    status: record?.status && statuses[record.status], version: record?.version,
+    validity: record?.valid_from || record?.valid_to
+      ? `${record.valid_from ?? "起始日未披露"} 至 ${record.valid_to ?? "截止日未披露"}` : null,
+    historical: <IdentifierValues link={object ? "registration" : undefined} values={list(history).map(item => item.number)} object={object} />,
+    component: related?.length ? <ul className="catalog-dossier-list">{related.map(({ object, certificates }) =>
+      <li key={rowKey(object)}><IdentifierValues link="registration" values={certificates} object={object} /></li>)}</ul> : null,
+    source: <DossierSource source={record?.source} />
+  }} />;
+}
+
+function publishedCertificates(data: WebCatalogArchive): readonly DossierCertificate[] {
+  if (data.certificates != null) return list(data.certificates);
+  const numbers = list(data.object.registration);
+  return numbers.map(number => ({
+    number, product_name: numbers.length === 1 ? data.object.certificate_name ?? null : null,
+    status: "unverified", registrant: null, version: null, valid_from: null, valid_to: null, source: null
+  }));
 }
 
 function CertificateDossier({ data }: { data: WebCatalogArchive }) {
-  const related = data.related_components.filter(component => component.certificates.length);
+  const certificates = publishedCertificates(data);
+  const history = certificates.filter(record => record.status === "historical");
+  const related = list(data.related_components).filter(component => list(component.certificates).length);
   return <Card className="catalog-certificate" title="注册证信息">
-    {data.certificates.length ? data.certificates.map(record =>
-      <article className="catalog-registry-record" key={record.number}>
-        <DossierFields fields={certificateFields(record, data.object)} />
-      </article>) : <DossierFields fields={[
-      { key: "number", label: "注册证号", children: <Tag>暂无本对象注册证</Tag> },
-      { key: "product", label: "注册证产品名称", children: "—" },
-      { key: "validity", label: "注册证有效期", children: <Tag>暂无已核验有效期</Tag> }
-    ]} />}
-    {related.length > 0 && <DossierFields fields={[{
-      key: "component", label: "关联部件证照", span: "filled",
-      children: <ul className="catalog-dossier-list">{related.map(({ object, certificates }) =>
-        <li key={rowKey(object)}><IdentifierValues link="registration" values={certificates} object={object} /></li>)}</ul>
-    }]} />}
+    <DossierRecords records={certificates} recordKey={record => record.number} empty="暂无本对象注册证"
+      render={record => <CertificateFields record={record} object={data.object} history={history} related={related} />} />
   </Card>;
+}
+
+function IdentifierDossiers({ data }: { data: WebCatalogArchive }) {
+  const { object } = data;
+  const insurance = list(data.authority_records?.nhsa);
+  const udi = list(data.authority_records?.nmpa);
+  const certificates = publishedCertificates(data);
+  const history = list(data.historical_insurance_details);
+  const currentCertificate = certificates.filter(record => record.status === "current");
+  const pastCertificate = certificates.filter(record => record.status === "historical");
+  const histories = list(object.historical_insurance);
+  const schemeNames = { insurance: "耗材医保编码", udi: "UDI-DI", certificate: "注册证号", ref: "厂家编码／REF" };
+  const scope = object.name && [object.name, data.model, data.specification].filter(Boolean).join(" · ");
+  function group(historical: boolean) {
+    return (Object.keys(schemeNames) as (keyof typeof schemeNames)[]).map(scheme => {
+      const dataRows: { code: string; version?: string | null; status?: string; related?: readonly string[] }[] = scheme === "insurance"
+        ? historical ? histories.map(code => {
+          const detail = history.find(item => item.code === code);
+          return { code, version: detail?.ended_on, related: detail?.current_codes };
+        }) : list(object.insurance).map(code => ({
+          code, version: insurance.find(record => record.code === code)?.release_version,
+          related: history.filter(record => list(record.current_codes).includes(code)).map(record => record.code)
+        }))
+        : scheme === "udi" ? historical ? [] : list(object.udi_di).map(code => ({ code, version: udi.find(record => record.di === code)?.version }))
+        : scheme === "certificate" ? (historical ? pastCertificate : currentCertificate).map(record => ({
+          code: record.number, version: record.version, status: record.status === "unverified" ? "暂无已核验状态" : undefined
+        }))
+        : historical || !object.manufacturer_reference ? [] : [{ code: object.manufacturer_reference }];
+      return <DossierRecords key={scheme} records={dataRows} recordKey={record => record.code} render={record => {
+        const linkKind = scheme === "certificate" ? "registration" :
+          scheme === "insurance" && (!historical || list(object.udi_di).length > 0) ? "insurance" : undefined;
+        return <DossierFields labels={dossierFields.identifiers} values={{
+          scheme: schemeNames[scheme], code: <IdentifierValues link={linkKind} values={record ? [record.code] : []} object={object} />,
+          status: record && (record.status ?? (historical ? "历史" : scheme === "insurance" ? "现行" : "已发布")),
+          scope: record && scope, version: record?.version, related: <IdentifierValues values={list(record?.related)} />
+        }} />;
+      }} />;
+    });
+  }
+  return <div className="catalog-identifier-groups">
+    <Card title="现行编码" size="small">{group(false)}</Card>
+    <Card title="历史编码" size="small">{group(true)}</Card>
+  </div>;
 }
 
 function MaterialsDossier({ data }: { data: WebCatalogArchive }) {
   const { object } = data;
-  const record = data.certificates.find(certificate => certificate.status === "current") ?? data.certificates[0];
-  const related = data.related_components.find(component => component.certificates.length);
-  const registration = record ? entityUrl("registration", record.number, object) :
-    related ? archiveUrl(related.object, "materials") : null;
-  const labels = [["procurement", "集采档案"], ["udi", "UDI 档案"], ["insurance", "医保档案"],
-    ["manufacturer", "厂家档案"], ["hospital", "医院档案"]] as const;
+  const certificates = publishedCertificates(data);
+  const record = certificates.find(certificate => certificate.status === "current") ?? certificates[0];
+  const related = list(data.related_components).find(component => list(component.certificates).length);
+  const registration = record?.number ? entityUrl("registration", record.number, object) :
+    related ? entityUrl("registration", related.certificates[0], related.object) : null;
+  const components = list(data.related_components);
+  const specifications = list(data.related_specifications);
   return <div className="catalog-materials">
     <section aria-label="产品文件"><h3>产品文件</h3>
-      <MaterialSlots files={data.materials.map(file => ({
+      <MaterialSlots files={list(data.materials).filter(file => file.id && file.name).map(file => ({
         ...file, href: `/api/v1${archivePath(object)}/materials/${file.id}`
       }))} />
     </section>
     <section aria-label="关联档案"><h3>关联档案</h3>
       <ul className="catalog-dossier-list">
-        <li>{registration ? <a href={registration}>注册证档案</a> : <>注册证档案 <EmptyDossier /></>}</li>
-        {labels.map(([tab, label]) => <li key={tab}><a href={archiveUrl(object, tab)}>{label}</a></li>)}
+        <li>{registration ? <a href={registration}>注册证档案</a> : <>注册证档案 {fieldValue(null)}</>}</li>
+        {Object.entries(dossierTabs).filter(([tab]) => tab !== "materials").map(([tab, label]) =>
+          <li key={tab}><a href={archiveUrl(object, tab)}>{label}</a></li>)}
       </ul>
     </section>
-    {(data.related_components.length > 0 || data.related_specifications.length > 0) &&
-      <section className="catalog-material-relations" aria-label="产品层级">
-        <h3>产品层级</h3>
-        <DossierFields fields={[{
-          key: "related", label: object.kind === "component" ? "对应品规" : "对应部件", span: "filled",
-          children: <ul className="catalog-dossier-list">
-            {data.related_components.map(({ object: component, name }) =>
-              <li key={rowKey(component)}><a href={archiveUrl(component)}>{name}</a></li>)}
-            {data.related_specifications.map(specification =>
-              <li key={rowKey(specification)}><a href={archiveUrl(specification)}>{specification.name}</a></li>)}
-          </ul>
-        }]} />
-      </section>}
+    <section className="catalog-material-relations" aria-label="产品层级"><h3>产品层级</h3>
+      <DossierFields labels={dossierFields.relations} values={{
+        components: components.length ? <ul className="catalog-dossier-list">{components.map(({ object: component, name }) =>
+          <li key={rowKey(component)}><a href={archiveUrl(component)}>{name}</a></li>)}</ul> : null,
+        specifications: specifications.length ? <ul className="catalog-dossier-list">{specifications.map(specification =>
+          <li key={rowKey(specification)}><a href={archiveUrl(specification)}>{specification.name}</a></li>)}</ul> : null
+      }} />
+    </section>
   </div>;
 }
 
-function HospitalDossier({ records }: { records: DossierHospital[] }) {
-  if (!records.length) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无本对象的已核验医院采购或执行记录" />;
-  return records.map((record, index) => <article className="catalog-registry-record" key={index}>
-    <DossierFields fields={[
-      { key: "name", label: "医院名称", children: record.name },
-      { key: "code", label: "医院主体码", children: record.subject_code ? <code>{record.subject_code}</code> : "未披露" },
-      { key: "event", label: "记录类型", children: hospitalEvents[record.event] },
-      { key: "date", label: record.event === "execution" ? "执行日期" : "采购日期", children: record.date },
-      { key: "amount", label: record.amount_kind ? hospitalAmounts[record.amount_kind] : "披露金额",
-        children: record.amount ? `${record.amount} ${record.unit ?? "元"}` : "未披露" },
-      { key: "source", label: "公开来源", span: "filled", children: record.source && <DossierSource source={record.source} /> }
-    ]} />
-  </article>);
+function HospitalDossier({ records }: { records?: DossierHospital[] }) {
+  return <DossierRecords records={records} recordKey={record => JSON.stringify(record)}
+    empty="暂无本对象的已核验医院采购或执行记录" render={record => <DossierFields labels={dossierFields.hospital} values={{
+      name: record?.name, nhsa: record?.nhsa_hospital_code, platform: record?.platform_hospital_code, credit: record?.credit_code,
+      scope: record?.scope, execution: record?.event === "execution" ? record.date : record?.event === "purchase" ? "不适用" : null, publisher: record?.publisher,
+      subject: record?.subject_code, event: record?.event && hospitalEvents[record.event],
+      purchase: record?.event === "purchase" ? record.date : record?.event === "execution" ? "不适用" : null,
+      amount: record?.amount, amountKind: record?.amount_kind && hospitalAmounts[record.amount_kind],
+      unit: record?.unit, source: <DossierSource source={record?.source} />
+    }} />} />;
 }
 
 function ArchiveContent({ data }: { data: WebCatalogArchive }) {
   const { object } = data;
   const requestedTab = initialArchiveTab === "maker" ? "manufacturer" : initialArchiveTab;
   const [activeTab, setActiveTab] = useState(requestedTab ?? "materials");
-  const items = [
-    { key: "materials", label: "产品资料汇总", children: <MaterialsDossier data={data} /> },
-    { key: "procurement", label: "集采档案", children: <ProcurementDossier data={data} /> },
-    { key: "udi", label: "UDI 档案", children: <RegistryRecords records={data.authority_records} object={object} udi /> },
-    { key: "insurance", label: "医保档案", children: <>
-      {data.insurance_classification && <article className="catalog-registry-record" aria-label="已核医保通用分类">
-        <h3>医保通用分类</h3>
-        <DossierFields fields={[
-          { key: "aggregate", label: "20 位汇总编码", children: <code>{data.insurance_classification.aggregate_code}</code> },
-          { key: "class-code", label: "三级分类编码", children: data.insurance_classification.category_code },
-          { key: "name", label: "医保通用名", children: data.insurance_classification.generic_name },
-          { key: "name-code", label: "通用名编号", children: data.insurance_classification.generic_code },
-          { key: "version", label: "分类来源版本", children: data.insurance_classification.version },
-          { key: "path", label: "分类路径", span: "filled", children: data.insurance_classification.path },
-          { key: "source", label: "分类来源", span: "filled", children: <DossierSource source={data.insurance_classification.source} /> }
-        ]} />
-      </article>}
-      {!!object.historical_insurance.length && <DossierFields fields={[
-        { key: "historical", label: "历史医保编码", children: <IdentifierValues link={object.udi_di.length ? "insurance" : undefined} values={object.historical_insurance} /> }
-      ]} />}
-      {(data.authority_records.nhsa.length > 0 || (!object.historical_insurance.length && !data.insurance_classification)) &&
-        <RegistryRecords records={data.authority_records} object={object} udi={false} />}
-    </> },
-    { key: "manufacturer", label: "厂家档案", children: <ManufacturerDossier records={data.enterprise_records} /> },
-    { key: "hospital", label: "医院档案", children: <HospitalDossier records={data.hospital_records} /> }
-  ];
+  const panels = {
+    materials: <MaterialsDossier data={data} />, procurement: <ProcurementDossier data={data} />,
+    udi: <UdiDossier records={data.authority_records?.nmpa} object={object} />,
+    insurance: <InsuranceDossier data={data} />, manufacturer: <ManufacturerDossier data={data} />,
+    hospital: <HospitalDossier records={data.hospital_records} />
+  };
+  const items = (Object.keys(dossierTabs) as (keyof typeof dossierTabs)[]).map(key =>
+    ({ key, label: dossierTabs[key], children: panels[key] }));
   return <>
     <section className="catalog-panel catalog-identity" aria-label="耗材基本信息">
       <div className="catalog-title-label">
         <Tag color="blue">{labels[object.kind]}</Tag>
-        {data.status !== "unknown" && <Tag>{statusLabels[data.status]}</Tag>}
+        {data.status && data.status !== "unknown" && <Tag>{statusLabels[data.status]}</Tag>}
       </div>
       <h1>{object.name}</h1>
-      <DossierFields fields={[
-        { key: "system-id", label: "系统唯一 ID", children: <span className="catalog-mono">{object.system_id}</span> },
-        { key: "manufacturer-reference", label: "厂家编码（货号／REF）",
-          children: object.manufacturer_reference ?? <Tag>暂无已核验厂家编码</Tag> },
-        { key: "insurance", label: "耗材医保编码", children: object.insurance.length || object.historical_insurance.length
-          ? <InsuranceIdentifiers row={object} /> : null },
-        { key: "udi", label: "UDI-DI", children: object.udi_di.length ? <IdentifierValues values={object.udi_di} /> : null },
-        { key: "category", label: "分类名称", children: object.category },
-        { key: "insurance-classification", label: "医保通用分类", children: data.insurance_classification?.path },
-        { key: "enterprise", label: "企业名称", children: object.enterprise && <EntityLink kind="enterprise" value={object.enterprise} /> },
-        { key: "model", label: "型号", children: data.model },
-        { key: "specification", label: "规格", children: data.specification }
-      ]} />
+      <DossierFields labels={dossierFields.identity} values={{
+        id: object.system_id, kind: labels[object.kind], name: object.name, category: object.category,
+        classification: data.insurance_classification?.path, enterprise: <EntityLink kind="enterprise" value={object.enterprise} />,
+        role: object.enterprise_role, model: data.model, specification: data.specification,
+        reference: object.manufacturer_reference,
+        insurance: <InsuranceIdentifiers row={object} />, udi: <IdentifierValues values={list(object.udi_di)} />
+      }} />
     </section>
     <CertificateDossier data={data} />
+    <IdentifierDossiers data={data} />
     <Tabs className="catalog-archive-tabs" classNames={{ body: "catalog-tab-body" }} activeKey={items.some(item => item.key === activeTab) ? activeTab : "materials"}
       items={items} onChange={tab => {
       const params = new URLSearchParams(location.search);
@@ -641,17 +732,15 @@ const entityColumns: TableColumnsType<WebEntityProduct> = [
 ];
 
 function EntityArchiveContent({ data }: { data: WebEntityArchive }) {
-  const title = data.kind === "enterprise" ? data.name : data.kind === "registration" ? data.number : data.record.code;
-  const fields = data.kind === "registration" ? certificateFields(data.certificate ?? {
-    number: data.number, product_name: data.product_name, registrant: data.registrant, source: data.source,
-    status: "unverified", version: null, valid_from: null, valid_to: null
-  }) : data.kind === "insurance" ? "status" in data.record ? [
-    { key: "status", label: "编码状态", children: <Tag>历史</Tag> },
-    { key: "current", label: "本页品规的已核现行医保编码", children: <IdentifierValues link="insurance" values={data.record.current_codes} /> }
-  ] : insuranceFields(data.record, false) : [];
+  const title = (data.kind === "enterprise" ? data.name : data.kind === "registration" ? data.number : data.record?.code) ?? entityLabels[data.kind];
+  const fields = data.kind === "registration" ? <CertificateFields record={data.certificate ?? {
+    number: data.number, product_name: data.product_name, registrant: data.registrant, source: data.source
+  }} /> : data.kind === "insurance" ? data.record && "status" in data.record
+    ? <InsuranceHistory record={data.record} /> : <InsuranceCurrent record={data.record} entity />
+    : <EnterpriseFields record={data.enterprise ?? { name: data.name }} entity />;
   const columns = data.kind === "enterprise" ? [...entityColumns, {
     title: "企业角色", dataIndex: "enterprise_roles", width: 175, render: (roles: string[]) =>
-      roles.length ? <div className="catalog-role-tags">{roles.map(role => <Tag key={role}>{role}</Tag>)}</div> : "—"
+      list(roles).length ? <div className="catalog-role-tags">{roles.map(role => <Tag key={role}>{role}</Tag>)}</div> : "—"
   }] : entityColumns;
   const section = data.kind === "enterprise" ? "全部已收录产品" : data.kind === "registration" ? "证书对应产品" : "编码对应品规";
   const page = pageNumber(locationParams.get("entity_page"));
@@ -660,21 +749,21 @@ function EntityArchiveContent({ data }: { data: WebEntityArchive }) {
     <section className="catalog-panel catalog-identity" aria-label={entityLabels[data.kind]}>
       <div className="catalog-title-label"><Tag color="blue">{entityLabels[data.kind]}</Tag></div>
       <h1>{title}</h1>
-      {!!fields.length && <DossierFields fields={fields} />}
+      {fields}
     </section>
     <section className="catalog-results" aria-labelledby="catalog-entity-products">
       <header className="catalog-section-head">
         <h2 id="catalog-entity-products">{section}</h2>
-        <p className="catalog-muted" role="status">本页 {data.items.length} 条</p>
+        <p className="catalog-muted" role="status">本页 {list(data.items).length} 条</p>
       </header>
       <div className="catalog-panel catalog-table">
-        <Table<WebEntityProduct> rowKey={rowKey} dataSource={data.items} columns={columns} pagination={false}
+        <Table<WebEntityProduct> rowKey={rowKey} dataSource={list(data.items)} columns={columns} pagination={false}
           scroll={{ x: data.kind === "enterprise" ? 1348 : 1173 }} locale={{ emptyText: <Empty description="本页暂无已核验记录" /> }} />
         {(data.previous || data.next || locationParams.has("entity_after") || locationParams.has("entity_before")) &&
           <div className="catalog-pager">
             <span className="catalog-muted">第 {page} 页</span>
             <CursorPagination result={data} entity />
-            {!data.items.length && <a href={pathWith(location.pathname, firstPage)}>回到第一页</a>}
+            {!list(data.items).length && <a href={pathWith(location.pathname, firstPage)}>回到第一页</a>}
           </div>}
       </div>
     </section>
@@ -699,9 +788,6 @@ function EntityArchivePage() {
   </>;
 }
 
-const priceTiers = { national: "国家", alliance: "联盟", provincial: "省级" };
-const priceSubjects = { kit_category: "产品系统类别", kit: "具体产品系统", component: "部件", product_spec: "品规" };
-
 function QuotePage() {
   const selected = new URLSearchParams();
   for (const key of ["object_namespace", "object_value"]) {
@@ -710,7 +796,7 @@ function QuotePage() {
   }
   const result = usePublicData<WebPriceDetail>(pathWith("/api/v1" + location.pathname, selected));
   const quote = result.data;
-  const preferred = quote?.objects.find(({ key }) => key.namespace === selected.get("object_namespace") &&
+  const preferred = quote?.objects?.find(({ key }) => key.namespace === selected.get("object_namespace") &&
     key.value === selected.get("object_value"));
   const [back, ...earlier] = returnTrail(locationParams);
   const backUrl = new URL(back ?? searchUrl, location.origin);
@@ -724,7 +810,7 @@ function QuotePage() {
     if (saved) backUrl.searchParams.set("price_x", saved);
   }
   const quoteLink = (id: string) => pathWith(quotePath + encodeURIComponent(id), locationParams);
-  const objects = preferred ? [preferred] : quote?.objects ?? [];
+  const objects = preferred ? [preferred] : list(quote?.objects);
   return <>
     <nav className="catalog-return" aria-label="当前位置">
       <a href={backUrl.pathname + backUrl.search}>{back ? "← 返回上一级档案" : "← 返回查询结果"}</a>
@@ -737,21 +823,7 @@ function QuotePage() {
       </div>
       <h1>{quote.subject}</h1>
       <p className="catalog-quote-amount">{money(quote)}</p>
-      <DossierFields fields={[
-        { key: "id", label: "价格 ID", children: <code>{quote.price_id}</code> },
-        { key: "subject", label: "计价对象", children: priceSubjects[quote.subject_kind] },
-        { key: "applicant", label: "申报企业", children: quote.applicant },
-        { key: "round", label: "采购轮次", children: quote.round_id || "未披露" },
-        { key: "coverage", label: "计价范围", children: quote.coverage },
-        { key: "unit", label: "原计价单位", children: quote.unit ?? "计价单位未披露" },
-        { key: "region", label: "适用地区", children: quote.region },
-        { key: "alliance", label: "联盟", children: quote.alliance_name },
-        { key: "announcement", label: "公布日", children: quote.announced_on },
-        { key: "execution", label: "执行期", children: quote.effective_date_text ||
-          (quote.effective_from ? [quote.effective_from, quote.effective_to].filter(Boolean).join(" 至 ") : "执行起日未核实") },
-        { key: "fee", label: "伴随服务费", children: quote.service_fee_basis || "未披露" },
-        { key: "pack", label: "包装数量", children: quote.pack_quantity }
-      ]} />
+      <PriceFields record={quote} />
       {objects.length > 0 && <div className="catalog-quote-objects"><h2>计价对象档案</h2>
         <ul>{objects.map(object => <li key={rowKey(object)}>
           <a href={archiveUrl(object, "procurement")}>{object.name} · {object.key.value}</a>

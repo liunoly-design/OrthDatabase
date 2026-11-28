@@ -1,4 +1,4 @@
-import { Descriptions, Tag } from "antd";
+import { Descriptions } from "antd";
 import type { ProductMaterial } from "../contracts/product-materials-v1.d.ts";
 import { fileKinds } from "./product-materials-labels.ts";
 
@@ -15,6 +15,6 @@ export function MaterialSlots({ files, preview }: {
           <small>资料版本 {file.version}{file.certificate_number &&
             ` · ${file.certificate_number} · 证书版本 ${file.certificate_version}`}</small>
         </li>)}</ul>
-      : <Tag>暂无已发布资料</Tag> };
+      : <span title="暂无已发布资料">—</span> };
   })} />;
 }

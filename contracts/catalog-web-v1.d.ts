@@ -90,12 +90,23 @@ export interface WebCatalogArchive {
   related_specifications: (WebObjectKey & { name: string })[];
   related_components: { object: WebObjectKey; name: string; certificates: string[] }[];
   hospital_records: DossierHospital[];
+  price_records?: WebPriceDetail[];
+  historical_insurance_details?: WebHistoricalInsurance[];
 }
 
 export interface WebEnterpriseRecord {
   name: string;
   role: string | null;
   source: WebSource | null;
+  credit_code?: string | null;
+  website?: string | null;
+}
+
+export interface WebHistoricalInsurance {
+  code: string;
+  status: "historical";
+  ended_on?: string | null;
+  current_codes: string[];
 }
 
 export interface WebInsuranceClassification {
@@ -120,6 +131,9 @@ export interface WebNhsaRecord {
   specification: string;
   release_version: string;
   source: WebSource;
+  aggregate_code?: string | null;
+  category_code?: string | null;
+  generic_code?: string | null;
 }
 
 export interface WebUdiPackage {
@@ -142,6 +156,8 @@ export interface WebNmpaRecord {
   registrant: string;
   registrant_credit_code: string | null;
   package_quantity: number | null;
+  packaging_level?: string | null;
+  packaging_quantity?: number | null;
   packages: WebUdiPackage[];
   di_publication_date: string | null;
   version: string;
@@ -171,7 +187,7 @@ export interface WebEntityProducts {
 }
 
 export type WebEntityArchive = WebEntityProducts & (
-  | { kind: "enterprise"; name: string }
+  | { kind: "enterprise"; name: string; enterprise?: WebEnterpriseRecord }
   | { kind: "registration"; number: string; product_name: string | null; registrant: string | null; source: WebSource | null; certificate?: DossierCertificate }
-  | { kind: "insurance"; record: WebNhsaRecord | { code: string; status: "historical"; current_codes: string[] } }
+  | { kind: "insurance"; record: WebNhsaRecord | WebHistoricalInsurance }
 );

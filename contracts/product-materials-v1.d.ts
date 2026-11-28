@@ -40,6 +40,11 @@ export interface DossierHospital {
   amount: string | null;
   amount_kind: HospitalAmount | null;
   unit: string | null;
+  nhsa_hospital_code?: string | null;
+  platform_hospital_code?: string | null;
+  credit_code?: string | null;
+  scope?: string | null;
+  publisher?: string | null;
   source?: WebSource;
 }
 

@@ -1,3 +1,4 @@
+import { dossierFields } from "../catalog-dossier-fields.ts";
 import { Alert, Button, Card, Checkbox, Collapse, ConfigProvider, Descriptions, Drawer,
   Empty, Form, Input, Modal, Pagination, Select, Space, Spin, Table, Tag, Typography, Upload } from "antd";
 import type { TableColumnsType, UploadFile } from "antd";
@@ -165,14 +166,14 @@ function RecordContent({ record, refreshed }: { record: UdiRecord; refreshed: ()
     </Card>
     {business && <Card size="small" title="客户拟显示字段">
       <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
-        { key: "di", label: "UDI-DI", children: <code>{business.di}</code> },
-        { key: "name", label: "产品名称", children: business.product_name },
-        { key: "spec", label: "品规", children: shown(business.model_specification) },
-        { key: "ref", label: "厂家编码", children: shown(business.manufacturer_reference) },
-        { key: "registrant", label: "注册人", children: business.registrant },
-        { key: "registration", label: "注册证号", children: shown(business.registration) },
-        { key: "version", label: "登记版本", children: business.version },
-        { key: "quantity", label: "最小销售单元内使用单元数", children: business.package_quantity ?? "—" },
+        { key: "di", label: dossierFields.udi.di, children: <code>{business.di}</code> },
+        { key: "name", label: dossierFields.udi.name, children: business.product_name },
+        { key: "spec", label: dossierFields.udi.model, children: shown(business.model_specification) },
+        { key: "ref", label: dossierFields.udi.reference, children: shown(business.manufacturer_reference) },
+        { key: "registrant", label: dossierFields.udi.registrant, children: business.registrant },
+        { key: "registration", label: dossierFields.udi.registration, children: shown(business.registration) },
+        { key: "version", label: dossierFields.udi.version, children: business.version },
+        { key: "quantity", label: dossierFields.udi.uses, children: business.package_quantity ?? "—" },
         { key: "packages", label: "登记上级包装", children: business.packages?.length || "未登记" }
       ]} />
     </Card>}

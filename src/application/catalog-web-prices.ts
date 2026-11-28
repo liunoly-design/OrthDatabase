@@ -321,7 +321,7 @@ function priceSlots(candidates: ScopedQuote[]): PriceSlots {
   };
 }
 
-export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: CatalogKey): Promise<WebPriceDetail | null> {
+export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: CatalogKey, includeObjects = true): Promise<WebPriceDetail | null> {
   const { rows: [data] } = await db.query<{
     snapshot: CatalogPrice; predecessor: CatalogPrice | null; official_correction: boolean;
     superseded_by_price_id: string | null; related_ids: string[];
@@ -345,7 +345,7 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
   const scope = ownScope ?? (official_correction && predecessor ? reviewedScope(predecessor, notices) : undefined);
   const awards = price.region === "全国" && price.round_id ? await catalogAwards(db, [price.round_id]) : [];
   const award = awards.find(event => amountEvidence(price, event, official_correction ? predecessor ?? undefined : undefined));
-  const { rows: objects } = await db.query<WebPriceDetail["objects"][number]>(`
+  const { rows: objects } = includeObjects ? await db.query<WebPriceDetail["objects"][number]>(`
     WITH linked_systems AS (
       SELECT system.namespace, system.value, system.snapshot
       FROM orth_catalog.catalog_system_price_v1 AS link
@@ -383,7 +383,7 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
     price.subject_kind === "component" ? price.component.namespace : null,
     price.subject_kind === "component" ? price.component.value : null,
     price.subject_kind === "product_spec" ? price.product_spec_id : null, preferred?.namespace ?? null, preferred?.value ?? null,
-    scope?.category_system?.namespace ?? null, scope?.category_system?.value ?? null, priceId, scope?.category_anchor_id ?? null]);
+    scope?.category_system?.namespace ?? null, scope?.category_system?.value ?? null, priceId, scope?.category_anchor_id ?? null]) : { rows: [] };
   const subject = "product_system" in price ? price.product_system : objects[0]?.name ??
     (price.subject_kind === "component" ? "部件" : "品规");
   const announced = ownScope?.announced_on ?? (predecessor ? null : award?.announced_on) ?? null;

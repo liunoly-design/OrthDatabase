@@ -69,6 +69,7 @@ export function officialArchiveRecords(specification: CatalogSpecification | nul
   if (!matched) return records;
   records.nhsa.push({
     code: matched.nhsaCode, classification_code: categoryCode, classification,
+    aggregate_code: categoryCode, category_code: categoryCode.slice(0, 7),
     insurance_name: genericName, product_name: "髋关节假体-股骨柄",
     company, registration, model: specification.model, specification: matched.specification,
     release_version: release,
