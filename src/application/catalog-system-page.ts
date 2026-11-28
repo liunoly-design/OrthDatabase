@@ -12,7 +12,7 @@ import {
   priceExecutionDisclosure, pricePolicyLinks, priceSubjectLabels, procurementPricePeriod
 } from "./price-card.ts";
 import { queryProcurementPriceContexts, readPriceSnapshot, type ProcurementPriceContext } from "./procurement-query.ts";
-import { sportsPriceLabels, sportsRound } from "../sports-procurement.ts";
+import { sportsPriceLabels, sportsPriceSubjects, sportsRound } from "../sports-procurement.ts";
 import { isTraumaRound, searchQuotePrices } from "./price-query.ts";
 import {
   catalogSystemStatus, priceSystemFilters, queryCatalogPrice, queryCatalogPricedComponents, queryCatalogSystem,
@@ -75,7 +75,7 @@ function priceCard(
     ${price.superseded_by_price_id ? '<p class="state state-warning">已被官方更正</p>' : ""}
     <dl>
       <dt>原价格编码</dt><dd>${h(price.price_id)}</dd>
-      <dt>计价对象</dt><dd>${h(basis ? sportsPriceLabels[basis].split(" · ")[1] : priceSubjectLabels[price.subject_kind])}</dd>
+      <dt>计价对象</dt><dd>${h(basis ? sportsPriceSubjects[basis] : priceSubjectLabels[price.subject_kind])}</dd>
       ${price.round_id ? `<dt>采购轮次</dt><dd>${h(price.round_id)}</dd>` : ""}
       ${price.subject_kind === "kit" ? `<dt>产品系统编码</dt><dd>${h(price.kit_version_id)}</dd>` : ""}
       ${spine || trauma ? `<dt>伴随服务费</dt><dd>${h(price.service_fee_basis)}</dd>` : ""}

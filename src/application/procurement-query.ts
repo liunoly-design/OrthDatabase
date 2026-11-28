@@ -40,7 +40,10 @@ export async function queryProcurement(
             'notice_title', result#>>'{source,notice_title}', 'notice_url', result#>>'{source,notice_url}'),
           'execution', jsonb_set((result->'execution') - 'evidence', '{source}',
             (result#>'{execution,source}') - 'location' - 'sha256')
-        ) AS result FROM orth_catalog.procurement_price_v1
+        ) || CASE WHEN result#>'{source,sports_award}' IS NOT NULL THEN jsonb_build_object(
+          'sports_basis', result#>>'{source,sports_award,basis}',
+          'sports_configuration', coalesce(result#>>'{source,sports_award,model}', result#>>'{source,sports_award,product_code}')
+        ) ELSE '{}'::jsonb END AS result FROM orth_catalog.procurement_price_v1
         WHERE ($1::text IS NULL OR $1 = ANY(categories))
           AND ($2::text IS NULL OR region = $2)
           AND ($3::text IS NULL OR round_id = $3)

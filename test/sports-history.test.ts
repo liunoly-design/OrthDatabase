@@ -17,10 +17,17 @@ test("运动医学专题保留联合采购正式名称，接续信息公示不�
   assert.equal(award.round_title, "国家组织人工晶体类及运动医学类医用耗材集中带量采购");
   assert.equal(award.announced_on, "2023-12-13");
   assert.equal(award.evidence.attachments.length, 2);
+  for (const type of ["submission", "provisional_award", "agreement_signing"]) {
+    assert.equal(events.find((event: { event_type: string; round_id: string }) =>
+      event.event_type === type && event.round_id === award.round_id)?.price_disclosure, "not_disclosed");
+  }
   const progress = events.filter((event: { round_id: string }) => event.round_id === "national-spine-lens-sports-renewal-2026");
   assert.ok(progress.length >= 3);
   assert.ok(progress.every((event: { price_disclosure: string }) => event.price_disclosure === "not_disclosed"));
   assert.deepEqual(prices, []);
+  const supplement = events.find((event: { event_id: string }) => event.event_id === "sports-jiangsu-supplement-2025");
+  assert.equal(supplement.effective_to, "2026-06-01");
+  assert.match(supplement.evidence.execution_end_basis, /〔2024〕81号/);
   const page = await (await fetch(app + "/procurement?category=运动医学")).text();
   assert.match(page, /运动医学采购历史/);
   assert.match(page, /\/catalog\/quotes\?round_id=GH-HD2023-1/);
@@ -53,4 +60,13 @@ test("运动医学采价保留原表金额口径，不将晶体、数量或异�
   assert.throws(() => readRegionalSportsRow("shenzhen",
     { ...regionalHeader, cells: regionalHeader.cells.map((value, i) => i === 13 ? "协议采购量" : value) },
     { number: 4, cells }, [spec]), /中选部件价格/);
+});
+
+test("运动医学档案区分采购规则单位、规格包装及部件价格口径", async () => {
+  const { sportsConfigurationPackage, sportsPricingRule } = await import("../src/sports-procurement.ts");
+  assert.deepEqual(sportsPricingRule("修复用缝线（超高分子量聚乙烯）"), { page: 68, unit: "元/根" });
+  assert.deepEqual(sportsPricingRule("半月板修复缝合耗材（一体式）"), { page: 69, unit: "元/个" });
+  assert.equal(sportsPricingRule("半月板修复缝合耗材（分体式）-施钉器"), null);
+  assert.equal(sportsConfigurationPackage("2号Ultrabraid缝线和缝针，38”，10个/盒"), "10个/盒");
+  assert.equal(sportsConfigurationPackage("4*21*24mm,2cm³,1个"), null);
 });

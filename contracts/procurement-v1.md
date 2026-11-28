@@ -16,7 +16,7 @@
 
 ## 结果与证据
 
-- `events` 按公告公开日降序返回。节点包括申报 `submission`、正式中选 `official_award`、年度续签 `annual_renewal`、地方执行 `local_execution`、产品信息维护 `product_information_maintenance`、产品信息及企业关系确认 `product_information_confirmation`、产品信息公示 `product_information_notice`。年度续签保留原轮次标识。
+- `events` 按公告公开日降序返回。节点包括申报 `submission`、正式中选 `official_award`、年度续签 `annual_renewal`、地方执行 `local_execution`、产品信息维护 `product_information_maintenance`、产品信息及企业关系确认 `product_information_confirmation`、产品信息公示 `product_information_notice`。三方协议签订 `agreement_signing`、年度续签、供应清单更新 `catalog_update`、原轮次增补 `award_supplement` 及需求填报 `demand_reporting` 保留原轮次标识。增补的执行价须匹配当地公告明确列明的附件 URL 和 SHA-256。
 - `announced_on` 是公告公开日。`effective_from` 和 `effective_to` 是相应节点的起止日，例如申报日、年度协议量周期或地方执行期。截止到某日结束的公开时间按排他止日传递。由官方周期与执行起日推算的止日在 `evidence.execution_end_basis` 说明依据。
 - `price_disclosure` 描述该节点的公开证据。 `disclosed` 表示该政策来源及附件披露金额，`referenced` 表示当地采用引用的正式结果，`not_disclosed` 表示该阶段公告未披露正式中选价，`not_stated` 表示文件未说明价格披露情况。每条事件带发布方、原文链接和段落定位。
 - `prices` 复用价格业务字段。嵌套 `execution` 提供地区、执行期、公告和适用范围。公开政策的原文及附件通过同一响应的 `events` 查询，报价的原表定位与审核证据通过运营原价回查。

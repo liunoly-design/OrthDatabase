@@ -60,7 +60,8 @@
 
 | 参数 | 匹配规则 |
 | --- | --- |
-| `round_id`、`published_group`、`price_type`、`unit` | 精确匹配采购轮次、已公布分组、价格类型和计价单位。湖南样本的分组取自原表「竞价单元」列。 |
+| `round_id`、`published_group`、`price_type`、`unit` | 精确匹配采购轮次、已公布分组、价格类型和计价单位。湖南和运动医学联采办样本的分组取自原表「竞价单元」列。 |
+| `sports_basis` | 运动医学价格来源，精确匹配 `national_category`、`national_supply`、`local_component` 或 `local_supplement`。 |
 | `pack_quantity` | 精确匹配包装内数量，传正整数或 `unknown`（原记录为 `null`）。 |
 | `product_spec_id`、`kit_version_id`、`region` | 通过详情继续按已核验的品规、套件版本或地区精确查询。 |
 | `product_system` | 按名称精确查询同一产品系统类别的套价。 |
@@ -73,6 +74,10 @@
 `GET /api/v1/catalog/quotes/{price_id}` 直接查询这条正式报价。可选的 `object_namespace`、`object_value` 将已核关联对象排在前面。国采、联盟、省级在同一计价对象分别计算。最新省级优先按核验执行日排序，缺少执行日时用已核公布日；并列有歧义时保留状态。最高按已收录的同对象、同范围、同原单位、同包装和同费用口径比较。未知单位或费用的报价可独立查询。当前及历史价格互链，旧 ID 保留旧金额。
 
 联盟或省级类别工作簿的导入清单可附 `procurement_scope`，包括 `tier`、`round_id`、`coverage`、`announced_on`、`unit`、`basis_evidence`，以及 `category_anchor_id` 或 `category_system`。联盟还需 `alliance_name`。当前类别适配器只支持原单位已核为元/套的中选表。独立部件或品规的采购层级随其治理候选复核。来源原件仍按 SHA-256 留档并走原复核发布流程。
+
+### 运动医学 GH-HD2023-1
+
+价格详情保留四个价源。国家结果和供应配置使用各自原表的类别、申报企业、注册人、竞价单元和金额。地方部件价格与其已核范围及部件标识绑定。江苏原轮次增补保留型号、原件页、行与金额列。相同金额可对应不同型号或体积。原件只以「元」列示时，实物计价单位留待核验。计价体积分列，包装数量仅在证据明确为包装内数量时填报。地方供应关联规格可按原表医保品规编码、规格或型号查询，部件金额仍按原表归属。
 
 ## 共享回归样本
 

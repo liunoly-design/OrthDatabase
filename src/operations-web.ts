@@ -16,7 +16,8 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
 
   app.disable("x-powered-by");
   app.use((req, res, next) => {
-    const brandedPage = req.path.startsWith("/ops/monitor") || req.path.startsWith("/ops/survey");
+    const brandedPage = ["/ops/monitor", "/ops/survey", "/ops/candidates/", "/ops/prices/"]
+      .some(route => req.path.startsWith(route));
     res.set({
       "Cache-Control": "no-store",
       "Content-Security-Policy": operationsCsp + (brandedPage ? "; img-src 'self'" : ""),

@@ -53,6 +53,7 @@ async function review(page, row, width) {
   assert.equal((await fetch(candidate)).status, 401);
   assert.equal((await fetch(app + "/ops/candidates/" + row.price_id)).status, 404);
   await page.goto(candidate);
+  await role(page, 'img', 'Jie Lab').waitFor();
   assert.equal(await page.locator("mark").textContent(), row.source.sports_award.amount_text);
   await page.getByText("价格格 " + row.source.price_cell, { exact: false }).waitFor();
   await fits(page, width);
@@ -87,7 +88,7 @@ async function verifyOriginal(page, row, width, click) {
     const requested = page.context().waitForEvent("request", { predicate: request => request.url().split("#")[0] === url, timeout: 25000 });
     await original.click();
     assert.equal((await requested).url().split("#")[0], url);
-    const originalBytes = execFileSync("curl", ["-fsSL", "--max-time", "30", url], { maxBuffer: 10 * 1024 * 1024 });
+    const originalBytes = execFileSync("curl", ["-fsSL", "--retry", "2", "--retry-all-errors", "--max-time", "30", url], { maxBuffer: 10 * 1024 * 1024 });
     assert.equal(sha256(originalBytes), row.source.sha256);
   }
   results.push({ width, region: row.region, cell: row.source.price_cell, official_click: click, sha256: row.source.sha256 });
@@ -96,8 +97,9 @@ async function verifyOriginal(page, row, width, click) {
 async function verify(page, width) {
   await page.goto(topic);
   await role(page, "heading", "运动医学采购历史").waitFor();
+  await role(page, "img", "Jie Lab").waitFor();
   for (const label of ["正式中选 · 国家层面", "原轮次增补 · 江苏省", "地方执行 · 青海省", "地方执行 · 广东省深圳市",
-    "年度续签 · 北京市", "产品信息公示 · 国家层面", "产品信息及企业关系确认 · 国家层面"]) {
+    "三方协议签订 · 国家层面", "年度续签 · 北京市", "产品信息公示 · 国家层面", "产品信息及企业关系确认 · 国家层面"]) {
     await role(page, "heading", label).waitFor();
   }
   assert.equal(await role(page, "heading", "清单更新 · 吉林省").count(), 2);
@@ -126,6 +128,15 @@ async function verify(page, width) {
   await role(page, "heading", "同部件标识及注册证关联的规格").waitFor();
   await verifyOriginal(page, row, width, true);
   await capture(page, "client-regional-configuration-" + width);
+  if (width === 390) {
+    await page.goto(search({ region: "青海省", q: "C03080108100000060520000010", sports_basis: "local_component" }));
+    await page.locator("a[href^='/catalog/quotes/aj_3ebbdbbec55a847d2069c7b7fe063bc3?']").click();
+    const pack = page.getByRole("row").filter({ has: page.getByRole("cell", { name: "36879", exact: true }) })
+      .getByRole("cell", { name: "10个/盒", exact: true });
+    await pack.scrollIntoViewIfNeeded();
+    await fits(page, width);
+    await capture(page, "client-packaging-390");
+  }
   await page.goto(search({ region: "江苏省", sports_basis: "local_supplement", q: "国械注准20203130721" }));
   assert.equal(await cards.count(), 9);
   await page.locator("a[href^='/catalog/quotes/" + jiangsu.price_id + "?']").click();
@@ -154,14 +165,70 @@ async function account(page, width) {
   await role(page, "button", "登录").click();
   await role(page, "link", policy.title).click();
   await role(page, "button", "取消收藏").waitFor();
-  await page.goto(quote(national.price_id));
-  await role(page, "button", "提交反馈").click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("反馈说明").fill("运动医学隔离验收 " + width + " · 核对供应清单 F1149。");
-  await role(dialog, "button", "提交反馈").click();
-  await dialog.getByText("反馈已收到", { exact: true }).waitFor();
-  await capture(page, "client-feedback-" + width);
-  await role(dialog, "button", "关闭").first().click();
+  const message = "运动医学隔离验收 " + width + " · 核对供应清单 F1149。";
+  const feedbackUrl = ops + "/ops/feedback/data/items";
+  async function locateReceivedFeedback() {
+    const { items } = await fetch(feedbackUrl, { headers: { authorization: auth } }).then(response => response.json());
+    const details = await Promise.all(items.map(({ id }) =>
+      fetch(feedbackUrl + "/" + id, { headers: { authorization: auth } }).then(response => response.json())));
+    return details.findIndex(detail => detail.message === message && detail.customer_path === "/catalog/quotes/" + national.price_id);
+  }
+  let feedbackIndex = await locateReceivedFeedback();
+  const reused = feedbackIndex >= 0;
+  if (!reused) {
+    await page.goto(quote(national.price_id));
+    await role(page, "button", "提交反馈").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("反馈说明").fill(message);
+    const delivered = page.waitForResponse(response => response.url() === app + "/api/v1/feedback");
+    await role(dialog, "button", "提交反馈").click();
+    const response = await delivered;
+    assert.ok(response.ok(), "Feedback HTTP " + response.status());
+    await dialog.getByText("反馈已收到", { exact: true }).waitFor();
+    await capture(page, "client-feedback-" + width);
+    await role(dialog, "button", "关闭").first().click();
+    feedbackIndex = await locateReceivedFeedback();
+  }
+  assert.ok(feedbackIndex >= 0);
+  const operator = await browser.newContext({ viewport: { width, height: 900 },
+    httpCredentials: { username, password, origin: ops } });
+  try {
+    const review = await operator.newPage();
+    await review.goto(ops + "/ops/feedback");
+    await review.getByRole("button", { name: /查看反馈/ }).nth(feedbackIndex).click();
+    const detail = review.getByRole("dialog");
+    await detail.getByText(message).waitFor();
+    assert.equal(await detail.getByRole("link", { name: "查看原价格" }).getAttribute("href"), quote(national.price_id));
+    await fits(review, width);
+    await capture(review, "operator-feedback-" + width);
+    results.push({ width, account_favorite: "revisited", feedback: reused ? "prior receipt verified" : "submitted and verified" });
+  } finally {
+    await operator.close();
+  }
+}
+
+async function historical(page, width) {
+  const original = await fetch(app + "/api/v1/prices/aj_8ccf6bc8657afcaaa14a3a3e901056fc");
+  assert.equal(original.status, 200);
+  assert.equal((await original.json()).amount, "5896.00");
+  await page.goto(quote("aj_8b52910bacfcf507c375d519acc26454"));
+  await page.getByRole("link", { name: /中选部件.*M2/ }).waitFor();
+  await page.getByText(/674(?:\.00)? 元\/个/).first().waitFor();
+  await fits(page, width);
+  const previous = JSON.parse(await readFile(dir + "historical-regression-prices.json", "utf8"));
+  if (previous.length === 4) {
+    await page.goto(quote(previous[2]));
+    await role(page, "heading", "同品规各地执行记录").waitFor();
+    await page.locator("a[href^='/catalog/quotes/" + previous[3] + "']").click();
+    await page.getByRole("link", { name: /M1958/ }).waitFor();
+    await fits(page, width);
+  }
+  for (const category of ["人工关节", "骨科脊柱", "骨科创伤"]) {
+    const response = await page.request.get(app + "/api/v1/procurement?" + new URLSearchParams({ category }));
+    assert.equal(response.status(), 200);
+    assert.ok((await response.json()).events.length >= 3);
+  }
+  assert.equal((await page.request.get(search({ round_id: "GH-HD2021-1", sports_basis: "local_component" }))).status(), 200);
 }
 
 try {
@@ -179,6 +246,7 @@ try {
     } else {
       await verify(page, width);
       await account(page, width);
+      await historical(page, width);
     }
     await context.close();
   }

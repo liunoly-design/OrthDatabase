@@ -198,7 +198,7 @@ async function regionalNotices(db: Db, candidates: CatalogPrice[]) {
   if (!urls.length) return [];
   return (await db.query<ProcurementEvent>(`
     SELECT * FROM orth_catalog.procurement_event_v1
-    WHERE event_type = 'local_execution' AND price_disclosure = 'disclosed' AND source->>'url' = ANY($1::text[])
+    WHERE event_type IN ('local_execution', 'award_supplement') AND price_disclosure = 'disclosed' AND source->>'url' = ANY($1::text[])
   `, [urls])).rows;
 }
 
@@ -396,6 +396,12 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
     (price.subject_kind === "component" ? "部件" : "品规");
   const announced = ownScope?.announced_on ?? (predecessor ? null : award?.announced_on) ?? null;
   const sports = "source" in price ? price.source.sports_award : undefined;
+  const supplementEnd = sports?.basis === "local_supplement" && "source" in price
+    ? notices.find(notice => notice.event_type === "award_supplement" && notice.round_id === price.round_id &&
+      notice.region === price.region && notice.source.url === price.source.notice_url &&
+      notice.effective_from === price.effective_from && notice.evidence.attachments?.some(attachment =>
+        attachment.url === price.source.attachment_url && attachment.sha256 === price.source.sha256))?.effective_to
+    : null;
   const attachment = "source" in price && validHttps(price.source.attachment_url) ? {
     url: price.source.attachment_url + (sports?.page ? `#page=${sports.page}` : ""), title: price.source.attachment_title,
     location: [price.source.sheet_name, price.source.price_cell].join(" · ")
@@ -424,8 +430,9 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
   return {
     ...quoteSummary(price, subject, award ? "national" : scope?.tier ?? null, announced, scope?.alliance_name,
       superseded_by_price_id !== null),
+    ...(sports ? { category_price: sports.basis === "national_category" } : {}),
     price_type: price.price_type, applicant: "applicant" in price ? price.applicant : null,
-    effective_from: price.effective_from, effective_to: price.effective_to,
+    effective_from: price.effective_from, effective_to: price.effective_to ?? supplementEnd ?? null,
     effective_date_text: "effective_date_text" in price ? price.effective_date_text ?? null : null,
     announced_on: announced, service_fee_basis: price.service_fee_basis, pack_quantity: price.pack_quantity,
     coverage: scope?.coverage ?? sports?.coverage ?? null, record_version: "record_version" in price ? price.record_version : 1,

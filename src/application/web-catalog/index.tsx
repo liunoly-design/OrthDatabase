@@ -1,7 +1,7 @@
 import { FeedbackButton, FeedbackPage } from "./feedback.tsx";
 import { feedbackPriceId, type FeedbackContext } from "../../feedback-contract.ts";
 import { dossierFields, dossierTabs } from "../../catalog-dossier-fields.ts";
-import { sportsPriceLabels, sportsRound } from "../../sports-procurement.ts";
+import { sportsConfigurationPackage, sportsPriceLabels, sportsPriceSubjects, sportsPricingRule, sportsRound, sportsRulesUrl } from "../../sports-procurement.ts";
 import { catalogTheme } from "../../web-ant-theme.ts";
 import { Alert, Button, Card, Collapse, ConfigProvider, Descriptions, Empty, Form, Input, Pagination, Select, Spin, Table, Tabs, Tag } from "antd";
 import type { DescriptionsProps, TableColumnsType } from "antd";
@@ -417,7 +417,7 @@ function PriceFields({ record, idLink }: { record?: Partial<WebPriceDetail>; idL
     type: record?.price_type,
     amount: record?.amount,
     subject: record?.subject,
-    basis: record?.subject_kind && priceSubjects[record.subject_kind],
+    basis: record?.sports_award ? sportsPriceSubjects[record.sports_award.basis] : record?.subject_kind && priceSubjects[record.subject_kind],
     round: record?.round_id,
     tier: record?.tier && priceTiers[record.tier],
     unit: record?.price_id && (record.unit || "计价单位未披露"),
@@ -897,6 +897,7 @@ function SportsPriceEvidence({ award }: { award: NonNullable<WebPriceDetail["spo
     { key: "amount", label: "原表金额", children: award.amount_text },
     { key: "unit", label: "实物计价单位", children: award.unit === "元" ? "原表未披露" : award.unit },
     { key: "volume", label: "计价配置体积", children: award.volume_cm3 ? `${award.volume_cm3} cm³` : "原表未披露" },
+    { key: "pack", label: "计价记录包装数量", children: award.pack_quantity ?? "价格原表未披露" },
     { key: "version", label: "公告版本", children: award.source_version }
   ];
   if (award.bidding_group) items.push({ key: "group", label: "竞价单元", children: award.bidding_group });
@@ -905,17 +906,26 @@ function SportsPriceEvidence({ award }: { award: NonNullable<WebPriceDetail["spo
     { title: "原表行", dataIndex: "row_number", width: 82 },
     { title: "规格", dataIndex: "specification", width: 160, render: (value: string | null) => value ?? "未披露" },
     { title: "型号", dataIndex: "model", width: 160, render: (value: string | null) => value ?? "未披露" },
+    { title: "规格内包装", width: 110, render: (_: unknown, row: Configuration) =>
+      sportsConfigurationPackage(row.specification) ?? "—" },
     { title: "医保品规编码", dataIndex: "specification_code", width: 225, render: (value: string | null) => value ?? "未披露" }
   ];
   const topic = new URLSearchParams({ category: "运动医学", round_id: sportsRound });
+  const rule = sportsPricingRule(award.category);
+  if (rule) items.push({ key: "rule", label: "采购规则计价单位",
+    children: <SourceLink url={sportsRulesUrl + "#page=" + rule.page}>{rule.unit} · 第 {rule.page} 页</SourceLink> });
   return <>
     <Descriptions column={{ xs: 1, sm: 2 }} size="small" items={items} />
+    {award.basis === "national_supply" && !award.volume_cm3 &&
+      <p>本条按原表申报类别列示，规格配置未披露。</p>}
     {award.configurations.length > 0 && <>
       <h3>同部件标识及注册证关联的规格</h3>
       <p>下表取自规格型号信息表 B、E、M、N、P 列。金额来自部件信息表。</p>
       <Table<Configuration> aria-label="关联规格" size="small" columns={columns} dataSource={award.configurations}
-        rowKey="row_number" pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }} scroll={{ x: 627 }} />
+        rowKey="row_number" pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }} scroll={{ x: 737 }} />
     </>}
+    {(award.basis === "national_category" || award.basis === "national_supply") &&
+      <p>采购文件第63页列申报价格所含配送、配套工具及伴随服务。<SourceLink url={sportsRulesUrl + "#page=67"}>查看采购计价规则</SourceLink></p>}
     <p><a href={pathWith("/procurement", topic)}>查看采购政策与适用范围</a></p>
   </>;
 }

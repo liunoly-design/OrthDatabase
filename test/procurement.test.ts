@@ -44,7 +44,7 @@ test("按地区和日期查询人工关节政策，保留国家与地方各自�
   assert.equal(renewalEvent.price_disclosure, "not_stated");
 
   const progress = async (date: string) => {
-    const response = await fetch(`${base}?${new URLSearchParams({ category: "运动医学", date })}`);
+    const response = await fetch(`${base}?${new URLSearchParams({ category: "运动医学", round_id: "national-spine-lens-sports-renewal-2026", date })}`);
     assert.equal(response.status, 200);
     return response.json() as Promise<ProcurementResponse>;
   };

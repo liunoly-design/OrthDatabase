@@ -27,7 +27,30 @@ const jilinNotice = (file, url, date, version) => ({ file,
 const beijingNotice = (file, url, date, title, selector, summary) => ({
   file, title, source_url: url, published_date: date, region: "北京市", round: sportsRound, selector, summary
 });
+const nationalHistory = (number, title, date, summary, attachments = []) => ({
+  ...renewalNotice(number, title, date, summary), round: sportsRound, attachments
+});
+const supplementNotice = (number, date, document, summary) => nationalHistory(number,
+  "人工晶体及运动医学类医用耗材集中带量采购增补产品公告", date, summary,
+  [link("申请增补产品清单.docx", "https://hc.tjmpc.cn:10128/upload/" + document)]);
 const notices = [
+  nationalHistory("14420", "国家组织人工晶体类及运动医学类医用耗材集中带量采购公告（第2号）",
+    "2023-11-10", "发布首轮采购文件，11月30日接受现场申报。",
+    [link("GH-HD2023-1 采购文件.pdf", "https://hc.tjmpc.cn:10128/upload/202311/10/202311102350283260.pdf")]),
+  nationalHistory("14423", "国家组织人工晶体类及运动医学类医用耗材集中带量采购拟中选结果公示",
+    "2023-11-30", "拟中选公示持续至12月4日。"),
+  nationalHistory("14432", "关于开展国家组织人工晶体类及运动医学类医用耗材集中带量采购中选产品三方协议签订工作的通知",
+    "2024-03-29", "4月1日至12日组织开展网上三方协议签订。"),
+  { ...beijingNotice("jiangsu-2024.html", "https://ybj.jiangsu.gov.cn/art/2024/5/17/art_74038_11248674.html",
+    "2024-05-17", "江苏省医疗保障局关于做好第四批国家组织高值医用耗材集中带量采购结果执行工作的通知",
+    "#zoom", "苏医保函〔2024〕81号明确2024年6月1日零时开始执行两年。"), region: "江苏省",
+    execution_date: "2024-06-01", attachments: [
+      link("联采办中选结果.pdf", "https://ybj.jiangsu.gov.cn/module/download/downfile.jsp?classid=0&filename=b6adb4e3bdef4890a8f7efd9529fb617.pdf"),
+      link("联采办中选供应清单.pdf", "https://ybj.jiangsu.gov.cn/module/download/downfile.jsp?classid=0&filename=e404e5b449814cf9b734ccbfc720580b.pdf")
+    ] },
+  supplementNotice("14454", "2024-12-03", "202412/03/202412032211251346.docxn", "首轮运动医学的9条增补证据与江苏执行附件对应。"),
+  supplementNotice("14546", "2026-08-04", "202608/04/202608041800517389.docxn", "首轮国家增补，运动医学附件披露2条。"),
+  supplementNotice("14557", "2026-09-15", "202609/15/202609152011222307.docxn", "首轮国家增补，运动医学附件披露2条。"),
   sourceNotice("award", "national.html", ".detailAllcontainer", "联采办正式公布首轮中选结果与供应清单。",
     [attachment("award", "national-results.docx"), attachment("supply", "national-supply.docx")]),
   sourceNotice("shenzhen", "shenzhen.html", ".content", "深圳自2024年5月31日执行。附件4为供应清单，附件3为机构协议量。",
@@ -57,11 +80,11 @@ const notices = [
 if (process.argv[2] === "fetch") {
   await mkdir(directory, { recursive: true });
   const curl = promisify(execFile);
-  await Promise.all(notices.map(async ({ file, source_url }) => {
-    await curl("curl", ["--fail", "--silent", "--show-error", "--location", "--retry", "2", "--max-time", "60",
+  for (const { file, source_url } of notices) {
+    await curl("curl", ["--fail", "--silent", "--show-error", "--location", "--retry", "3", "--retry-all-errors", "--max-time", "35",
       "--output", directory + file + ".part", source_url]);
     await rename(directory + file + ".part", directory + file);
-  }));
+  }
 } else if (process.argv[2] === "publish") {
   assert.equal(process.env.ORTH_OPERATIONS_ORIGIN, "http://127.0.0.1:45713");
   const authorization = "Basic " + Buffer.from(process.env.ORTH_OPERATOR_USER + ":" + process.env.ORTH_OPERATOR_PASSWORD).toString("base64");

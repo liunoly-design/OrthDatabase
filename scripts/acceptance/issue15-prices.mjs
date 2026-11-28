@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { execFile, execFileSync } from "node:child_process";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { promisify } from "node:util";
 import XLSX from "xlsx";
 import { sha256 } from "../../src/attachments.ts";
-import { stageAwardBatch } from "../../src/collect-price.ts";
+import { collectPrice, stageAwardBatch } from "../../src/collect-price.ts";
 import {
   readJiangsuSportsRow, readNationalSportsRow, readRegionalSportsRow,
   sportsCategories, sportsPriceParserVersion, sportsSources, sportsSpecSheet
 } from "../../src/sports-award.ts";
+import { readTraumaHenanRow, traumaAwardParserVersion, traumaSources } from "../../src/trauma-award.ts";
 import { sportsRenewal, sportsRound } from "../../src/sports-procurement.ts";
 
 const app = "http://127.0.0.1:45711";
@@ -33,20 +35,35 @@ const regional = {
     sheet: "运动医学类耗材协议量明细", productColumn: 6, categoryColumn: 7, priceColumn: 9, qtyColumn: 13, header: 1
   }
 };
+const jiangsuCounterpart = {
+  file: "national-20241203-supplement.docx",
+  url: "https://hc.tjmpc.cn:10128/upload/202412/03/202412032211251346.docxn",
+  digest: "18bf6ebed3d0432834dec83768d77cca409abf3801adabdb03e19381ef7cc473"
+};
+const curl = promisify(execFile);
 const rowsPath = evidence + "sports-price-candidates.json";
 const json = async path => JSON.parse(await readFile(path, "utf8"));
 const save = (path, data) => writeFile(evidence + path, JSON.stringify(data, null, 2) + "\n");
 
 async function fetchFile(file, url, digest) {
-  const bytes = Buffer.from(await (await fetch(url, { signal: AbortSignal.timeout(60000) })).arrayBuffer());
-  assert.equal(sha256(bytes), digest, url);
-  await writeFile(directory + file, bytes);
+  const path = directory + file;
+  const existing = await readFile(path).catch(error => {
+    if (error.code !== "ENOENT") throw error;
+    return null;
+  });
+  if (existing && sha256(existing) === digest) return;
+  const part = path + ".part";
+  await curl("curl", ["--fail", "--silent", "--show-error", "--location", "--retry", "3", "--retry-all-errors",
+    "--max-time", "30", "--output", part, url]);
+  assert.equal(sha256(await readFile(part)), digest, url);
+  await rename(part, path);
 }
 
 async function fetchOriginals() {
   await mkdir(directory, { recursive: true });
+  for (const [kind, file] of Object.entries(files)) await fetchFile(file, sportsSources[kind].url, sportsSources[kind].digest);
+  await fetchFile(jiangsuCounterpart.file, jiangsuCounterpart.url, jiangsuCounterpart.digest);
   await Promise.all([
-    ...Object.entries(files).map(([kind, file]) => fetchFile(file, sportsSources[kind].url, sportsSources[kind].digest)),
     ...Object.values(regional).flatMap(source => [
       fetchFile(source.result, source.resultUrl, source.resultHash),
       fetchFile(source.volume, source.volumeUrl, source.volumeHash)
@@ -161,7 +178,9 @@ async function preflight(persist) {
     assert.equal(sha256(await readFile(directory + value.volume)), value.volumeHash);
   }
   const wordPaths = [files.award, files.supply, ...Object.values(regional).map(row => row.result)].map(file => directory + file);
-  const word = JSON.parse(execFileSync("python3", ["scripts/acceptance/issue15-docx.py", ...wordPaths], { encoding: "utf8" }));
+  const counterpartPath = directory + jiangsuCounterpart.file;
+  assert.equal(sha256(await readFile(counterpartPath)), jiangsuCounterpart.digest);
+  const word = JSON.parse(execFileSync("python3", ["scripts/acceptance/issue15-docx.py", ...wordPaths, counterpartPath], { encoding: "utf8" }));
   const award = word[wordPaths[0]];
   for (const path of wordPaths.slice(2)) assert.deepEqual(word[path], award, path + "逐格对应联采办正式结果");
   const batches = { award: confirmNationalRows(award, "award"), supply: confirmNationalRows(word[wordPaths[1]], "supply") };
@@ -170,8 +189,9 @@ async function preflight(persist) {
   }
   const audited = await json("samples/sports-jiangsu-2025-reviewed.json");
   const pdfHeader = { number: 0, cells: ["序号", "产品类别", "产品名称", "注册证编号", "型号", "申报企业", "医疗器械注册人", "中选价格（元）"] };
+  assert.deepEqual(word[counterpartPath].map(row => row.cells), [pdfHeader.cells, ...audited.map(row => row.cells)]);
   batches.jiangsu = { candidates: audited.map(row => readJiangsuSportsRow(pdfHeader, row, row.page)),
-    audit: { rows: audited.length, pending: [], source_verification: "逐页目视核验扫描件" } };
+    audit: { rows: audited.length, pending: [], source_verification: "逐页目视核验扫描件，逐格比对联采办原件", counterpart_sha256: jiangsuCounterpart.digest } };
 
   function compared(left, right, key, facts) {
     const rightRows = Map.groupBy(right, key);
@@ -253,6 +273,8 @@ async function verify() {
       assert.deepEqual([price.amount, price.region, price.effective_from, price.effective_to, price.unit, price.pack_quantity],
         [candidate.amount, candidate.region, candidate.effective_from, original.effective_to, original.unit, original.pack_quantity]);
       assert.doesNotMatch(price.product_system, /人工晶体|粘弹剂/);
+      assert.equal(price.published_group, original.bidding_group);
+      assert.equal(price.sports_basis, original.basis);
       expected.delete(price.price_id);
       coverage[price.region] = (coverage[price.region] ?? 0) + 1;
       returned++;
@@ -263,8 +285,48 @@ async function verify() {
   } while (query.has("after"));
   assert.equal(expected.size, 0);
   assert.deepEqual((await request(app + "/api/v1/prices?round_id=" + sportsRenewal)).prices, []);
+  const dated = new URLSearchParams({ round_id: sportsRound, region: "江苏省" });
+  for (const [date, count] of [["2025-01-23", 0], ["2025-01-24", 9], ["2026-05-31", 9], ["2026-06-01", 0]]) {
+    dated.set("date", date);
+    assert.equal((await request(app + "/api/v1/procurement?" + dated)).prices.length, count);
+  }
   await save("sports-published.json", { rows: returned, pages, coverage });
   console.log({ rows: returned, pages, coverage });
+}
+
+async function seedRegressions() {
+  assert.equal(process.env.ORTH_WORKER_DATABASE_URL, "postgresql://orth15_worker@127.0.0.1:45710/orth15");
+  assert.equal(process.env.ORTH_DATA_DIR, resolve(".orth-data/attachments"));
+  const ids = [];
+  for (const [file, extension] of [["hunan-joint-results", "xls"], ["spine-beijing-components", "xlsx"]]) {
+    const result = await collectPrice("samples/" + file + ".json", "samples/" + file + "." + extension, "ORTH_WORKER_DATABASE_URL");
+    ids.push(result.price_id);
+  }
+  const sourceDirectory = process.env.ORTH15_TRAUMA_ORIGINALS;
+  if (sourceDirectory) {
+    for (const [kind, file, sheet] of [
+      ["henan", "qinghai1.xlsx", "中选后供应产品清单"],
+      ["hebei", "chengde.xlsx", "十二省（区、市）骨科创伤类医用耗材联盟带量采购中选后供应产品清"]
+    ]) {
+      const path = resolve(sourceDirectory, file);
+      const original = await readFile(path);
+      const extracted = JSON.parse(execFileSync("python3", ["-c",
+        "import json,runpy,sys; read=runpy.run_path('scripts/acceptance/issue14-read-sheets.py')['source_rows']; print(json.dumps(read(sys.argv[1],{sys.argv[2]:(2,13,(1958,))})))",
+        path, sheet], { encoding: "utf8" }));
+      const rows = new Map(extracted[sheet].map(row => [row.number, row]));
+      const candidate = readTraumaHenanRow(rows.get(1958), rows.get(2), sheet, traumaSources[kind]);
+      await stageAwardBatch([candidate], original, "ORTH_WORKER_DATABASE_URL", traumaAwardParserVersion);
+      ids.push(candidate.price_id);
+    }
+  }
+  for (const id of ids) {
+    const url = governance + "candidates/" + id;
+    const row = await request(url);
+    if (row.status === "待复核") await request(url + "/review", 204, "POST");
+    if (row.status !== "已发布") await request(url + "/publish", 204, "POST");
+  }
+  await save("historical-regression-prices.json", ids);
+  console.log("已发布历史回归样本", ids.length);
 }
 
 switch (process.argv[2]) {
@@ -273,5 +335,6 @@ switch (process.argv[2]) {
   case "stage": await preflight(true); break;
   case "publish": await publish(); break;
   case "verify": await verify(); break;
-  default: throw new Error("Use fetch, preflight, stage, publish, or verify");
+  case "seed-regressions": await seedRegressions(); break;
+  default: throw new Error("Use fetch, preflight, stage, publish, verify, or seed-regressions");
 }

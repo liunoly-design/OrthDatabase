@@ -3,7 +3,7 @@ import type { PriceSearchResult } from "./price-v1.d.ts";
 export type ProcurementEventType =
   "submission" | "official_award" | "annual_renewal" | "local_execution" |
   "product_information_maintenance" | "product_information_confirmation" | "product_information_notice" |
-  "provisional_award" | "transition" | "catalog_update" | "historical_data_reporting" | "demand_reporting" | "award_supplement";
+  "provisional_award" | "transition" | "catalog_update" | "historical_data_reporting" | "demand_reporting" | "award_supplement" | "agreement_signing";
 
 export interface ProcurementSource {
   title: string;

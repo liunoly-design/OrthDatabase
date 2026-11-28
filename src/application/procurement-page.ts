@@ -5,7 +5,7 @@ import {
   priceExecutionDisclosure, pricePolicyLinks, priceSubjectLabels, procurementDisclosureLabels, procurementPricePeriod, procurementSourceLink
 } from "./price-card.ts";
 import type { ProcurementFilters } from "./procurement-query.ts";
-import { sportsRound } from "../sports-procurement.ts";
+import { sportsPriceLabels, sportsPriceSubjects, sportsRound } from "../sports-procurement.ts";
 import { isTraumaRound } from "./price-query.ts";
 
 const eventLabels = {
@@ -17,6 +17,7 @@ const eventLabels = {
   historical_data_reporting: "历史采购数据填报",
   demand_reporting: "采购需求量填报",
   award_supplement: "原轮次增补",
+  agreement_signing: "三方协议签订",
   annual_renewal: "年度续签",
   local_execution: "地方执行",
   product_information_maintenance: "产品信息维护",
@@ -38,6 +39,7 @@ function eventCard(event: ProcurementEvent) {
     ${schedule}
     <p>${h(event.summary)}</p>
     <p>${h(procurementDisclosureLabels[event.price_disclosure])}</p>
+    ${evidence.execution_end_basis ? `<p>${h(evidence.execution_end_basis)}</p>` : ""}
     ${evidence.applicable_price_basis ? `<p>${h(evidence.applicable_price_basis)}</p>` : ""}
     <p class="source">${h(event.source.publisher)} · ${procurementSourceLink(event.source)}</p>
     ${evidence.pricing_unit_source ? `<p class="source">计价单位依据 · ${procurementSourceLink(evidence.pricing_unit_source)}</p>` : ""}
@@ -52,10 +54,11 @@ function priceCard(price: ProcurementResponse["prices"][number]) {
   return `<article class="card">
     <h3><a href="${path}${encodeURIComponent(price.price_id)}">${h(price.product_system)}</a></h3>
     <p>${h(price.applicant)}</p>
-    <p class="price-type">${h(price.price_type)}</p>
+    <p class="price-type">${h(price.sports_basis ? sportsPriceLabels[price.sports_basis] : price.price_type)}</p>
+    ${price.sports_configuration ? `<p>原表型号或部件标识 <code>${h(price.sports_configuration)}</code></p>` : ""}
     <p class="amount">${h(price.amount)} ${h(price.unit)}</p>
     <dl>
-      <dt>计价对象</dt><dd>${h(priceSubjectLabels[price.subject_kind])}</dd>
+      <dt>计价对象</dt><dd>${h(price.sports_basis ? sportsPriceSubjects[price.sports_basis] : priceSubjectLabels[price.subject_kind])}</dd>
       <dt>适用地区</dt><dd>${h(price.region)}</dd>
       ${price.hospital_id ? `<dt>适用医院</dt><dd>${h(price.hospital_id)}</dd>` : ""}
       <dt>执行期</dt><dd>${h(procurementPricePeriod(price.effective_from, price.applicable_to))}</dd>

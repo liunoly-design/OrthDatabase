@@ -1,11 +1,11 @@
 import { escapeHtml as h } from "./http.ts";
-import { sportsPriceLabels, sportsRound } from "./sports-procurement.ts";
+import { sportsConfigurationPackage, sportsPriceLabels, sportsPricingRule, sportsRound, sportsRulesUrl } from "./sports-procurement.ts";
 import type { EvidenceReference } from "../contracts/price-v1.d.ts";
 import type { CollectionSource, CollectionTask } from "./collection-store.ts";
 import { publishedPriceId, type CandidateSummary, type ReviewCandidate } from "./price-store.ts";
 import type { publishedPriceOrigin } from "./price-origin.ts";
 
-function page(title: string, contents: string) {
+function page(title: string, contents: string, sports = false) {
   return `<!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -21,7 +21,14 @@ function page(title: string, contents: string) {
   button { padding: .6rem 1rem; font: inherit; cursor: pointer }
   code { overflow-wrap: anywhere }
   pre { overflow: auto; padding: 1rem; border: 1px solid #aebcbd }
-</style></head><body><main><h1>${h(title)}</h1>${contents}</main></body></html>`;
+  .sports-workbench { color: #1e293b; background: #f8fafc }
+  .sports-workbench a { color: #286bcc }
+  .sports-workbench th { background: #edf3fb }
+  .sports-workbench button[data-endpoint] { border: 1px solid #286bcc; border-radius: 8px; background: #286bcc; color: white }
+  .sports-workbench button:disabled { opacity: .55 }
+  .sports-brand { display: flex; align-items: center; gap: 14px; font-weight: 600; margin-bottom: 1rem }
+</style></head><body${sports ? ' class="sports-workbench"' : ""}><main>
+${sports ? '<header class="sports-brand"><a href="/ops"><img src="/ops/monitor/wordmark.svg" width="84" height="38" alt="Jie Lab"></a>采集治理</header>' : ""}<h1>${h(title)}</h1>${contents}</main></body></html>`;
 }
 
 function operationsNav(current: string) {
@@ -93,7 +100,8 @@ export function priceOriginPage(origin: NonNullable<Awaited<ReturnType<typeof pu
     `<p>价格 ID <code>${h(origin.price_id)}</code></p><ul>${documents}${candidates ?? ""}</ul>` +
     (versions ? `<h2>发布版本</h2><ul>${versions}</ul>` : "") +
     (trace ? `<p>${trace}</p>` : "") +
-    (origin.original_rows.length ? `<h2>原表行</h2><pre>${h(JSON.stringify(origin.original_rows, null, 2))}</pre>` : ""));
+    (origin.original_rows.length ? `<h2>原表行</h2><pre>${h(JSON.stringify(origin.original_rows, null, 2))}</pre>` : ""),
+    "history" in origin && !!origin.history?.revisions.some(revision => revision.source.sports_award));
 }
 
 function evidenceLinks(evidence: EvidenceReference[]) {
@@ -141,6 +149,7 @@ export function candidatePage(
   const spine = source.spine_award;
   const trauma = source.trauma_award;
   const sports = source.sports_award;
+  const sportsRule = sports && sportsPricingRule(sports.category);
   const rows = candidate.original_rows.map(({ number, cells }) => `<tr><th scope="row">${number}</th>
     ${cells.map((cell, index) => {
       const isPrice = columns[index] + number === source.price_cell;
@@ -177,9 +186,10 @@ export function candidatePage(
         产品编码 ${h(sports.product_code ?? "原表未披露")}${sports.model ? " · 型号 " + h(sports.model) : ""}</p>
       <p>原表金额 ${h(sports.amount_text)} · 实物计价单位 ${h(sports.unit === "元" ? "原表未披露" : sports.unit)} ·
         包装数量 ${h(sports.pack_quantity?.toString() ?? "原表未披露")}</p>
+      ${sportsRule ? `<p>采购规则计价单位 ${h(sportsRule.unit)} · <a href="${sportsRulesUrl}#page=${sportsRule.page}">采购文件第 ${sportsRule.page} 页</a></p>` : ""}
       ${sports.configurations.length ? `<details><summary>规格型号信息 · ${sports.configurations.length} 行</summary>
         <ul>${sports.configurations.map(spec => `<li>第 ${spec.row_number} 行 B、E、M、N、P 列 ·
-          ${[spec.specification, spec.model, spec.specification_code].filter(Boolean).map(value => h(value!)).join(" · ")}</li>`).join("")}</ul></details>` : ""}` : ""}
+          ${[spec.specification, spec.model, spec.specification_code, sportsConfigurationPackage(spec.specification)].filter(Boolean).map(value => h(value!)).join(" · ")}</li>`).join("")}</ul></details>` : ""}` : ""}
     ${source.procurement_scope ? `<h2>拟发布的计价口径</h2><p>
       ${source.procurement_scope.tier === "alliance" ? h(source.procurement_scope.alliance_name ?? "联盟") : "省级"} ·
       ${h(source.procurement_scope.round_id ?? "")} · ${h(source.procurement_scope.coverage)} ·
@@ -210,7 +220,7 @@ export function candidatePage(
     </table></div>
     ${governanceEvidence(candidate.governance, priceId)}
     <div>${actionArea}</div>
-  `);
+  `, !!sports);
 }
 
 export const workbenchScript = `
