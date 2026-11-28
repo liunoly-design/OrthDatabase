@@ -19,9 +19,11 @@ export function searchConditions(query: express.Request["query"]) {
 
   const values = [q.trim()];
   const bind = (value: string) => `$${values.push(value)}`;
+  const systemCode = /^GH\d{10}$/i.test(values[0]) ? " OR kit_version_id = upper($1)" : "";
   const conditions = [`($1 = '' OR price_id = $1 OR strpos(lower(product_system), lower($1)) > 0
     OR strpos(lower(applicant), lower($1)) > 0 OR strpos(lower(product_alias), lower($1)) > 0
-    OR lower(kit_version_id) = lower($1))`];
+    OR CASE WHEN subject_kind = 'kit' THEN strpos(lower(source#>>'{system_award,category}'), lower($1)) > 0 ELSE false END
+    ${systemCode})`];
   for (const key of exactFilters) {
     const value = tags[key];
     if (typeof value === "string" && value) {

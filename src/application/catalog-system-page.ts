@@ -151,10 +151,16 @@ export function createCatalogSystemPageRouter(pool: Pool) {
     const q = typeof req.query.q === "string" ? req.query.q : "";
     const round = typeof req.query.round_id === "string" ? req.query.round_id : "";
     const filters = { q, ...(round && { round_id: round }) };
-    const { results, contexts } = await readPriceSnapshot(pool, async reader => {
+    const { results, contexts, coverage } = await readPriceSnapshot(pool, async reader => {
       const results = await searchSystemPrices(reader, req.query);
       const contexts = await queryProcurementPriceContexts(reader, results?.prices.map(price => price.price_id) ?? []);
-      return { results, contexts };
+      const coverage = results && ["GH-HD2021-1", "GH-HD2024-1"].includes(round) && !req.query.after
+        ? (await reader.query<{ region: string; subject_kind: "kit" | "kit_category"; total: string }>(`
+          SELECT region, subject_kind, count(*)::text AS total FROM orth_catalog.price_v1
+          WHERE round_id = $1 AND subject_kind IN ('kit_category', 'kit')
+          GROUP BY region, subject_kind ORDER BY region, subject_kind
+        `, [round])).rows : [];
+      return { results, contexts, coverage };
     });
     if (!results) res.status(400);
     const next = results?.next_cursor && new URLSearchParams({ ...filters, after: results.next_cursor });
@@ -174,6 +180,11 @@ export function createCatalogSystemPageRouter(pool: Pool) {
           <button type="submit">查询套价</button>
         </div>
       </form>
+      ${coverage.length ? `<section aria-labelledby="round-price-coverage">
+        <h2 id="round-price-coverage">本轮已发布套价范围</h2>
+        <p>${coverage.map(({ region, subject_kind, total }) => `${h(region)} · ${h(priceSubjectLabels[subject_kind])} ${h(total)} 条`).join(" · ")}</p>
+        ${round === "GH-HD2021-1" ? "<p>首轮联采办正式名单未列金额。具体系统金额采用已核验的地方官方供应清单。</p>" : ""}
+      </section>` : ""}
       ${searchStatus}
       ${results ? `<section aria-label="套价查询结果" data-catalog-results>
         ${results.prices.map(price => priceCard(price, contexts.get(price.price_id))).join("") ||

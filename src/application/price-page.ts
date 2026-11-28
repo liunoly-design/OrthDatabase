@@ -27,6 +27,7 @@ export const pricePage = publicPage("公开价格查询", `
         </p>
         <p id="regional-policy" hidden><a>查看该地区的政策与执行价</a></p>
         <p><a id="previous-price" hidden>查看更正前价格</a> <a id="corrected-price" hidden>查看正式更正版</a></p>
+        <p id="price-system-code" hidden></p>
         <p id="catalog-systems" hidden><a>查看已核验的具体系统</a></p>
       </section>
       <section class="card">

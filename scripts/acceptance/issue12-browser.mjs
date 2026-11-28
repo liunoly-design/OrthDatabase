@@ -25,7 +25,9 @@ const first = idFor("hebei-first", 3);
 const extension = idFor("national-extension", 2);
 const hunan = idFor("hunan-extension", 5);
 await mkdir(evidence + "/screens", { recursive: true });
-const screenshot = (page, name) => page.screenshot({ path: evidence + "/screens/" + name + ".png", animations: "disabled" });
+const screenshot = (page, name, fullPage = false) => page.screenshot({
+  path: evidence + "/screens/" + name + ".png", animations: "disabled", fullPage
+});
 
 async function open(width, operator = false) {
   const context = await browser.newContext({
@@ -77,17 +79,22 @@ async function checkPublic(width) {
   let listing = page.getByRole("region", { name: "套价查询结果" });
   await listing.getByText("5081.00 元/套", { exact: true }).waitFor();
   assert.equal(await listing.locator("article").count(), 1);
+  const firstCoverage = page.getByRole("region", { name: "本轮已发布套价范围" });
+  await firstCoverage.getByText("河北省 · 具体产品系统 721 条", { exact: true }).waitFor();
+  await firstCoverage.getByText(/首轮联采办正式名单未列金额/).waitFor();
   await fits(page, width);
   await screenshot(page, "first-quote-search-" + width);
   await role(page, "link", "PZ柄金对聚").click();
   await page.locator("#amount").getByText("5081.00 元/套").waitFor();
+  await page.getByText("产品系统编码 GH0101000001", { exact: true }).waitFor();
+  assert.equal(await role(page, "link", "查看已核验的具体系统").count(), 0);
   await role(page, "link", "查看价格原件与发布版本").click();
   await role(page, "heading", "价格出处").waitFor();
   const workbook = page.getByRole("link", { name: /国家组织人工关节类中选供应品种清单.*人工关节.*G3/ });
   assert.equal(await workbook.getAttribute("href"), "https://ylbzj.hebei.gov.cn/cms/upload/9274f303-3e50-4c22-be4a-c55d89c17119.xlsx");
   await page.getByText("GH0101000001", { exact: true }).waitFor();
   await fits(page, width);
-  await screenshot(page, "first-quote-attachment-" + width);
+  await screenshot(page, "first-quote-attachment-" + width, true);
   await page.goBack();
   await page.goBack();
   assert.equal(await page.getByLabel("采购轮次", { exact: true }).inputValue(), "GH-HD2021-1");
@@ -100,6 +107,9 @@ async function checkPublic(width) {
   await screenshot(page, "first-official-and-renewal-" + width);
   await page.goto(app + "/catalog/quotes?round_id=GH-HD2024-1");
   await page.locator('a[href*="round_id=GH-HD2024-1&after="]').first().waitFor();
+  const extensionCoverage = page.getByRole("region", { name: "本轮已发布套价范围" });
+  await extensionCoverage.getByText(/全国 · 产品系统类别 164 条/).waitFor();
+  await extensionCoverage.getByText(/湖南省 · 产品系统类别 164 条/).waitFor();
   await fits(page, width);
   await screenshot(page, "extension-quote-search-" + width);
   await role(page, "link", "下一页套价").click();
@@ -109,15 +119,16 @@ async function checkPublic(width) {
   await page.getByRole("link", { name: /人工关节集中带量采购协议期满接续采购中选结果.*G2/ }).waitFor();
   await page.getByText("产品系统类别", { exact: true }).waitFor();
   await fits(page, width);
-  await screenshot(page, "extension-quote-attachment-" + width);
+  await screenshot(page, "extension-quote-attachment-" + width, true);
   await page.goto(app + "/prices/" + hunan);
   await page.locator("#amount").getByText("5896.00 元/套").waitFor();
   await role(page, "link", "查看价格原件与发布版本").click();
   await role(page, "heading", "发布版本").waitFor();
   await page.getByText(/第 1 版 · 5896.00 元\/套/).waitFor();
-  await page.getByText(/第 2 版 · 5896.00 元\/套/).waitFor();
+  await page.getByText(/第 2 版 · 5896.00 元\/套.*追加证据/).waitFor();
+  await page.getByRole("link", { name: /人工关节集中带量采购协议期满接续采购供应清单.*系统表/ }).waitFor();
   await fits(page, width);
-  await screenshot(page, "legacy-share-versions-" + width);
+  await screenshot(page, "legacy-share-versions-" + width, true);
   return { width, first, extension, hunan, no_horizontal_overflow: true };
 }
 

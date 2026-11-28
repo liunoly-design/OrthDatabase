@@ -1,4 +1,4 @@
-import { read, utils } from "xlsx";
+import { read, utils, type WorkSheet } from "xlsx";
 import type { PriceSource } from "../contracts/price-v1.d.ts";
 
 const issuer = "河北省医用药品器械集中采购中心";
@@ -29,4 +29,24 @@ export function readFirstJointSystemSheet(attachment: Buffer) {
     throw new Error("无法识别首轮供应清单的系统价表头");
   }
   return { sheet, headerRows: [1, 2], productColumn: "E", applicantColumn: "F" };
+}
+
+export function readFirstJointSystemRow(sheet: WorkSheet, row: number) {
+  const systemCode = sheet[`B${row}`]?.v;
+  const systemType = sheet[`C${row}`]?.v;
+  const category = sheet[`D${row}`]?.v;
+  if (typeof systemCode !== "string" || !/^GH\d{10}$/.test(systemCode) ||
+      typeof category !== "string" || !(
+        systemType === "初次全膝" && category === "膝关节" ||
+        systemType === "初次全髋" && ["合金-聚乙烯类", "陶瓷-聚乙烯类", "陶瓷-陶瓷类"].includes(category)
+      )) {
+    throw new Error(`所选位置 ${sheetName}!G${row} 缺少有效的首轮系统编码或类别`);
+  }
+  const award: NonNullable<PriceSource["system_award"]> = {
+    round_id: "GH-HD2021-1", system_code: systemCode, system_type: systemType, category
+  };
+  const rawAmount = sheet[`G${row}`]?.v;
+  const amount = typeof rawAmount === "string" && /^\d{1,10}(?:\.\d{1,2})?$/.test(rawAmount)
+    ? Number(rawAmount) : rawAmount;
+  return { award, amount };
 }

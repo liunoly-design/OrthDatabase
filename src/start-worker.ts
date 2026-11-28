@@ -18,7 +18,7 @@ if (manifestFile === "--monitor" && (resultsFile === undefined || resultsFile ==
   }
 } else {
   if (!manifestFile || manifestFile.startsWith("--") || extra.length) {
-    throw new Error("Usage: npm run start:worker -- <manifest.json> [results.xls|results.html] [supply.xlsx] or --monitor [--due]");
+    throw new Error("Usage: npm run start:worker -- <manifest.json> [results.xls|results.xlsx|results.html] [supply.xlsx] or --monitor [--due]");
   }
   const result = await collectPrice(manifestFile, resultsFile, "ORTH_WORKER_DATABASE_URL", supplyFile);
   console.log(JSON.stringify(result));

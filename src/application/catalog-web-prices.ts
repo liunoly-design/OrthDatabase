@@ -324,7 +324,7 @@ function priceSlots(candidates: ScopedQuote[]): PriceSlots {
   };
 }
 
-export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: CatalogKey, includeObjects = true): Promise<WebPriceDetail | null> {
+export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: CatalogKey, includeDetails = true): Promise<WebPriceDetail | null> {
   const { rows: [data] } = await db.query<{
     snapshot: CatalogPrice; predecessor: CatalogPrice | null; official_correction: boolean;
     superseded_by_price_id: string | null; related_ids: string[];
@@ -348,7 +348,7 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
   const scope = ownScope ?? (official_correction && predecessor ? reviewedScope(predecessor, notices) : undefined);
   const awards = price.region === "全国" && price.round_id ? await catalogAwards(db, [price.round_id]) : [];
   const award = awards.find(event => amountEvidence(price, event, official_correction ? predecessor ?? undefined : undefined));
-  const { rows: objects } = includeObjects ? await db.query<WebPriceDetail["objects"][number]>(`
+  const { rows: objects } = includeDetails ? await db.query<WebPriceDetail["objects"][number]>(`
     WITH linked_systems AS (
       SELECT system.namespace, system.value, system.snapshot
       FROM orth_catalog.catalog_system_price_v1 AS link
@@ -394,9 +394,9 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
     url: price.source.attachment_url, title: price.source.attachment_title,
     location: [price.source.sheet_name, price.source.price_cell].join(" · ")
   } : null;
-  const publishedVersions = includeObjects && "record_version" in price && price.record_version > 1
+  const publishedVersions = includeDetails && "record_version" in price && price.record_version > 1
     ? (await db.query<NonNullable<WebPriceDetail["published_versions"]>[number]>(`
-      SELECT record_version, amount, unit, published_at, attachment
+      SELECT record_version, amount, unit, published_at, attachment, operation, evidence
       FROM orth_catalog.price_public_versions_v1 WHERE price_id = $1 ORDER BY record_version DESC
     `, [priceId])).rows : [];
   return {
@@ -409,7 +409,10 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
     coverage: scope?.coverage ?? null, record_version: "record_version" in price ? price.record_version : 1,
     supersedes_price_id: "supersedes_price_id" in price ? price.supersedes_price_id : null, superseded_by_price_id,
     objects: objects.map(({ kind, key, name }) => ({ kind, key, name })),
-    ...(price.subject_kind === "kit" ? { kit_version_id: price.kit_version_id } : {}),
+    ...(price.subject_kind === "kit" ? {
+      kit_version_id: price.kit_version_id,
+      ...(price.source.system_award && { kit_category: price.source.system_award.category })
+    } : {}),
     ...(attachment ? { attachment } : {}),
     ...(publishedVersions.length ? { published_versions: publishedVersions } : {})
   };

@@ -1,4 +1,5 @@
 import type { DossierCertificate, DossierHospital, ProductMaterial } from "./product-materials-v1.d.ts";
+import type { PublicationOperation } from "./price-v1.d.ts";
 import type { CatalogKey, CatalogPrice, CatalogStatus } from "./catalog-v1.d.ts";
 
 export type WebObjectKind = "system" | "component" | "product_spec" | "udi";
@@ -70,13 +71,16 @@ export interface WebPriceDetail extends WebQuote {
   superseded_by_price_id: string | null;
   objects: (WebObjectKey & { name: string })[];
   kit_version_id?: string;
+  kit_category?: string;
   attachment?: WebSource;
   published_versions?: {
     record_version: number;
+    operation: PublicationOperation;
     amount: string;
     unit: string;
     published_at: string;
     attachment: WebSource;
+    evidence: WebSource[];
   }[];
 }
 export interface WebCatalogSearch {

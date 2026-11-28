@@ -96,7 +96,12 @@
         setText("price-business-status", "已被官方更正");
       }
     }
-    if (price.subject_kind === "kit_category" || price.subject_kind === "kit") {
+    if (price.subject_kind === "kit" && price.kit_version_id) {
+      const systemCode = document.getElementById("price-system-code");
+      systemCode.textContent = "产品系统编码 " + price.kit_version_id;
+      systemCode.hidden = false;
+    }
+    if (price.subject_kind === "kit_category") {
       const systems = document.getElementById("catalog-systems");
       systems.firstElementChild.href = `/catalog/prices/${encodeURIComponent(price.price_id)}/systems`;
       systems.hidden = false;

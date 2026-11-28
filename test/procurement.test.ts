@@ -406,5 +406,9 @@ test("首轮按具体系统编码发布，并能在该轮查到独立的金额�
   }))).json();
   assert.deepEqual((await searched("GH-HD2021-1")).prices.map((row: { price_id: string }) => row.price_id), [id]);
   assert.deepEqual((await searched("GH-HD2024-1")).prices, []);
+  const byCategory = await (await fetch(app + "/api/v1/prices?" + new URLSearchParams({
+    q: "合金-聚乙烯类", round_id: "GH-HD2021-1"
+  }))).json();
+  assert.deepEqual(byCategory.prices.map((row: { price_id: string }) => row.price_id), [id]);
 
 });

@@ -23,6 +23,10 @@
 
 `source.attachment_format: "html"` 表示官方公告内嵌的结果表。该格式的 `sha256` 校验原网页中结果表元素的原始 UTF-8 字节。`sheet_name` 为网页附件表名，`row_number` 从表头所在的第 1 行计算，`price_cell` 以列字母和行号定位。既有工作簿继续省略该字段。`source.local_award_reference` 可指向地方附件的中选资格行，包含 PDF 页码、附件序号、对应企业和产品系统类别及附件 SHA-256。地方执行和国家金额出处也可通过 [政策与执行价查询契约](procurement-v1.md) 联查。
 
+`source.attachment_format: "xlsx"` 在首轮回填中表示已核验的河北官方供货工作簿。校验整份 XLSX 的原始字节。Worker 从「人工关节」工作表 B、C、D、E、F、G 列读取系统编码、系统类型、类别、产品名称、申报企业和金额。发布快照的 `subject_kind` 为 `kit`，`kit_version_id` 为该版官方清单的系统编码，轮次为 `GH-HD2021-1`。原始证据记录 `source.system_award`。金额位置沿用 `price_cell`，查价关键词 `q` 可精确匹配系统编码。发布追加证据时保持具体系统和轮次一致。 [导入清单](../samples/hebei-joint-first-system.json)
+
+价格详情档案的公开证据显示官方附件和原始位置。记录有多个发布版本时，可以回看各版已公开的价格、附件位置和发布时间。运营复核记录、原字段和治理理由仍在运营权限内。
+
 ## 状态与版本
 
 - `record_status: "published"` 表示已复核并在正式区发布。治理区记录「待复核」「已复核」状态，发布后运营端显示「已发布」。业务日期由 `effective_from` 和 `effective_to` 表达。

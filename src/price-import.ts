@@ -5,7 +5,7 @@ import { parseSupplyManifest, extractSupplyEvidence } from "./supply-evidence.ts
 import type { PriceSource } from "../contracts/price-v1.d.ts";
 import type { Candidate } from "./price-store.ts";
 import { parseProcurementScope } from "./procurement-scope.ts";
-import { readFirstJointSystemSheet, validateFirstJointManifest } from "./joint-system-award.ts";
+import { readFirstJointSystemRow, readFirstJointSystemSheet, validateFirstJointManifest } from "./joint-system-award.ts";
 
 function parseLocalAwardReference(input: unknown): PriceSource["local_award_reference"] {
   if (input === undefined) return undefined;
@@ -132,14 +132,13 @@ function candidateFromResults(
   supplyWorkbook?: Buffer
 ): Candidate {
   const { supply, change, governance, region, effective_from, service_fee_basis } = manifest;
-  let { source } = manifest;
-  const { sheet_name: sheetName, row_number: rowNumber, price_cell: priceCell } = source;
+  const { sheet_name: sheetName, row_number: rowNumber, price_cell: priceCell } = manifest.source;
+  const concrete = manifest.source.attachment_format === "xlsx" ? readFirstJointSystemRow(sheet, rowNumber) : null;
+  const source = concrete ? { ...manifest.source, system_award: concrete.award } : manifest.source;
 
   const productSystem = sheet[`${productColumn}${rowNumber}`]?.v;
   const applicant = sheet[`${applicantColumn}${rowNumber}`]?.v;
-  const amount = sheet[priceCell]?.v;
-  const parsedAmount = source.attachment_format === "xlsx" && typeof amount === "string" && /^\d{1,10}(?:\.\d{1,2})?$/.test(amount)
-    ? Number(amount) : amount;
+  const parsedAmount = concrete ? concrete.amount : sheet[priceCell]?.v;
   const amountText = typeof parsedAmount === "number" ? parsedAmount.toFixed(2) : "";
   const validAmount = typeof parsedAmount === "number" && /^\d{1,10}\.\d{2}$/.test(amountText) &&
     parsedAmount > 0 && Number(amountText) === parsedAmount;
@@ -149,21 +148,6 @@ function candidateFromResults(
       !validAmount ||
       sheet[priceCell].f) {
     throw new Error(`所选位置 ${sheetName}!${priceCell} 不是有效的产品系统中选价`);
-  }
-  if (source.attachment_format === "xlsx") {
-    const systemCode = sheet[`B${rowNumber}`]?.v;
-    const systemType = sheet[`C${rowNumber}`]?.v;
-    const category = sheet[`D${rowNumber}`]?.v;
-    if (typeof systemCode !== "string" || !/^GH\d{10}$/.test(systemCode) ||
-        typeof category !== "string" || !(
-          systemType === "初次全膝" && category === "膝关节" ||
-          systemType === "初次全髋" && ["合金-聚乙烯类", "陶瓷-聚乙烯类", "陶瓷-陶瓷类"].includes(category)
-        )) {
-      throw new Error(`所选位置 ${sheetName}!${priceCell} 缺少有效的首轮系统编码或类别`);
-    }
-    source = { ...source, system_award: {
-      round_id: "GH-HD2021-1", system_code: systemCode, system_type: systemType, category
-    } };
   }
 
   const localAward = source.local_award_reference;

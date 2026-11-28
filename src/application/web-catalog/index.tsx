@@ -406,6 +406,9 @@ function DossierRecords<T>({ records, recordKey, render, empty }: {
 }
 
 const priceTiers = { national: "国家", alliance: "联盟", provincial: "省级" };
+const publicationOperations = {
+  initial: "首次发布", additional_evidence: "追加证据", official_correction: "官方更正", platform_correction: "平台纠错"
+};
 const priceSubjects = { kit_category: "产品系统类别", kit: "具体产品系统", component: "部件", product_spec: "品规" };
 function PriceFields({ record, idLink }: { record?: Partial<WebPriceDetail>; idLink?: string }) {
   return <DossierFields labels={dossierFields.price} values={{
@@ -832,13 +835,17 @@ function QuotePage() {
       {(quote.kit_version_id || quote.attachment) && <div className="catalog-quote-objects">
         <h2>价格出处</h2>
         {quote.kit_version_id && <p>产品系统编码 <code>{quote.kit_version_id}</code></p>}
+        {quote.kit_category && <p>产品系统类别 {quote.kit_category}</p>}
         {quote.attachment && <p><DossierSource source={quote.attachment} /></p>}
       </div>}
       {!!quote.published_versions?.length && <div className="catalog-quote-objects">
         <h2>发布版本</h2>
         <ul>{quote.published_versions.map(version => <li key={version.record_version}>
-          第 {version.record_version} 版 · {version.amount} {version.unit} · {version.published_at.slice(0, 10)}
+          第 {version.record_version} 版 · {version.amount} {version.unit} · {version.published_at.slice(0, 10)} · {publicationOperations[version.operation]}
           <br /><DossierSource source={version.attachment} />
+          {version.evidence.length > 0 && <ul>{version.evidence.map((source, index) =>
+            <li key={index}><DossierSource source={source} /></li>
+          )}</ul>}
         </li>)}</ul>
       </div>}
       {feedbackPriceId.test(quote.price_id) && <div className="catalog-actions catalog-feedback-entry">

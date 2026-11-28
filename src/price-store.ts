@@ -152,8 +152,14 @@ export async function reviewCandidate(pool: Pool, priceId: string, user: string)
 }
 
 export async function publishCandidate(pool: Pool, priceId: string, user: string) {
-  const { rows } = await pool.query<{ published: boolean }>(
-    "SELECT orth_catalog.publish_price($1, $2) AS published", [priceId, user]
-  );
-  return rows[0].published;
+  try {
+    const { rows } = await pool.query<{ published: boolean }>(
+      "SELECT orth_catalog.publish_price($1, $2) AS published", [priceId, user]
+    );
+    return rows[0].published;
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "constraint" in error &&
+        error.constraint === "system_award_supplement_scope") return false;
+    throw error;
+  }
 }
