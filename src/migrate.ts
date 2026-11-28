@@ -19,7 +19,8 @@ try {
     "005-published-group-on-publication.sql", "006-specification-trace.sql", "007-procurement-events.sql",
     "008-catalog-governance.sql", "009-catalog-web-identity.sql", "010-catalog-web-registrant.sql",
     "011-catalog-web-identity-published-layout.sql", "012-nhsa-intake.sql", "013-udi-intake.sql", "014-code-association.sql",
-    "015-catalog-field-governance.sql", "016-catalog-price-scope.sql", "017-product-materials.sql", "018-policy-library.sql", "019-policy-analysis.sql", "020-mixed-replay.sql", "021-udi-source-sample.sql"]) {
+    "015-catalog-field-governance.sql", "016-catalog-price-scope.sql", "017-product-materials.sql", "018-policy-library.sql", "019-policy-analysis.sql", "020-mixed-replay.sql", "021-udi-source-sample.sql",
+    "023-udi-source-association.sql"]) {
     if (applied.has(filename)) continue;
     const sql = await readFile(new URL(`../db/${filename}`, import.meta.url), "utf8");
     await client.query(sql);

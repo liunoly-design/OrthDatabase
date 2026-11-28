@@ -2,9 +2,11 @@ import express from "express";
 import type { Pool } from "pg";
 import type { UdiSourceItem, UdiSourceLookup } from "../../contracts/udi-source-v1.d.ts";
 import { udiIdentifier } from "../udi-mapping.ts";
+import { lookupUdiSourceAssociations } from "./udi-source-associations.ts";
 
 export function createUdiSourceQueryRouter(pool: Pool) {
   const router = express.Router();
+  router.get("/associations", (req, res) => lookupUdiSourceAssociations(pool, req, res));
   router.get("/lookup", async (req, res) => {
     const { di, scope } = req.query;
     if (scope !== "sample" || typeof di !== "string" || !udiIdentifier.test(di)) {
