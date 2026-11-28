@@ -48,7 +48,7 @@ async function json(url, status, body) {
     headers: { authorization, ...(body ? { "content-type": "application/json" } : {}) },
     ...(body ? { method: "POST", body: JSON.stringify(body) } : {})
   });
-  assert.equal(response.status, status, url);
+  if (response.status !== status) assert.fail(url + " " + response.status + " " + await response.text());
   return response.json();
 }
 async function monitor(page) {
@@ -83,9 +83,13 @@ try {
     source_rows: 188, candidate_rows: 167, duplicate_rows: 0, archive_only_rows: 21, anomaly_rows: 0
   });
   const sourceRow = report.sheets.find(sheet => sheet.sheet_name === "Sheet1").rows.find(row => row.row_number === 5);
-  assert.ok(sourceRow);
-  await operation.goto(ops + "/ops/" + reportPath + "/reconciliation");
-  await operation.getByText("Sheet1!G5", { exact: false }).first().waitFor();
+  assert.equal(Number(sourceRow?.cells.G5), 5896);
+  await role(operation, "link", "查看巡查版本").click();
+  await operation.getByText(/原始数据行 188 · 可形成候选 167/).waitFor();
+  const exported = await operation.request.get(ops + "/ops/" + reportPath + "/reconciliation");
+  assert.equal(exported.status(), 200);
+  assert.match(exported.headers()["content-disposition"], /reconciliation\.json/);
+  assert.deepEqual(await exported.json(), report);
   await screenshot(operation, "issue16-monitor-original-row-1440");
   const downloaded = await operation.request.get(ops + "/ops/" + reportPath + "/attachment");
   assert.equal(downloaded.status(), 200);
@@ -95,7 +99,8 @@ try {
   const previous = await json(gov + coveragePath, 200);
   if (!previous.checks.length) await json(gov + coveragePath + "/checks", 201, {
     checked_at: new Date().toISOString(), source_url: "https://ybj.hunan.gov.cn/ybj/first113541/firstF/f3113607/202409/t20240919_33458275.html",
-    source_title: "湖南医保局人工关节接续执行公告", outcome: "found", monitor_run_id: first.run_id
+    source_title: "湖南医保局人工关节接续执行公告", outcome: "found", monitor_run_id: first.run_id,
+    summary: "回放已核验的湖南正式公告和中选结果附件，原件使用同一留档版本。"
   });
   const coverage = await json(gov + "survey/tasks", 200);
   assert.equal(coverage.length, 272);
@@ -103,7 +108,7 @@ try {
   assert.equal(coverage.filter(task => task.status === "unverified").length, 271);
   const mobileOps = await open(390, true);
   await mobileOps.goto(ops + "/ops/" + coveragePath);
-  await mobileOps.locator('a[href="/ops/monitor/runs/' + first.run_id + '"]').waitFor();
+  await mobileOps.locator('a[href="/ops/' + reportPath + '"]').waitFor();
   await screenshot(mobileOps, "issue16-monitor-coverage-390");
 
   const priceId = "aj_8ccf6bc8657afcaaa14a3a3e901056fc";
@@ -129,7 +134,13 @@ try {
     await customer.getByRole("link", { name: /返回查询结果/ }).click();
     assert.equal(await search.inputValue(), "GB-6 125");
     await row.waitFor();
-    await customer.goto(app + "/prices/" + priceId);
+    await search.fill("髋关节 125");
+    await role(customer, "button", "按产品查").click();
+    await row.waitFor();
+    await customer.goto(app);
+    await customer.getByRole("textbox", { name: "按价格编码查询" }).fill(priceId);
+    await role(customer, "button", "查询价格").click();
+    await customer.waitForURL(app + "/prices/" + priceId);
     await customer.getByText(/5[,.]?896/).first().waitFor();
     await screenshot(customer, "issue16-old-price-" + width);
   }

@@ -34,6 +34,23 @@ async function retry(check) {
   throw new Error("治理服务未达到预期状态");
 }
 const before = await snapshots();
+if (process.env.ORTH_ACCEPTANCE_PROFILE === "issue16-official") {
+  // Keep the foreground preview's child process and role bound to the same PID.
+  process.kill(pid, "SIGSTOP");
+  try {
+    const [operations, customer] = await Promise.all([
+      fetch(ops + "/ops/replay", { headers: { authorization: auth } }), snapshots()
+    ]);
+    assert.equal(operations.status, 502);
+    assert.deepEqual(customer, before);
+    console.log(JSON.stringify({ governance: operations.status, customer }, null, 2));
+  } finally {
+    process.kill(pid, "SIGCONT");
+    await retry(async () => (await fetch(new URL("replay", gov), { headers: { authorization: auth } })).status === 204);
+    console.log("governance restored");
+  }
+  process.exit(0);
+}
 process.kill(pid, "SIGTERM");
 try {
   await retry(async () => (await fetch(ops + "/ops/replay", { headers: { authorization: auth } })).status === 502);

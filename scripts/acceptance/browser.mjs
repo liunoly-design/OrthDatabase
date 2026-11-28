@@ -114,7 +114,7 @@ try {
     const popup = ops.waitForEvent("popup");
     await published.click();
     const customer = await popup;
-    await customer.getByText("未登记上级包装").waitFor();
+    await customer.getByText("暂无已核验上级包装").waitFor();
     assert.ok((await customer.getByRole("tab", { name: "UDI 档案" }).getAttribute("aria-selected")) === "true");
     await customer.close();
     await snap(ops, "replay-udi");
@@ -159,7 +159,7 @@ try {
       assert.deepEqual(result.map(row => row.system_id), [spec.system_id]);
     }
     await page.goto(appBase + archive(alias) + "?tab=udi");
-    await page.getByText("未登记上级包装").waitFor();
+    await page.getByText("暂无已核验上级包装").waitFor();
     return { old: alias.system_id, target: spec.system_id };
   });
   await check("GB-6 125 客户筛选、返回、资料与医院空态（390 px）", async () => {
@@ -191,7 +191,7 @@ try {
     await row.getByRole("link", { name: /髋关节假体/ }).first().click();
     await page.getByRole("tab", { name: "产品资料汇总" }).waitFor();
     await page.getByText("说明书", { exact: true }).waitFor();
-    assert.equal(await page.getByText("暂无已发布资料", { exact: true }).count(), 3);
+    assert.equal(await page.getByTitle("暂无已发布资料", { exact: true }).count(), 3);
     await page.getByRole("tab", { name: "医院档案" }).click();
     await page.getByText("暂无本对象的已核验医院采购或执行记录", { exact: true }).waitFor();
     await snap(page, "customer-hospital-390");

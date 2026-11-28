@@ -9,12 +9,7 @@ originals="$PWD/.orth-data/demo-originals"
 evidence="$PWD/.orth-data/evidence/official"
 mkdir -p "$originals" "$evidence"
 # Link only files read by the Worker. The seeder derives separate local policy HTML files.
-while IFS= read -r name; do
-  case "$name" in
-    award.html|fujian.html|hunan.html) ;;
-    *) ln -sfn "$reference/$name" "$originals/$name" ;;
-  esac
-done < <(node --input-type=module - "$reference/replay.json" <<'JS'
+names=$(node --input-type=module - "$reference/replay.json" <<'JS'
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const manifest = JSON.parse(readFileSync(process.argv[2], "utf8"));
@@ -26,6 +21,15 @@ for (const { name } of manifest.files) {
 console.log("udi_full.url");
 JS
 )
+while IFS= read -r name; do
+  case "$name" in
+    award.html|fujian.html|hunan.html) ;;
+    *) ln -sfn "$reference/$name" "$originals/$name" ;;
+  esac
+done <<< "$names"
+for generated in award.html fujian.html hunan.html policy-manifest.json published.json replay.json; do
+  [[ ! -L "$originals/$generated" ]]
+done
 cp "$reference/replay.json" "$originals/replay.json"
 node --input-type=module -e 'import {requireDemoServices} from "./scripts/acceptance/isolated-services.mjs"; await requireDemoServices(true)'
 node src/start-catalog-worker.ts "$originals/hubei-20241115.xlsx" > "$evidence/catalog-worker.json"

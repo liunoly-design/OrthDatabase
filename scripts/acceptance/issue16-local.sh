@@ -3,8 +3,8 @@ set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
 cd "$root"
 case "${1:-}:${2:-}" in
-  seed:before|seed:after|seed:before-paced|seed:after-paced|seed:official|measure:before|measure:after|measure:before-paced|measure:after-paced|plans:before|plans:after|serve:official) ;;
-  *) echo "Usage: $0 seed {before|after|before-paced|after-paced|official}, measure {before|after|before-paced|after-paced} <workbook> <wrong-file>, plans {before|after}, serve official" >&2; exit 2 ;;
+  seed:before|seed:after|seed:before-paced|seed:after-paced|seed:official|measure:before|measure:after|measure:before-paced|measure:after-paced|plans:before|plans:after|serve:after|serve:official) ;;
+  *) echo "Usage: $0 seed {before|after|before-paced|after-paced|official}, measure {before|after|before-paced|after-paced} <workbook> <wrong-file>, plans {before|after}, serve {after|official}" >&2; exit 2 ;;
 esac
 command=$1
 profile=$2

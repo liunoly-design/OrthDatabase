@@ -47,7 +47,8 @@ const operations = {
   exact_code: [searchUrl({ di: code }), data => assert.ok(data.items.some(row => row.udi_di.includes(code)))],
   chinese_fuzzy: [priceUrl({ q: "天津正天" }), data => assert.ok(data.prices.length)],
   multi_filters: [priceUrl({ q: "髋关节", region: "湖南省", round_id: "GH-HD2024-1", published_group: "扩容组 2" }),
-    data => assert.ok(data.prices.length && data.prices.every(row => row.region === "湖南省"))],
+    data => assert.ok(data.prices.length && data.prices.every(row => row.region === "湖南省" &&
+      row.round_id === "GH-HD2024-1" && row.published_group === "扩容组 2" && row.product_system.includes("髋关节")))],
   classification: [searchUrl({ category: "髋关节", kind: "products" }), data => assert.ok(data.items.length)],
   history: [new URL("/api/v1/prices/" + price + "?include_correction=1", app), data => assert.equal(data.superseded_by_price_id, priceId(2))],
   original_fields: [origin(price), data => assert.ok(data.history.revisions.length && data.candidates[0].original_rows.length)]
@@ -55,7 +56,11 @@ const operations = {
 const first = await request(priceUrl({ q: "天津正天" }));
 assert.ok(first.next_cursor);
 operations.cursor = [priceUrl({ q: "天津正天", after: first.next_cursor }),
-  data => assert.ok(data.prices.length && data.prices.every(row => row.price_id > first.next_cursor))];
+  data => {
+    assert.ok(data.prices.length && data.prices.every(row => row.price_id > first.next_cursor));
+    assert.equal(new Set(data.prices.map(row => row.price_id)).size, data.prices.length);
+    assert.deepEqual(data.filters, first.filters);
+  }];
 
 function worker(...args) {
   const running = spawn(process.execPath, ["src/start-catalog-worker.ts", ...args], {

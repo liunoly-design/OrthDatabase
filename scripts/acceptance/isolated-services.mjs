@@ -57,7 +57,11 @@ export async function requireDemoServices(includeOperations = false) {
     : new URL("candidates", governance);
   const checks = await Promise.all([fetch(governanceRead, { headers: { authorization } }),
     fetch(new URL("/api/v1/prices/aj_8ccf6bc8657afcaaa14a3a3e901056fc", app))]);
-  for (const response of checks) { assert.ok(response.ok || response.status === 404); await response.body?.cancel(); }
+  if (issue16) assert.equal(checks[0].status, 200, "The isolated operations upstream must answer successfully");
+  for (const response of checks) {
+    assert.ok(response.ok || response.status === 404);
+    await response.body?.cancel();
+  }
   const pool = new Pool({ connectionString: database.href });
   try {
     const { rows } = await pool.query(`SELECT datname, usename, client_port FROM pg_stat_activity
