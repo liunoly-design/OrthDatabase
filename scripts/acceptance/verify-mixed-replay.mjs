@@ -6,7 +6,9 @@ import { Pool } from "pg";
 const [manifestPath, batch] = process.argv.slice(2);
 assert.match(batch, /^[0-9a-f]{64}$/);
 const database = new URL(process.env.DATABASE_URL);
-assert.equal(database.href, "postgresql://127.0.0.1:45737/orth37_demo");
+const target = process.env.ORTH_ACCEPTANCE_PROFILE === "issue16-official"
+  ? "postgresql://orth16_owner@127.0.0.1:45670/orth16_official" : "postgresql://127.0.0.1:45737/orth37_demo";
+assert.equal(database.href, target);
 const manifest = JSON.parse(await readFile(manifestPath));
 const pool = new Pool({ connectionString: process.env.ORTH_GOVERNANCE_DATABASE_URL });
 try {

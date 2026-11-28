@@ -8,7 +8,9 @@ import { setTimeout } from "node:timers/promises";
 import { resolve } from "node:path";
 import { Pool } from "pg";
 
-const [workbook, manifest, originals, evidence] = process.argv.slice(2);
+const [workbook, manifest, originals, evidence, mode] = process.argv.slice(2);
+const capacityOnly = mode === "--capacity-only";
+assert.ok(!mode || capacityOnly);
 assert.ok(evidence, "usage: capacity.mjs <湖北原件> <混合清单> <原件目录> <证据目录>");
 await mkdir(evidence, { recursive: true });
 const app = new URL(process.env.ORTH_APPLICATION_API_ORIGIN);
@@ -16,8 +18,16 @@ const gov = new URL(process.env.ORTH_GOVERNANCE_API_URL);
 const data = new URL(process.env.DATABASE_URL);
 assert.ok([app, gov, data].every(url => url.hostname === "127.0.0.1"));
 assert.ok(data.pathname.startsWith("/orth37_capacity"));
+if (capacityOnly) {
+  assert.match(data.pathname, /^\/orth37_capacity_16_(before|after)(_paced)?$/);
+  assert.equal(data.port, "45670");
+  assert.equal(app.port, "45671");
+  assert.equal(gov.port, "45672");
+  assert.equal(process.env.ORTH37_REQUESTS ?? "12", "12");
+}
 const pool = new Pool({ connectionString: data.toString() });
 const requestsPerOperation = Number(process.env.ORTH37_REQUESTS ?? 12);
+const cadenceMs = capacityOnly && data.pathname.endsWith("_paced") ? 240 : 0;
 const authorization = "Basic " + Buffer.from(process.env.ORTH_OPERATOR_USER + ":" + process.env.ORTH_OPERATOR_PASSWORD).toString("base64");
 const workerData = new URL(data);
 workerData.username = "orth37_worker";
@@ -80,9 +90,13 @@ async function measure(running, since) {
   const samples = Object.fromEntries(names.map(name => [name, { ok: [], problems: [], windows: [] }]));
   const queue = Array.from({ length: requestsPerOperation }, () => names).flat();
   let index = 0;
+  let windowStart;
   async function run() {
     while (index < queue.length) {
-      const name = queue[index++];
+      const position = index++;
+      const delay = windowStart + cadenceMs * position - performance.now();
+      if (delay > 0) await setTimeout(delay);
+      const name = queue[position];
       const [url, validate] = operations[name];
       const entry = samples[name];
       const start = performance.now();
@@ -105,13 +119,16 @@ async function measure(running, since) {
   const interval = setInterval(() => {
     sampling = sampling.then(async () => { resources.push(await capture(running, since)); });
   }, 1_000);
+  windowStart = performance.now();
   try { await Promise.all([run(), run()]); } finally { clearInterval(interval); }
+  const windowMs = performance.now() - windowStart;
   await sampling;
   resources.push(await capture(running, since));
-  return { resources, results: Object.fromEntries(Object.entries(samples).map(([name, sample]) => {
+  return { windowMs, resources, results: Object.fromEntries(Object.entries(samples).map(([name, sample]) => {
     const sorted = sample.ok.sort((a, b) => a - b);
     const count = sample.ok.length + sample.problems.length;
-    return [name, { count, p95_ms: Number(sorted[Math.ceil(sorted.length * .95) - 1]?.toFixed(2)) || null,
+    return [name, { count, p50_ms: Number(sorted[Math.ceil(sorted.length * .50) - 1]?.toFixed(2)) || null,
+      p95_ms: Number(sorted[Math.ceil(sorted.length * .95) - 1]?.toFixed(2)) || null,
       errors: sample.problems.length, error_rate: sample.problems.length / count,
       overlap: sample.windows.filter(window => window.workerAlive).length, problems: sample.problems, windows: sample.windows }];
   })) };
@@ -141,17 +158,27 @@ try {
   assert.equal(completed.attempt_id, attempt.attempt_id);
   assert.equal(completed.phase, "imported");
   assert.ok(completed.processed_rows > attempt.processed_rows);
+  if (cadenceMs) {
+    const first = concurrent.resources[0].attempt;
+    const last = concurrent.resources.at(-1).attempt;
+    assert.equal(last.phase, "staging");
+    assert.ok(last.processed_rows > first.processed_rows, "The paced window must include staging progress");
+  }
   for (const [name, result] of Object.entries(concurrent.results)) {
     result.duringImport = result.windows.filter(window => window.end <= completed.finished_at).length;
     assert.ok(result.duringImport > 0, name + " did not complete during ingestion");
   }
-  const mixed = await worker("--mixed-replay", manifest, originals).result;
-  assert.equal(mixed.code, 0, mixed.stderr);
-  const repeated = await worker("--mixed-replay", manifest, originals).result;
-  assert.equal(repeated.code, 0, repeated.stderr);
-  const a = JSON.parse(mixed.stdout), b = JSON.parse(repeated.stdout);
-  assert.equal(a.id, b.id);
-  assert.equal(b.replayed, true);
+  const mixedReplays = [];
+  if (!capacityOnly) {
+    const mixed = await worker("--mixed-replay", manifest, originals).result;
+    assert.equal(mixed.code, 0, mixed.stderr);
+    const repeated = await worker("--mixed-replay", manifest, originals).result;
+    assert.equal(repeated.code, 0, repeated.stderr);
+    const a = JSON.parse(mixed.stdout), b = JSON.parse(repeated.stdout);
+    assert.equal(a.id, b.id);
+    assert.equal(b.replayed, true);
+    mixedReplays.push(a, b);
+  }
   const runs = await pool.query(`SELECT phase, processed_rows, started_at, finished_at,
     EXTRACT(EPOCH FROM (finished_at - started_at)) AS seconds, error
     FROM orth_governance.catalog_replay_attempt ORDER BY started_at`);
@@ -169,13 +196,15 @@ try {
     SELECT array_agg(DISTINCT round_id ORDER BY round_id), array_agg(DISTINCT published_group ORDER BY published_group)
     FROM orth_catalog.price_search_v1`);
   const report = { condition: { host: hostname(), release: release(), cpu: cpus()[0]?.model, logicalCpus: cpus().length,
-    totalMem: totalmem(), node: process.version, clients: 2, requestsPerOperation }, baseline, concurrent,
-    attempts: runs.rows, database: usage.rows[0], mixed: [a, b], plans: { pricePlan: pricePlan.rows, exactPlan: exactPlan.rows, filterPlan: filterPlan.rows } };
+    totalMem: totalmem(), node: process.version, clients: 2, requestsPerOperation, cadenceMs }, baseline, concurrent,
+    attempts: runs.rows, database: usage.rows[0], mixed: mixedReplays, plans: { pricePlan: pricePlan.rows, exactPlan: exactPlan.rows, filterPlan: filterPlan.rows } };
   await writeFile(resolve(evidence, "capacity.json"), JSON.stringify(report, null, 2));
   const withoutWindows = phase => Object.fromEntries(Object.entries(phase.results).map(([name, { windows, ...result }]) => [name, result]));
   console.log(JSON.stringify({ condition: report.condition, baseline: withoutWindows(baseline), concurrent: withoutWindows(concurrent),
     attempts: report.attempts, database: report.database, mixed: report.mixed }, null, 2));
-  assert.ok(Object.values(concurrent.results).every(entry => entry.overlap > 0), "Some request types did not overlap the Worker");
+  assert.ok(Object.values(concurrent.results).every(entry =>
+    capacityOnly ? entry.duringImport === requestsPerOperation : entry.overlap > 0),
+  "Not all required requests completed during ingestion");
   assert.ok([baseline, concurrent].every(phase => Object.values(phase.results).every(entry => !entry.errors)), "API errors observed");
 } finally {
   await pool.end();

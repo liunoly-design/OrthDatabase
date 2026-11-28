@@ -43,9 +43,26 @@ const publishedFilters = [
 ] as const satisfies readonly (keyof PriceSearchFilters)[];
 
 const filterOptions = publishedFilters.map((key) => {
-  const aggregate = `array_agg(DISTINCT ${key} ORDER BY ${key})`;
-  // An unknown quantity is selectable. Unknown rounds and groups are not official tags.
-  return `'${key}', COALESCE(${key === "pack_quantity" ? aggregate : `array_remove(${aggregate}, NULL)`}, '{}')`;
+  // Find the next distinct value using the same ordering as the public tag list.
+  // Each lookup can skip the entire run of duplicates using the leading index key.
+  const options = `
+    WITH RECURSIVE options(value) AS (
+      (SELECT ${key} FROM orth_catalog.price_search_v1
+       WHERE ${key} IS NOT NULL ORDER BY ${key} LIMIT 1)
+      UNION ALL
+      SELECT next_value.value
+      FROM options
+      CROSS JOIN LATERAL (
+        SELECT ${key} AS value FROM orth_catalog.price_search_v1
+        WHERE ${key} > options.value ORDER BY ${key} LIMIT 1
+      ) AS next_value
+    )
+    SELECT ARRAY(SELECT value FROM options ORDER BY value)`;
+  // Unknown quantity is selectable and sorts last. Other options exclude null.
+  const unknown = key === "pack_quantity" ? ` || ARRAY(SELECT NULL::integer WHERE EXISTS (
+    SELECT 1 FROM orth_catalog.price_search_v1 WHERE pack_quantity IS NULL
+  ))` : "";
+  return `'${key}', (${options}${unknown})`;
 }).join(",\n");
 
 type PriceSearch = NonNullable<ReturnType<typeof searchConditions>>;
@@ -94,7 +111,7 @@ export function createPriceQueryRouter(pool: Pool) {
     }
     const { rows: [{ prices, filters }] } = await pool.query<Pick<PriceSearchResponse, "prices" | "filters">>(`
       SELECT (${matchingPricesQuery(search)}) AS prices, (
-        SELECT jsonb_build_object(${filterOptions}) FROM orth_catalog.price_search_v1
+        SELECT jsonb_build_object(${filterOptions})
       ) AS filters
     `, search.values);
     res.json({ ...pricePage(prices), filters } satisfies PriceSearchResponse);

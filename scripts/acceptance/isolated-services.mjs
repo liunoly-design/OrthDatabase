@@ -10,12 +10,18 @@ function listeners(port) {
 }
 
 export async function requireDemoServices(includeOperations = false) {
+  const issue16 = process.env.ORTH_ACCEPTANCE_PROFILE === "issue16-official";
+  const [dbPort, appPort, govPort, opsPort] = issue16 ? [45670, 45674, 45675, 45676] : [45737, 45740, 45738, 45739];
+  const rolePrefix = issue16 ? "orth16_" : "orth37_";
+  const dbName = issue16 ? "orth16_official" : "orth37_demo";
+  const dbAddress = "127.0.0.1:" + dbPort + "/" + dbName;
+  const local = port => "http://127.0.0.1:" + port;
   const database = new URL(process.env.DATABASE_URL);
   const governance = new URL(process.env.ORTH_GOVERNANCE_API_URL);
   const app = new URL(process.env.ORTH_APPLICATION_API_ORIGIN);
-  assert.equal(database.href, "postgresql://127.0.0.1:45737/orth37_demo");
-  assert.equal(governance.href, "http://127.0.0.1:45738/api/governance/v1/");
-  assert.equal(app.origin, "http://127.0.0.1:45740");
+  assert.equal(database.href, "postgresql://" + (issue16 ? "orth16_owner@" : "") + dbAddress);
+  assert.equal(governance.href, local(govPort) + "/api/governance/v1/");
+  assert.equal(app.origin, local(appPort));
   const root = realpathSync(".");
   const verifyProcess = async (port, role, entry) => {
     const pid = (await readFile(resolve(".orth-data", role + ".pid"), "utf8")).trim();
@@ -26,25 +32,25 @@ export async function requireDemoServices(includeOperations = false) {
     assert.ok(cwd.split("\n").includes("n" + root), "Unexpected service working directory");
     return pid;
   };
-  const govPid = await verifyProcess(45738, "governance", "src/start-governance.ts");
-  const appPid = await verifyProcess(45740, "application", "src/application/start.ts");
+  const govPid = await verifyProcess(govPort, "governance", "src/start-governance.ts");
+  const appPid = await verifyProcess(appPort, "application", "src/application/start.ts");
   function verifyEnvironment(pid, variable, expected) {
     const environment = execFileSync("ps", ["eww", "-p", pid, "-o", "command="], { encoding: "utf8" });
     assert.ok(environment.split(/\s+/).includes(variable + "=" + expected),
       "Incorrect isolated service variable " + variable);
   }
   for (const [variable, user] of [
-    ["ORTH_GOVERNANCE_DATABASE_URL", "orth37_governance"],
-    ["ORTH_PUBLISHER_DATABASE_URL", "orth37_publisher"]
+    ["ORTH_GOVERNANCE_DATABASE_URL", rolePrefix + "governance"],
+    ["ORTH_PUBLISHER_DATABASE_URL", rolePrefix + "publisher"]
   ]) {
-    const expected = "postgresql://" + user + "@127.0.0.1:45737/orth37_demo";
+    const expected = "postgresql://" + user + "@" + dbAddress;
     assert.ok(process.env[variable] === expected, "Incorrect local configuration " + variable);
-    verifyEnvironment(govPid, variable, expected);
+    if (!issue16) verifyEnvironment(govPid, variable, expected);
   }
   if (includeOperations) {
-    assert.equal(new URL(process.env.ORTH_OPERATIONS_ORIGIN).origin, "http://127.0.0.1:45739");
-    const opsPid = await verifyProcess(45739, "operations", "src/start-operations.ts");
-    verifyEnvironment(opsPid, "ORTH_GOVERNANCE_API_URL", governance.href);
+    assert.equal(new URL(process.env.ORTH_OPERATIONS_ORIGIN).origin, local(opsPort));
+    const opsPid = await verifyProcess(opsPort, "operations", "src/start-operations.ts");
+    if (!issue16) verifyEnvironment(opsPid, "ORTH_GOVERNANCE_API_URL", governance.href);
   }
   const authorization = "Basic " + Buffer.from(process.env.ORTH_OPERATOR_USER + ":" + process.env.ORTH_OPERATOR_PASSWORD).toString("base64");
   const governanceRead = includeOperations ? new URL("/ops/replay/data/batches", process.env.ORTH_OPERATIONS_ORIGIN)
@@ -56,9 +62,10 @@ export async function requireDemoServices(includeOperations = false) {
   try {
     const { rows } = await pool.query(`SELECT datname, usename, client_port FROM pg_stat_activity
       WHERE datname = current_database() AND client_addr = inet '127.0.0.1'`);
-    for (const [pid, user] of [[govPid, "orth37_governance"], [appPid, "orth37_application"]]) {
+    for (const [pid, user] of [[govPid, rolePrefix + "governance"], [appPid, rolePrefix + "application"]]) {
       const connections = execFileSync("lsof", ["-nP", "-a", "-p", pid, "-iTCP", "-sTCP:ESTABLISHED", "-Fn"], { encoding: "utf8" });
-      const ports = [...connections.matchAll(/^n127\.0\.0\.1:(\d+)->127\.0\.0\.1:45737$/gm)].map(match => Number(match[1]));
+      const loopbackConnection = new RegExp(`^n127\\.0\\.0\\.1:(\\d+)->127\\.0\\.0\\.1:${dbPort}$`, "gm");
+      const ports = [...connections.matchAll(loopbackConnection)].map(match => Number(match[1]));
       assert.ok(rows.some(row => row.usename === user && ports.includes(row.client_port)), "Service is not connected to the isolated DB");
     }
   } finally {

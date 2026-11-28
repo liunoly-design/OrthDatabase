@@ -11,6 +11,7 @@ const pid = Number(await readFile(pidFile, "utf8"));
 const app = process.env.ORTH_APPLICATION_API_ORIGIN;
 const ops = process.env.ORTH_OPERATIONS_ORIGIN;
 const gov = process.env.ORTH_GOVERNANCE_API_URL;
+const port = new URL(gov).port;
 const auth = "Basic " + Buffer.from(process.env.ORTH_OPERATOR_USER + ":" + process.env.ORTH_OPERATOR_PASSWORD).toString("base64");
 const endpoints = [
   "/api/v1/prices/aj_8ccf6bc8657afcaaa14a3a3e901056fc",
@@ -43,7 +44,7 @@ try {
   const log = await open(".orth-data/evidence/governance.log", "a");
   try {
     const service = spawn(process.execPath, ["src/start-governance.ts"], {
-      env: { ...process.env, PORT: "45738" }, stdio: ["ignore", log.fd, log.fd], detached: true
+      env: { ...process.env, PORT: port }, stdio: ["ignore", log.fd, log.fd], detached: true
     });
     service.unref();
     await writeFile(pidFile, service.pid + "\n");
