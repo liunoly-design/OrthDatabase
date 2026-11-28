@@ -10,6 +10,7 @@ export const siteHeader = `<header class="site-header">
     <nav class="site-primary-nav" aria-label="主要导航">
       <a href="/catalog/search">耗材查询</a><a href="/policies">政策文件</a><a href="/analysis">AI 分析</a>
     </nav>
+    <a class="site-account-link" href="/account">用户中心</a>
   </div>
 </header>`;
 

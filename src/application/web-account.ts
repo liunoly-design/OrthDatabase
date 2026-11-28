@@ -1,0 +1,130 @@
+import express from "express";
+import type { CookieOptions } from "express";
+import type { Pool } from "pg";
+import type { WebAccount } from "../../contracts/web-account-v1.d.ts";
+import { accountTokenDigest, displayName, newAccountToken, sessionTokenDigest, validWebKey } from "./account-key.ts";
+import { createPolicyFavoritesRouter } from "./policy-favorites.ts";
+import { webShell } from "./catalog-web.ts";
+
+export interface WebAccountOptions {
+  origin?: string;
+  sessionSeconds?: number;
+}
+
+const sessionPath = "/api/v1/account";
+const readMethods = new Set(["GET", "HEAD", "OPTIONS"]);
+const parseJson = express.json({ limit: "2kb" });
+
+export function createWebAccountRouter(pool: Pool, options: WebAccountOptions) {
+  const origin = options.origin ? URL.parse(options.origin) : null;
+  const secure = origin?.protocol === "https:";
+  const loopback = origin?.protocol === "http:" && ["127.0.0.1", "[::1]", "localhost"].includes(origin.hostname);
+  if (options.origin && (origin?.origin !== options.origin || (!secure && !loopback))) {
+    throw new Error("ORTH_WEB_ACCOUNT_ORIGIN must be an HTTPS origin or a loopback HTTP origin, without a path or trailing slash");
+  }
+  const seconds = options.sessionSeconds ?? 28800;
+  if (!Number.isInteger(seconds) || seconds < 60 || seconds > 86400) {
+    throw new Error("ORTH_WEB_SESSION_SECONDS must be an integer from 60 to 86400");
+  }
+
+  const cookieName = secure ? "__Host-orth_web_session" : "orth_web_session";
+  const cookie: CookieOptions = { path: secure ? "/" : sessionPath, httpOnly: true, secure, sameSite: "lax" };
+  const router = express.Router();
+  const api = express.Router();
+
+  router.get("/account", (_req, res) => { webShell(res, "用户中心", "account"); });
+  router.use(sessionPath, api);
+  api.use((req, res, next) => {
+    if (readMethods.has(req.method)) next();
+    else if (!origin) res.status(503).json({ error: "login_disabled" });
+    else if (req.get("Origin") !== origin.origin) res.status(403).json({ error: "invalid_origin" });
+    else next();
+  });
+
+  async function readSession(cookieHeader: string | undefined) {
+    const digest = sessionTokenDigest(cookieHeader, cookieName);
+    if (!origin || digest === undefined) return { enabled: !!origin, account: null } as const;
+    const { rows: [account] } = digest ? await pool.query<WebAccount>(`
+      SELECT a.account_id AS id,a.display_name
+      FROM orth_app.web_session s JOIN orth_app.account a USING (account_id)
+      WHERE s.token_digest = $1 AND s.expires_at > clock_timestamp()
+    `, [digest]) : { rows: [] };
+    return account ? { enabled: true, account } : null;
+  }
+
+  api.get("/session", async (req, res) => {
+    const session = await readSession(req.get("Cookie"));
+    if (session) res.json(session);
+    else res.status(401).json({ error: "session_expired" });
+  });
+
+  api.post("/session", parseJson, async (req, res) => {
+    const key: unknown = req.body?.key;
+    if (!validWebKey(key)) {
+      res.status(401).json({ error: "invalid_key" });
+      return;
+    }
+    const previous = sessionTokenDigest(req.get("Cookie"), cookieName);
+    const token = newAccountToken();
+    const { rows: [account] } = await pool.query(`
+      WITH authorized AS MATERIALIZED (
+        SELECT a.account_id,a.display_name FROM orth_app.web_key k
+        JOIN orth_app.account a USING (account_id) WHERE k.key_digest = $1
+      ), revoked AS (
+        DELETE FROM orth_app.web_session WHERE EXISTS (SELECT 1 FROM authorized)
+          AND (token_digest = $2 OR expires_at <= statement_timestamp())
+      ), created AS (
+        INSERT INTO orth_app.web_session(account_id,token_digest,expires_at)
+        SELECT account_id,$3,clock_timestamp() + make_interval(secs => $4)
+        FROM authorized RETURNING account_id
+      )
+      SELECT account_id AS id,display_name FROM created JOIN authorized USING (account_id)
+    `, [accountTokenDigest(key), previous ?? null, accountTokenDigest(token), seconds]);
+    if (account) res.cookie(cookieName, token, cookie).json({ enabled: true, account });
+    else res.status(401).json({ error: "invalid_key" });
+  });
+
+  api.delete("/session", async (req, res) => {
+    const digest = sessionTokenDigest(req.get("Cookie"), cookieName);
+    if (digest) await pool.query("DELETE FROM orth_app.web_session WHERE token_digest = $1", [digest]);
+    res.clearCookie(cookieName, cookie).sendStatus(204);
+  });
+
+  api.use(["/profile", "/favorites"], async (req, res, next) => {
+    const session = await readSession(req.get("Cookie"));
+    if (!session) res.status(401).json({ error: "session_expired" });
+    else if (!session.enabled) res.status(503).json({ error: "login_disabled" });
+    else if (!session.account) res.status(401).json({ error: "login_required" });
+    else {
+      res.locals.account = session.account;
+      next();
+    }
+  });
+
+  api.patch("/profile", parseJson, async (req, res) => {
+    const name = displayName(req.body?.display_name);
+    if (!name || Object.keys(req.body).length !== 1) {
+      res.status(400).json({ error: "invalid_display_name" });
+      return;
+    }
+    const account: WebAccount = res.locals.account;
+    const { rows: [updated] } = await pool.query<WebAccount>(`
+      UPDATE orth_app.account SET display_name = $2 WHERE account_id = $1
+      RETURNING account_id AS id,display_name
+    `, [account.id, name]);
+    if (updated) res.json(updated);
+    else res.status(401).json({ error: "session_expired" });
+  });
+
+  api.use("/favorites", createPolicyFavoritesRouter(pool));
+
+  api.use(((error, _req, res, _next) => {
+    if (error.status === 400 || error.status === 413 || error.status === 415) {
+      res.status(error.status).json({ error: "invalid_request" });
+      return;
+    }
+    console.error("Web account request failed");
+    res.status(500).json({ error: "account_unavailable" });
+  }) satisfies express.ErrorRequestHandler);
+  return router;
+}

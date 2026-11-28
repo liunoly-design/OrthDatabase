@@ -54,7 +54,7 @@ curl -i http://127.0.0.1:3000/api/v1/prices/aj_8ccf6bc8657afcaaa14a3a3e901056fc/
 | `orth_governance` | 读取官方信源、采集任务和候选，记录复核结果，读取正式区的候选发布状态和发布人。兼容手工导入入口沿用此登录，进入与 Worker 相同的采集流程。医保采集可登记只读原件证据、写入预检行并更新批次预检和留档状态。 |
 | `orth_worker` | 登记官方信源和采集任务，读写导入所需候选字段。 |
 | `orth_publisher` | 通过 `orth_catalog.publish_price` 和 `orth_catalog.publish_specification` 事务发布已复核候选和证据。 |
-| `orth_application` | 通过正式发布视图只读查价、品规追溯及政策与执行价，读写 `orth_app.account`。该表为应用账号区提供独立授权入口。 |
+| `orth_application` | 通过正式发布视图只读查价、品规追溯及政策与执行价。应用账号、Web 访问密钥摘要、会话与收藏保存在独立的 `orth_app`。 |
 
 ## 本地复现
 
@@ -125,6 +125,20 @@ npm run start:worker -- samples/hunan-joint-results.json
 npm run build:catalog-web
 ORTH_APPLICATION_DATABASE_URL='postgresql://orth_application_login:PASSWORD@localhost/orthdatabase' npm run start:application
 ```
+
+#### Web 用户中心
+
+客户从顶部「用户中心」登录，使用单独签发的 Web 访问密钥。启用前先执行数据库迁移，再为应用服务设置 `ORTH_WEB_ACCOUNT_ORIGIN`。本机可使用 `http://127.0.0.1:3000`。HTTPS 环境填写完整公开 origin，使用独立于运营 Web 的主机名，省略末尾斜杠。未设置时访客入口仍可用，用户中心显示该环境尚未启用登录。
+
+在本机使用应用数据库登录签发演练密钥。每次运行创建一个独立应用用户，显示名称可以相同。密钥仅在签发时输出，请存入权限受限的文件并通过受控渠道交给对应读者。
+
+```sh
+mkdir -p .orth-data
+(umask 077; node src/application/issue-web-key.ts '采购读者' > .orth-data/reader.key)
+ORTH_WEB_ACCOUNT_ORIGIN=http://127.0.0.1:3000 npm run start:application
+```
+
+发布构建也包含签发命令 `node dist/application/application/issue-web-key.js DISPLAY_NAME`，使用同一个 `ORTH_APPLICATION_DATABASE_URL`。服务端默认会话有效期为 8 小时，可通过 `ORTH_WEB_SESSION_SECONDS` 配置为 60 至 86400 秒。当前交付是 #21 的 Web 子范围，验收使用本机访问密钥。 [#36 产品与工程验收](docs/issue-36-acceptance.md)
 
 ## 联调查价
 

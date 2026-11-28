@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { PolicyDetail, PolicyListItem, PolicySearch } from "../../../contracts/policy-library-v1.d.ts";
 import { policyDates, policyVersionUrl } from "../../policy-display.ts";
+import { AccountRequestError, accountRequest, revalidateRestoredPage } from "./web-account-client.ts";
 
 const root = document.getElementById("catalog-web")!;
 const api = "/api/v1";
@@ -91,6 +92,64 @@ function PolicyTags({ item }: { item: PolicyListItem }) {
   return <div className="policy-tags"><Tag color="blue">{item.region}</Tag><Tag>{item.category}</Tag></div>;
 }
 
+type FavoriteStatus = "loading" | "guest" | "expired" | "saved" | "unsaved" | "disabled" | "unavailable" | "error";
+
+function PolicyFavorite({ policyId }: { policyId: string }) {
+  const endpoint = "/favorites/" + policyId;
+  const [status, setStatus] = useState<FavoriteStatus>("loading");
+  const [retry, setRetry] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{ text: string; type: "error" | "success" }>();
+  const next = location.pathname + location.search + location.hash;
+  const signIn = "/account?" + new URLSearchParams({ next });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    accountRequest<{ saved: boolean }>(endpoint, { signal: controller.signal }).then(({ saved }) => {
+      if (!controller.signal.aborted) setStatus(saved ? "saved" : "unsaved");
+    }, failure => {
+      if (controller.signal.aborted) return;
+      const code = failure instanceof AccountRequestError ? failure.code : "";
+      setStatus(code === "login_required" ? "guest" : code === "session_expired" ? "expired"
+        : code === "login_disabled" ? "disabled" : "error");
+    });
+    return () => controller.abort();
+  }, [endpoint, retry]);
+
+  async function toggle() {
+    if (busy) return;
+    const remove = status === "saved";
+    setBusy(true);
+    setFeedback(undefined);
+    try {
+      await accountRequest<void>(endpoint, { method: remove ? "DELETE" : "PUT" });
+      setStatus(remove ? "unsaved" : "saved");
+      setFeedback({ type: "success", text: remove ? "已取消收藏。" : "已收藏，可在用户中心回访。" });
+    } catch (failure) {
+      if (failure instanceof AccountRequestError && failure.status === 401) setStatus("expired");
+      else if (failure instanceof AccountRequestError && failure.code === "policy_unavailable") setStatus("unavailable");
+      else setFeedback({ type: "error", text: "收藏状态暂未更新，请重试。" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (status === "loading") return <p className="account-feedback catalog-muted" role="status">正在读取收藏状态…</p>;
+  if (status === "disabled") return null;
+  if (status === "guest") return <div className="account-feedback"><Button href={signIn}>登录后收藏</Button></div>;
+  if (status === "expired") return <Alert className="account-feedback" type="warning" showIcon
+    title="登录已失效，请重新登录。" action={<Button href={signIn}>重新登录</Button>} />;
+  if (status === "unavailable") return <Alert className="account-feedback" type="warning" showIcon title="政策已撤回或暂不可读。" />;
+  if (status === "error") return <Alert className="account-feedback" type="error" showIcon title="收藏状态暂不可读取。"
+    action={<Button onClick={() => { setStatus("loading"); setRetry(value => value + 1); }}>重试</Button>} />;
+  const action = status === "saved" ? "取消收藏" : "收藏政策";
+  return <div className="policy-favorite account-feedback">
+    <Button aria-label={action} onClick={toggle} loading={busy}>{action}</Button>
+    {feedback && (feedback.type === "success" ? <span role="status">{feedback.text}</span>
+      : <Alert type="error" showIcon title={feedback.text} />)}
+  </div>;
+}
+
 function PolicyArticle({ item }: { item: PolicyDetail }) {
   const versionPath = policyVersionUrl(item);
   const headings = item.paragraphs.filter(part => part.heading);
@@ -122,6 +181,7 @@ function PolicyArticle({ item }: { item: PolicyDetail }) {
           <Button href={"/analysis?" + new URLSearchParams({ policy: item.policy_id, version: item.id })}>查看文件索引</Button>
           {item.attachments.length > 0 && <Button href="#policy-attachments">查看原附件</Button>}
         </div>
+        <PolicyFavorite policyId={item.policy_id} />
         <section className="policy-transcript" aria-labelledby="policy-body">
           <h2 id="policy-body">政策正文</h2>
           {item.paragraphs.map(part => part.heading
@@ -160,7 +220,7 @@ function App() {
     const controller = new AbortController();
     fetch(api + (readingVersion ? location.pathname : listPath + filterSuffix), { signal: controller.signal })
       .then(async response => {
-        if (response.status === 404) throw new Error("该政策版本暂不可访问。");
+        if (response.status === 404) throw new Error("政策已撤回或暂不可读。");
         if (response.status === 400) throw new Error("请核对政策搜索条件。");
         if (!response.ok) throw new Error("政策文件暂不可读取，请稍后重试。");
         return response.json();
@@ -176,5 +236,6 @@ function App() {
   return "paragraphs" in data ? <PolicyArticle item={data} /> : <PolicyList result={data} />;
 }
 
+revalidateRestoredPage();
 createRoot(root).render(<ConfigProvider locale={locale} csp={{ nonce: root.dataset.styleNonce }}
   button={{ autoInsertSpace: false }} theme={catalogTheme}><App /></ConfigProvider>);

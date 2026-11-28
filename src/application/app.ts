@@ -15,11 +15,14 @@ import { createPriceQueryRouter } from "./price-query.ts";
 import { procurementPage } from "./procurement-page.ts";
 import { createProcurementQueryRouter, procurementFilters, queryProcurement } from "./procurement-query.ts";
 
+import { createWebAccountRouter, type WebAccountOptions } from "./web-account.ts";
+
 const assets = fileURLToPath(new URL("./public", import.meta.url));
 
-export function createApplicationApp(pool: Pool) {
+export function createApplicationApp(pool: Pool, webAccount: WebAccountOptions = {}) {
   const app = createHttpApp();
 
+  app.use(createWebAccountRouter(pool, webAccount));
   app.use(createWebCatalogRouter(pool));
   app.use(createPolicyLibraryRouter(pool));
   app.use(createPolicyAnalysisRouter(pool));

@@ -34,6 +34,8 @@ test("从已发布湖南原价的 007 库升级，重复执行目录迁移各登
   const [governance, publisher, application] = await Promise.all([
     db.login("orth_governance"), db.login("orth_publisher"), db.login("orth_application")
   ]);
+  const { rows: [existingAccount] } = await application.pool.query(
+    "INSERT INTO orth_app.account DEFAULT VALUES RETURNING account_id,created_at");
   const dataDir = await mkdtemp(join(tmpdir(), "orth-008-upgrade-"));
   t.after(() => rm(dataDir, { recursive: true, force: true }));
 
@@ -72,7 +74,10 @@ test("从已发布湖南原价的 007 库升级，重复执行目录迁移各登
   assert.deepEqual((await db.owner.query("SELECT filename FROM orth_migrations.applied ORDER BY filename"))
     .rows.map(({ filename }) => filename), [...prior, catalogMigration, webIdentityMigration, ...archiveMigrations, "012-nhsa-intake.sql",
       "013-udi-intake.sql", "014-code-association.sql", "015-catalog-field-governance.sql", "016-catalog-price-scope.sql",
-      "017-product-materials.sql", "018-policy-library.sql", "019-policy-analysis.sql", "020-mixed-replay.sql"]);
+      "017-product-materials.sql", "018-policy-library.sql", "019-policy-analysis.sql", "020-mixed-replay.sql", "021-web-account.sql"]);
+  assert.deepEqual((await application.pool.query(
+    "SELECT account_id,created_at,display_name FROM orth_app.account")).rows,
+  [{ ...existingAccount, display_name: "应用用户" }]);
   // Earlier catalog pilot databases used the SQL file directly before migration registration.
   const sql = await readFile("db/" + catalogMigration, "utf8");
   await db.owner.query(sql);

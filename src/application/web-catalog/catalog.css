@@ -197,3 +197,19 @@
 @media (max-width: 760px) {
   .catalog-identifier-groups { grid-template-columns: minmax(0, 1fr); }
 }
+
+.account-center { max-width: 880px; margin-inline: auto; }
+.account-center > * + * { margin-block-start: 14px; }
+.account-login { max-width: 470px; }
+.account-profile form { max-width: 420px; }
+.account-section-heading { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.account-feedback, .account-pages { margin-block-start: 12px; }
+.account-favorites { list-style: none; padding: 0; margin-block: 12px 0; }
+.account-favorites li { display: flex; flex-wrap: wrap; gap: 8px 12px; justify-content: space-between; align-items: center;
+  padding-block: 10px; border-block-start: 1px solid #e3eaf3; overflow-wrap: anywhere; }
+.account-favorites li > :first-child { flex: 1 1 160px; min-width: 0; }
+.account-return { display: flex; gap: 8px; flex-wrap: wrap; }
+.policy-favorite { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+@media (max-width: 560px) {
+  .policy-article .account-feedback.ant-alert, .account-center > .ant-alert { flex-wrap: wrap; }
+}

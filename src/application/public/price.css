@@ -103,8 +103,12 @@ dd { margin: 0; overflow-wrap: anywhere; }
 
 .site-primary-nav { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-inline-start: auto; }
 .site-primary-nav a { font-size: .88rem; padding: 6px 2px; }
+.site-account-link { font-size: .88rem; font-weight: 650; padding: 6px 2px; white-space: nowrap; }
+.site-account-link:hover, .site-account-link:focus-visible,
 .site-primary-nav a:hover, .site-primary-nav a:focus-visible { color: var(--color-link); text-decoration: underline; }
 @media (max-width: 560px) {
-  .site-header-inner:has(.site-primary-nav) { flex-wrap: wrap; gap: 0 .75rem; }
-  .site-primary-nav { flex-basis: 100%; margin: 0 0 6px; gap: 8px 14px; }
+  .site-header-inner:has(.site-primary-nav) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 8px; }
+  .site-name, .site-primary-nav { grid-column: span 2; }
+  .site-primary-nav { margin: 0 0 6px; gap: 4px 10px; }
+  .site-account-link { margin-bottom: 6px; }
 }

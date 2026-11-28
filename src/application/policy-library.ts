@@ -2,6 +2,7 @@ import express from "express";
 import type { Pool } from "pg";
 import type { PolicyDetail, PolicyListItem, PolicyMetadata, PolicySearch } from "../../contracts/policy-library-v1.d.ts";
 import { dossierId, sendDossierFile } from "../dossier-file.ts";
+import { pageCsp, publicPage } from "./page.ts";
 import { webShell } from "./catalog-web.ts";
 
 const pageSize = 24;
@@ -78,7 +79,14 @@ export function createPolicyLibraryRouter(pool: Pool) {
     const exists = await pool.query(`
       SELECT 1 FROM orth_catalog.policy_version_v1 WHERE policy_id = $1 AND ($2::uuid IS NULL OR id = $2) LIMIT 1`,
     [policyId, versionId ?? null]);
-    if (!exists.rowCount) { res.sendStatus(404); return; }
+    if (!exists.rowCount) {
+      res.status(404).set("Content-Security-Policy", pageCsp).send(publicPage("政策暂不可读", `
+        <h1>政策暂不可读</h1>
+        <p class="state state-info" role="status">政策已撤回或暂不可读。</p>
+        <p><a href="/policies">返回政策列表</a></p>
+      `));
+      return;
+    }
     webShell(res, "政策正文", "policies");
   });
   router.get("/api/v1/policies", async (req, res) => {

@@ -5,10 +5,15 @@ import { createApplicationApp } from "./app.ts";
 const pool = connect("ORTH_APPLICATION_DATABASE_URL");
 pool.on("error", (error) => console.error("Application PostgreSQL connection lost", error));
 
+let app: ReturnType<typeof createApplicationApp>;
 try {
+  app = createApplicationApp(pool, {
+    origin: process.env.ORTH_WEB_ACCOUNT_ORIGIN,
+    sessionSeconds: process.env.ORTH_WEB_SESSION_SECONDS === undefined ? undefined : Number(process.env.ORTH_WEB_SESSION_SECONDS)
+  });
   await pool.query("SELECT 1");
 } catch (error) {
   await pool.end();
   throw error;
 }
-await serve(createApplicationApp(pool), 3000, () => pool.end());
+await serve(app, 3000, () => pool.end());
