@@ -31,9 +31,9 @@ export interface UdiSourceItem {
   reported_nhsa_27: string[];
   correction_order: number;
 }
-export interface UdiSourceLookup {
+export interface UdiSourceLookup<Scope extends "sample" | "production" = "sample"> {
   contract_version: 1;
-  scope: "sample";
+  scope: Scope;
   release_id: string | null;
   status: "matched" | "ambiguous" | "not_found";
   items: UdiSourceItem[];
@@ -45,4 +45,52 @@ export interface UdiSourceAssociationCandidate {
   legacy_price_id: string;
   component_price_id: string;
   price_cell: string;
+}
+
+export interface UdiProductionReceipt {
+  contract_version: 1;
+  scope: "production";
+  batch_id: string;
+  base_release_id: string | null;
+  kind: "full" | "day";
+  release_date: string;
+  content_sha256: string;
+  actual_count: number;
+  advertised_count: number;
+  advertised_count_source: "notice" | "xml_header";
+  xml_advertised_count: number;
+  difference: number;
+  difference_explained_by_first_publication_date: boolean;
+  first_publication_date: { before: number; on: number; after: number; invalid: number };
+  expected_parts: number;
+  missing_parts: number[];
+  repaired_count: number;
+  mapping_version: string;
+  counts: Record<UdiSourceOutcome, number>;
+  blockers: string[];
+}
+
+export interface UdiProductionPublication {
+  release_id: string;
+  receipt: UdiProductionReceipt;
+}
+
+export interface UdiProductionRowRef {
+  batch_id: string;
+  part: number;
+  ordinal: number;
+}
+
+export interface UdiProductionAssociationTransition {
+  contract_version: 1;
+  scope: "production";
+  action: "publish" | "rollback" | "republish";
+  from_release_id: string | null;
+  to_release_id: string;
+  changes: {
+    record_key: string;
+    review_associations: boolean;
+    before: UdiProductionRowRef | null;
+    after: UdiProductionRowRef | null;
+  }[];
 }
