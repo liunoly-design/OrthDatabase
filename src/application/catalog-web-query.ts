@@ -13,7 +13,7 @@ import { findOfficialCompanyProducts, findOfficialInsuranceCode, historicalInsur
 
 type Db = Pick<PoolClient, "query">;
 const pageSize = 20;
-const webFilterNames = ["system_id", "insurance", "di", "specification", "manufacturer", "name", "category",
+export const webFilterNames = ["system_id", "insurance", "di", "specification", "manufacturer", "name", "category",
   "registration", "certificate", "enterprise"] as const;
 const kinds = ["system", "component", "product_spec", "udi"] as const;
 export function isWebObjectKind(value: unknown): value is WebObjectKind {

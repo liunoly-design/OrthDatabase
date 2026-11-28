@@ -55,7 +55,7 @@ function list<Item>(rows: Item[], productOf: (item: Item) => { kind: ProductKind
   return { contract_version: 1, items: rows.slice(0, pageSize), next_cursor };
 }
 
-function productFilters({ q = "", kind, namespace, after }: Request["query"]) {
+export function productFilters({ q = "", kind, namespace, after }: Request["query"]) {
   const cursor = after === undefined ? null : parseCursor(after);
   if (!validText(q) || (kind !== undefined && !validKind(kind)) ||
       (namespace !== undefined && !validKeyPart(namespace)) || (after !== undefined && !cursor)) return null;
@@ -225,7 +225,7 @@ export function createCatalogProductRouter(pool: Pool) {
       res.status(400).send(catalogProductSearchPage({}, null));
       return;
     }
-    res.send(catalogProductSearchPage(filters, await searchProducts(pool, filters)));
+    res.send(catalogProductSearchPage(filters, await searchProducts(pool, filters), typeof req.query.after === "string" ? req.query.after : undefined));
   });
 
   router.get(`${catalogProductPath}/:kind/:namespace/:value`, async (req, res) => {

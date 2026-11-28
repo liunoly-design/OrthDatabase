@@ -1,3 +1,4 @@
+import { createFeedbackGovernance } from "./feedback-governance.ts";
 import { createMixedReplayRouter } from "./mixed-replay-api.ts";
 import { createFileIndexRouter } from "./file-index.ts";
 import { createPolicyIntakeRouter } from "./policy-intake.ts";
@@ -53,6 +54,7 @@ export function createGovernanceApi({ pool, publisherPool, dataDir, operator }: 
     }
     next();
   });
+  router.use("/feedback", createFeedbackGovernance(pool, operator.user));
   router.use("/policies", createPolicyIntakeRouter(pool, publisherPool, operator.user));
   router.use("/file-index", createFileIndexRouter(pool, operator.user));
   router.use("/materials", createProductMaterialsRouter(pool, publisherPool, operator.user));

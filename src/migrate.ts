@@ -2,6 +2,7 @@ import { officialClassificationBindings } from "./application/catalog-web-author
 import { readFile } from "node:fs/promises";
 import { connect } from "./database.ts";
 
+const feedbackMigration = "022-customer-feedback.sql";
 const pool = connect("DATABASE_URL");
 const client = await pool.connect();
 try {
@@ -12,6 +13,9 @@ try {
     CREATE SCHEMA IF NOT EXISTS orth_migrations;
     CREATE TABLE IF NOT EXISTS orth_migrations.applied (filename text PRIMARY KEY)
   `);
+  // The standalone #11 branch shipped these same SQL bytes under 021.
+  await client.query("UPDATE orth_migrations.applied SET filename = $1 WHERE filename = $2",
+    [feedbackMigration, "021-customer-feedback.sql"]);
   const { rows } = await client.query<{ filename: string }>("SELECT filename FROM orth_migrations.applied");
   const applied = new Set(rows.map(({ filename }) => filename));
   for (const filename of ["001-price-publication.sql", "002-publication-permissions.sql",
@@ -19,7 +23,9 @@ try {
     "005-published-group-on-publication.sql", "006-specification-trace.sql", "007-procurement-events.sql",
     "008-catalog-governance.sql", "009-catalog-web-identity.sql", "010-catalog-web-registrant.sql",
     "011-catalog-web-identity-published-layout.sql", "012-nhsa-intake.sql", "013-udi-intake.sql", "014-code-association.sql",
-    "015-catalog-field-governance.sql", "016-catalog-price-scope.sql", "017-product-materials.sql", "018-policy-library.sql", "019-policy-analysis.sql", "020-mixed-replay.sql", "021-web-account.sql"]) {
+    "015-catalog-field-governance.sql", "016-catalog-price-scope.sql", "017-product-materials.sql",
+    "018-policy-library.sql", "019-policy-analysis.sql", "020-mixed-replay.sql", "021-web-account.sql",
+    feedbackMigration]) {
     if (applied.has(filename)) continue;
     const sql = await readFile(new URL(`../db/${filename}`, import.meta.url), "utf8");
     await client.query(sql);

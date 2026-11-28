@@ -1,3 +1,4 @@
+import { feedbackFormPath } from "../feedback-contract.ts";
 import express from "express";
 import type { Pool } from "pg";
 import type {
@@ -139,6 +140,9 @@ export function createCatalogSystemPageRouter(pool: Pool) {
       ${searchStatus}
       <section aria-label="系统查询结果" data-catalog-results>
         ${systemResults(results, "暂无匹配的已发布系统，请核对名称或编码。", systemsPath, nextFilters)}
+        ${results.items.length ? "" : `<p><a href="${h(feedbackFormPath({
+          page: "systems", filters: { ...nextFilters, ...(typeof req.query.after === "string" && { after: req.query.after }) }
+        }))}">提交反馈</a></p>`}
       </section>`));
   });
   router.get("/quotes", async (req, res) => {
@@ -161,7 +165,10 @@ export function createCatalogSystemPageRouter(pool: Pool) {
       </form>
       ${searchStatus}
       ${results ? `<section aria-label="套价查询结果" data-catalog-results>
-        ${results.prices.map(price => priceCard(price, contexts.get(price.price_id))).join("") || '<p class="state state-info">暂无匹配的已发布套价。</p>'}
+        ${results.prices.map(price => priceCard(price, contexts.get(price.price_id))).join("") ||
+          `<p class="state state-info">暂无匹配的已发布套价。</p><p><a href="${h(feedbackFormPath({
+            page: "quotes", filters: { q, ...(typeof req.query.after === "string" && { after: req.query.after }) }
+          }))}">提交反馈</a></p>`}
         ${next ? `<p><a href="/catalog/quotes?${h(next.toString())}">下一页套价</a></p>` : ""}
       </section>` : '<p class="state state-error" role="alert">查询条件无效，请检查输入。</p>'}`));
   });

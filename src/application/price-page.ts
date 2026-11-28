@@ -5,6 +5,7 @@ export const pricePage = publicPage("公开价格查询", `
     ${priceCodeForm()}
     <p><a href="/procurement">按地区和日期查询政策与执行价</a></p>
     <p id="status" class="state" role="status"></p>
+    <p id="price-feedback" hidden><a>提交反馈</a></p>
     <noscript><p>请启用 JavaScript 查看价格和官方出处。</p></noscript>
     <article id="price-detail" aria-labelledby="product" hidden>
       <section class="card">

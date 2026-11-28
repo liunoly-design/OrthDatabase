@@ -1,3 +1,4 @@
+import { feedbackFormPath } from "../feedback-contract.ts";
 import type {
   CatalogKey, CatalogList, CatalogPrice, CatalogProduct, CatalogProductSearchHit,
   CatalogSpecification, CatalogStatus
@@ -60,7 +61,8 @@ function productCard(product: CatalogProduct, matches: CatalogProductSearchHit["
 
 export function catalogProductSearchPage(
   { q = "", kind, namespace }: { q?: string; kind?: CatalogProduct["kind"]; namespace?: string },
-  results: CatalogList<CatalogProductSearchHit> | null
+  results: CatalogList<CatalogProductSearchHit> | null,
+  after?: string
 ) {
   const params = new URLSearchParams({ q, ...(kind && { kind }), ...(namespace && { namespace }) });
   if (results?.next_cursor) params.set("after", results.next_cursor);
@@ -84,7 +86,9 @@ export function catalogProductSearchPage(
     ${results ? `<section aria-labelledby="product-results" data-catalog-results>
       <h2 id="product-results">查询结果</h2>
       ${results.items.map(({ product, matches }) => productCard(product, matches)).join("") ||
-        `<p class="state state-info">暂无匹配的已发布产品。</p>`}
+        `<p class="state state-info">暂无匹配的已发布产品。</p><p><a href="${h(feedbackFormPath({
+          page: "products", filters: { q, ...(kind && { kind }), ...(namespace && { namespace }), ...(after && { after }) }
+        }))}">提交反馈</a></p>`}
       ${results.next_cursor ? `<p><a href="${catalogProductPath}?${h(params.toString())}#product-results">下一页产品</a></p>` : ""}
     </section>` : `<p class="state state-error" role="alert">查询参数无效，请检查输入。</p>`}`);
 }

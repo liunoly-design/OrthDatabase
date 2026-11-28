@@ -10,7 +10,7 @@ const exactFilters = [
 ] as const;
 const pageSize = 30;
 
-function searchConditions(query: express.Request["query"]) {
+export function searchConditions(query: express.Request["query"]) {
   const { q = "", pack_quantity, after, ...tags } = query;
   const inputs = [q, pack_quantity, after, ...exactFilters.map((key) => tags[key])];
   if (!inputs.every((value) => value === undefined ||

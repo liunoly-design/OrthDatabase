@@ -213,3 +213,11 @@
 @media (max-width: 560px) {
   .policy-article .account-feedback.ant-alert, .account-center > .ant-alert { flex-wrap: wrap; }
 }
+
+.catalog-empty-actions { justify-content: center; }
+.catalog-feedback-entry { margin-block-start: 18px; }
+.catalog-feedback-page { width: min(100%, 580px); padding: clamp(16px, 4vw, 28px); }
+.catalog-feedback-page h1 { margin: 0 0 12px; }
+.catalog-feedback-form .catalog-muted { margin: 0 0 16px; }
+.catalog-feedback-actions { margin-top: 12px; }
+.catalog-feedback-success { width: 100%; }

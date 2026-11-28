@@ -8,15 +8,18 @@ import { promisify } from "node:util";
 import { Pool } from "pg";
 import { replay, seedWebCatalog } from "../../test/catalog-web-fixture.ts";
 
-const base = "http://127.0.0.1:45611";
-const governance = "http://127.0.0.1:45612/api/governance/v1";
-const operations = "http://127.0.0.1:45613";
+const integrated = process.env.ORTH_ACCEPTANCE_PROFILE === "web-backend-integration";
+const basePort = integrated ? 45650 : 45610;
+const database = integrated ? "orth_web_integration" : "orth36_demo";
+const base = "http://127.0.0.1:" + (basePort + 1);
+const governance = "http://127.0.0.1:" + (basePort + 2) + "/api/governance/v1";
+const operations = "http://127.0.0.1:" + (basePort + 3);
 const accountApi = "/api/v1/account";
 const evidence = resolve(".orth-data/evidence/screens");
 const dbUrl = new URL(process.env.DATABASE_URL);
 for (const url of [dbUrl, new URL(process.env.ORTH_APPLICATION_DATABASE_URL)]) {
   assert.ok(url.protocol === "postgresql:" && url.hostname === "127.0.0.1" &&
-    url.port === "45610" && url.pathname === "/orth36_demo", "Use the isolated #36 demo database");
+    url.port === String(basePort) && url.pathname === "/" + database, "Use the isolated Web account demo database");
 }
 assert.equal(process.env.ORTH_WEB_ACCOUNT_ORIGIN, base);
 assert.equal(process.env.ORTH_GOVERNANCE_API_URL, governance + "/");

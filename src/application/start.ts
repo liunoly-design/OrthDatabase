@@ -8,6 +8,7 @@ pool.on("error", (error) => console.error("Application PostgreSQL connection los
 let app: ReturnType<typeof createApplicationApp>;
 try {
   app = createApplicationApp(pool, {
+    feedbackTrustProxy: process.env.ORTH_FEEDBACK_TRUST_PROXY,
     origin: process.env.ORTH_WEB_ACCOUNT_ORIGIN,
     sessionSeconds: process.env.ORTH_WEB_SESSION_SECONDS === undefined ? undefined : Number(process.env.ORTH_WEB_SESSION_SECONDS)
   });

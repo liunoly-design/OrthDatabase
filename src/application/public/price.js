@@ -5,7 +5,13 @@
   if (!pricePath) return;
 
   const status = document.getElementById("status");
-  document.getElementById("price-id").value = decodeURIComponent(pricePath);
+  const code = decodeURIComponent(pricePath);
+  document.getElementById("price-id").value = code;
+  function showFeedback(source, id) {
+    const container = document.getElementById("price-feedback");
+    container.firstElementChild.href = "/feedback?" + new URLSearchParams({ source, price_id: id });
+    container.hidden = false;
+  }
   function showStatus(message, kind) {
     status.className = `state state-${kind}`;
     status.textContent = message;
@@ -39,6 +45,7 @@
     const response = await fetch(`/api/v1/prices/${pricePath}?include_correction=1`);
     if (response.status === 404) {
       showStatus("暂无这条已发布价格，请核对编码。", "info");
+      showFeedback("price-code", code);
       return;
     }
     if (!response.ok) throw new Error("Price query failed");
@@ -93,6 +100,7 @@
     }
     document.getElementById("price-detail").hidden = false;
     status.textContent = "";
+    showFeedback("price", price.price_id);
   } catch {
     showStatus("暂时无法查询，请重试。", "error");
   }
