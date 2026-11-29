@@ -20,6 +20,8 @@ export interface WebAccountOptions {
 const sessionPath = "/api/v1/account";
 const readMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 const parseJson = express.json({ limit: "2kb" });
+// Verification can carry a 4096-character return path, including UTF-8 filters.
+const parseVerificationJson = express.json({ limit: "16kb" });
 
 export function createWebAccountRouter(pool: Pool, options: WebAccountOptions) {
   const origin = options.origin ? URL.parse(options.origin) : null;
@@ -108,7 +110,9 @@ export function createWebAccountRouter(pool: Pool, options: WebAccountOptions) {
     if (emailAuth) next();
     else res.status(503).json({ error: "email_auth_disabled" });
   });
-  email.post(["/request", "/verify"], parseJson, (req, res, next) => {
+  email.post("/request", parseJson);
+  email.post("/verify", parseVerificationJson);
+  email.post(["/request", "/verify"], (req, res, next) => {
     const address = normalizeAccountEmail(req.body?.email);
     const intent: unknown = req.body?.intent;
     if (!address) res.status(400).json({ error: "invalid_email" });

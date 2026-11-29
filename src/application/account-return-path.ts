@@ -33,3 +33,8 @@ export function accountReturnPath(value: unknown) {
   if (!continuationPages.has(path) && !continuationDetails.some(pattern => pattern.test(path))) return null;
   return value;
 }
+
+export function accountReturnSuffix(value: unknown) {
+  const path = accountReturnPath(value);
+  return path ? "?" + new URLSearchParams({ next: path }) : "";
+}

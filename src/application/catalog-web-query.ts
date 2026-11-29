@@ -8,7 +8,7 @@ import type {
   WebNationalPrices, WebNmpaRecord, WebObjectKey, WebObjectKind, WebPublicIdentifiers, WebSearchFields, WebSource
 } from "../../contracts/catalog-web-v1.d.ts";
 import { validCatalogKeyPart } from "./catalog-system-query.ts";
-import { catalogAwards, catalogPrices, catalogQuoteDetail, emptyRegionalPrices } from "./catalog-web-prices.ts";
+import { catalogAwards, catalogExecutionScope, catalogPrices, catalogQuoteDetail, emptyRegionalPrices } from "./catalog-web-prices.ts";
 import { findOfficialCompanyProducts, findOfficialInsuranceCode, historicalInsuranceSource, officialArchiveRecords, officialInsuranceBindings } from "./catalog-web-authority.ts";
 import { loadCatalogApplicability } from "./catalog-applicability.ts";
 import { catalogProvinces } from "./catalog-search-regions.ts";
@@ -349,11 +349,18 @@ export async function searchWebCatalog(db: Db, filters: WebFilters, date: string
     `NOT EXISTS (SELECT 1 FROM unnest($4::text[]) term
       WHERE NOT EXISTS (SELECT 1 FROM unnest(keywords.fields) field WHERE strpos(${normalized("field")}, lower(term)) > 0))`];
   if (applicability) {
-    const rounds = [...new Set(applicability.active.map(({ event }) => event.round_id))];
+    const { rounds, listed } = await catalogExecutionScope(db, applicability);
     const roundParam = "$" + parameters.push(rounds) + "::text[]";
+    const listedParam = "$" + parameters.push(JSON.stringify(listed));
     const dayParam = "$" + parameters.push(applicability.date) + "::text";
     constraints.push(`object.kind <> 'udi' AND object.snapshot#>>'{status,kind}' <> 'revoked' AND (
-      (object.snapshot#>>'{status,kind}' = 'awarded' AND object.snapshot#>>'{scope,round_id}' = ANY(${roundParam}))
+      (object.snapshot#>>'{status,kind}' = 'awarded' AND (object.snapshot#>>'{scope,round_id}' = ANY(${roundParam}) OR EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(${listedParam}) AS listed(round_id text, kind text, namespace text, value text)
+        WHERE listed.round_id = object.snapshot#>>'{scope,round_id}' AND (
+          (listed.kind, listed.namespace, listed.value) = (object.kind, object.namespace, object.value)
+          OR (object.kind = 'product_spec' AND listed.kind = 'component' AND (listed.namespace, listed.value) =
+            (object.snapshot#>>'{component,namespace}', object.snapshot#>>'{component,value}')))
+      )))
       OR (object.kind = 'product_spec' AND EXISTS (
         SELECT 1 FROM jsonb_array_elements(object.reviewed) entry
         WHERE entry->>'kind' = 'registration' AND entry#>>'{business,status}' = 'current'

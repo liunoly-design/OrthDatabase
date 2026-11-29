@@ -57,12 +57,8 @@ function link(document: Document, predicate: (a: HTMLAnchorElement) => boolean) 
 }
 
 export async function checkPublishedCatalog(base: string, unresolved: { priceId: string; cell: string }[]) {
-  let systemsUrl = "";
-  let productsUrl = "";
-  await openPage(base, document => {
-    systemsUrl = link(document, anchor => anchor.textContent?.includes("按系统查") ?? false);
-    productsUrl = link(document, anchor => anchor.textContent?.includes("按产品查") ?? false);
-  });
+  const systemsUrl = base + "/catalog/systems";
+  const productsUrl = base + "/catalog/products";
 
   let quoteSearch = "";
   await openPage(systemsUrl, document => {

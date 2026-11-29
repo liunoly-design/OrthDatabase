@@ -181,7 +181,7 @@ TEST_DATABASE_URL='postgresql://localhost/postgres' node --test scripts/acceptan
 curl -i http://127.0.0.1:3000/api/v1/prices/aj_8ccf6bc8657afcaaa14a3a3e901056fc
 ```
 
-- Web 打开 `http://127.0.0.1:3000/` 输入价格编码，或直接打开 `http://127.0.0.1:3000/prices/aj_8ccf6bc8657afcaaa14a3a3e901056fc`。详情保留湖南执行公告、原金额和原价格 ID。
+- Web 打开 `http://127.0.0.1:3000/prices` 输入价格编码，或直接打开 `http://127.0.0.1:3000/prices/aj_8ccf6bc8657afcaaa14a3a3e901056fc`。详情保留湖南执行公告、原金额和原价格 ID。
 - 微信开发者工具导入仓库根目录。启动页可按产品名、别名或企业搜索，选择已公布标签后打开结果，也可输入价格编码。详情可分享同一价格编码、查看历次正式更正并复制官方公告链接。
 - 小程序游客配置默认连接 `http://127.0.0.1:3000`。接入真机或发布时，在 `miniprogram/app.js` 配置应用服务的 HTTPS 地址，并设置小程序请求合法域名。Web 和小程序共用 `GET /api/v1/prices/{price_id}`。
 

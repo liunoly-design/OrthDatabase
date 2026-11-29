@@ -31,7 +31,10 @@ async function emailFixture(t: TestContext, overrides: Partial<WebEmailAuthOptio
 
 test("email registration and login restore the requested application page and issue the same account", async t => {
   const { base, mail, send } = await emailFixture(t);
-  const search = "/catalog/search?q=%E4%BA%BA%E5%B7%A5&region=%E6%B9%96%E5%8D%97#results";
+  const search = "/catalog/search?" + new URLSearchParams({
+    q: "关节".repeat(95), enterprise: "医疗器械".repeat(50), region: "湖南省"
+  }) + "#results";
+  assert.ok(search.length > 2048 && search.length < 4096);
   const archive = "/catalog/archive/component/local/A-123?tab=prices";
   for (const [path, title] of [["register", "注册"], ["login", "登录"]]) {
     const page = await fetch(base + "/" + path + "?" + new URLSearchParams({ next: search }));
@@ -191,4 +194,14 @@ test("pending deliveries cannot establish a session and mail failures are report
   assert.deepEqual(await failure.json(), { error: "mail_unavailable" });
   assert.equal((await verify()).status, 401);
   assert.deepEqual(log.mock.calls.map(call => call.arguments), [["Web email code delivery failed"]]);
+});
+
+test("a delivered code verifies even when housekeeping cannot delete old codes", async t => {
+  const { db, mail, send } = await emailFixture(t);
+  await db.owner.query("REVOKE DELETE ON orth_app.email_code FROM orth_application");
+  const log = t.mock.method(console, "error", () => {});
+  const request = { email: "cleanup@example.test", intent: "register" };
+  assert.equal((await send("/email/request", request)).status, 202);
+  assert.equal((await send("/email/verify", { ...request, code: mail.get(request.email) })).status, 200);
+  assert.deepEqual(log.mock.calls.map(call => call.arguments), [["Web email code cleanup failed"]]);
 });

@@ -49,7 +49,8 @@ export function createApplicationApp(pool: Pool, options: ApplicationOptions = {
 
   app.get("/prices", (req, res) => {
     const priceId = typeof req.query.price_id === "string" ? req.query.price_id.trim() : "";
-    res.redirect(303, priceId ? `/prices/${encodeURIComponent(priceId)}` : "/");
+    if (priceId) res.redirect(303, `/prices/${encodeURIComponent(priceId)}`);
+    else res.set("Content-Security-Policy", pageCsp).send(pricePage);
   });
 
   app.get("/prices/:priceId", (_req, res) => res.set("Content-Security-Policy", pageCsp).send(pricePage));

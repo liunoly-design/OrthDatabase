@@ -7,9 +7,9 @@ export function publicPriceFixture({ source, ...snapshot }: PublishedPriceSnapsh
 }
 
 export async function checkWebPricePage(base: string, sample: PublishedPriceSnapshot) {
-  const home = await fetch(base);
-  assert.equal(home.status, 200);
-  const { window: homeWindow } = new JSDOM(await home.text(), { url: home.url });
+  const lookup = await fetch(base + "/prices");
+  assert.equal(lookup.status, 200);
+  const { window: homeWindow } = new JSDOM(await lookup.text(), { url: lookup.url });
   const form = homeWindow.document.querySelector<HTMLFormElement>("form");
   const code = form?.querySelector<HTMLInputElement>("input");
   assert.ok(form && code);

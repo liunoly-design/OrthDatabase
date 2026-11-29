@@ -33,6 +33,7 @@ export interface ProcurementEvent {
     replaces_execution_event_id?: string;
     price_rule_location?: string;
     applicable_price_basis?: string;
+    object_eligibility?: "local_award_list";
     pricing_unit_source?: ProcurementSource;
     attachments?: ProcurementSource[];
     referenced_award_event_id?: string;

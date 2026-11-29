@@ -116,7 +116,8 @@ export function createWebEmailAuth(pool: Pool, options: WebEmailAuthOptions) {
       UPDATE orth_app.email_code SET delivery = 'sent', expires_at = clock_timestamp() + make_interval(secs => $2)
       WHERE id = $1
     `, [id, codeSeconds]);
-    await pool.query("DELETE FROM orth_app.email_code WHERE created_at < clock_timestamp() - interval '2 days'");
+    await pool.query("DELETE FROM orth_app.email_code WHERE created_at < clock_timestamp() - interval '2 days'")
+      .catch(() => console.error("Web email code cleanup failed"));
     return { result: "sent" } as const;
   }
 

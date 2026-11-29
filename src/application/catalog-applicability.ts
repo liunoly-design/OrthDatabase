@@ -41,6 +41,19 @@ export async function loadCatalogApplicability(db: Pick<PoolClient, "query">, da
 
 export type CatalogApplicability = Awaited<ReturnType<typeof loadCatalogApplicability>>;
 
+export function* executionEvidence(event: ProcurementEvent, applicability: CatalogApplicability) {
+  const visited = new Set<string>();
+  let current: ProcurementEvent | undefined = event;
+  while (current && !visited.has(current.event_id)) {
+    yield current;
+    visited.add(current.event_id);
+    const predecessor: ProcurementEvent | undefined = current.event_type === "annual_renewal" &&
+      current.evidence.continues_execution_event_id ? applicability.events.get(current.evidence.continues_execution_event_id) : undefined;
+    current = predecessor && applicability.related(predecessor, current) && validDay(predecessor.effective_from) &&
+      validDay(current.effective_from) && predecessor.effective_from < current.effective_from ? predecessor : undefined;
+  }
+}
+
 function priceEnd(price: CatalogPrice) {
   if ("source" in price) return validDay(price.effective_to) ? price.effective_to : null;
   if (validDay(price.effective_to_exclusive)) return price.effective_to_exclusive;
@@ -53,26 +66,12 @@ function priceExplicitlyOpen(price: CatalogPrice) {
 
 export function priceApplication(price: CatalogPrice, source: WebSource | null, applicability: CatalogApplicability,
   matchesExecution: (event: ProcurementEvent) => boolean, allowDirectPeriod = false) {
-  const { date, active, events, related } = applicability;
+  const { date, active, events } = applicability;
   const from = validDay(price.effective_from) ? price.effective_from : null;
   const to = priceEnd(price);
   if ((from && date < from) || (to && date >= to)) return { applications: [], pending: false };
 
-  function applies(event: ProcurementEvent) {
-    const visited = new Set<string>();
-    let current: ProcurementEvent | undefined = event;
-    while (current && !visited.has(current.event_id)) {
-      if (matchesExecution(current)) return true;
-      visited.add(current.event_id);
-      const predecessor: ProcurementEvent | undefined = current.event_type === "annual_renewal" &&
-        current.evidence.continues_execution_event_id ? events.get(current.evidence.continues_execution_event_id) : undefined;
-      current = predecessor && related(predecessor, current) && validDay(predecessor.effective_from) &&
-        validDay(current.effective_from) && predecessor.effective_from < current.effective_from ? predecessor : undefined;
-    }
-    return false;
-  }
-
-  const matched = [...events.values()].filter(applies);
+  const matched = [...events.values()].filter(event => [...executionEvidence(event, applicability)].some(matchesExecution));
   const matchedIds = new Set(matched.map(event => event.event_id));
   const applications: WebPriceApplication[] = active.filter(({ event }) => matchedIds.has(event.event_id)).map(({ event, start, end }) => ({
     region: event.region ?? "全国", source: event.source, effective_from: from && from > start ? from : start,

@@ -1,29 +1,37 @@
 import { escapeHtml as h } from "../http.ts";
+import { accountReturnSuffix } from "./account-return-path.ts";
 
 export const pageCsp = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
 const assets = "/assets/price-query";
-export const siteHeader = `<header class="site-header">
+export const siteHeader = siteHeaderWithAccountReturn();
+
+export function siteHeaderWithAccountReturn(path?: string) {
+  return `<header class="site-header">
   <div class="site-header-inner">
     <a class="wordmark" href="/"><img src="${assets}/english-short-light.svg" width="84" height="38" alt="Jie Lab"></a>
     <a class="site-name" href="/">骨科集采查价</a>
     <nav class="site-primary-nav" aria-label="主要导航">
       <a href="/catalog/search">耗材查询</a><a href="/topics">集采专题</a><a href="/policies">政策文件</a><a href="/analysis">AI 分析</a>
     </nav>
-    <a class="site-account-link" href="/account">用户中心</a>
+    <a class="site-account-link" href="/account${h(accountReturnSuffix(path))}">用户中心</a>
   </div>
 </header>`;
+}
 
-export const catalogSearchHeader = `<header class="site-header">
+export function catalogSearchHeader(path?: string) {
+  const next = h(accountReturnSuffix(path));
+  return `<header class="site-header">
   <div class="site-header-inner">
     <a class="wordmark" href="/"><img src="${assets}/english-short-light.svg" width="84" height="38" alt="Jie Lab"></a>
-    <a class="site-name" href="/catalog/search">骨科集采查价</a>
+    <a class="site-name" href="/">骨科集采查价</a>
     <div id="catalog-search-header" class="catalog-search-header-actions">
-      <a class="site-account-link" href="/register">注册</a><a class="site-account-link" href="/login">登录</a>
-      <a class="site-account-link" href="/account">用户中心</a>
+      <a class="site-account-link" href="/register${next}">注册</a><a class="site-account-link" href="/login${next}">登录</a>
+      <a class="site-account-link" href="/account${next}">用户中心</a>
     </div>
   </div>
 </header>`;
+}
 
 export function publicPage(title: string, content: string, script = "catalog-navigation.js") {
   return `<!doctype html>

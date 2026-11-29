@@ -22,6 +22,7 @@ import { hospitalAmounts, hospitalEvents } from "../../product-materials-labels.
 import { MaterialSlots } from "../../web-material-slots.tsx";
 import type { WebSession } from "../../../contracts/web-account-v1.d.ts";
 import { catalogProvinces } from "../catalog-search-regions.ts";
+import { accountReturnSuffix } from "../account-return-path.ts";
 
 const searchPath = "/catalog/search";
 type SearchField = WebSearchField | "region";
@@ -327,16 +328,17 @@ function SearchPage() {
   const current = initialFilters.category;
   const options = current && !categories.includes(current) ? [current, ...categories] : categories;
   return <>
-    <section className="catalog-query-hero">
+    <section className={showResults ? "catalog-query-hero" : "catalog-query-hero catalog-home-hero"}>
       <h1>骨科耗材查询</h1>
     </section>
-    <section className="catalog-panel catalog-search-panel" aria-label="查询条件">
+    <section className={showResults ? "catalog-panel catalog-search-panel" : "catalog-home-search catalog-search-panel"} aria-label="查询条件">
       <Form aria-label="耗材查询" role="search" form={form} layout="vertical" initialValues={initialFilters} onFinish={values => submit(values)}>
         <div className="catalog-keyword-line">
           <Form.Item name="q" label="搜索关键词" rules={[{ max: 200, message: "最多输入 200 个字符。" }]}>
-            <Input allowClear maxLength={200} placeholder="输入产品名称、企业、编码或注册证号" />
+            <Input allowClear size={showResults ? undefined : "large"} maxLength={200}
+              placeholder={showResults ? "输入产品名称、企业、编码或注册证号" : "产品名、企业、编码或证号"} />
           </Form.Item>
-          <Button type="primary" htmlType="submit">查询</Button>
+          <Button type="primary" size={showResults ? undefined : "large"} htmlType="submit">查询</Button>
         </div>
         <Collapse className="catalog-advanced-filters" ghost
           defaultActiveKey={searchFields.some(([field]) => initialFilters[field]) ? ["fields"] : []}
@@ -402,17 +404,26 @@ function SearchPage() {
 
 function SearchHeader() {
   const { data } = usePublicData<WebSession>("/api/v1/account/session");
-  const next = searchState.size ? "?next=" + encodeURIComponent(searchUrl) : "";
+  const next = (location.pathname === searchPath || searchState.size) ? accountReturnSuffix(currentLocation()) : "";
   return data?.account ? <>
     <nav className="site-primary-nav" aria-label="主要导航">
       <a href={searchUrl}>耗材查询</a><a href="/topics">集采专题</a><a href="/policies">政策文件</a><a href="/analysis">AI 分析</a>
     </nav>
-    <a className="site-account-link" href="/account">用户中心</a>
+    <a className="site-account-link" href={"/account" + next}>用户中心</a>
   </> : <>
     <a className="site-account-link" href={"/register" + next}>注册</a>
     <a className="site-account-link" href={"/login" + next}>登录</a>
-    <a className="site-account-link" href="/account">用户中心</a>
+    <a className="site-account-link" href={"/account" + next}>用户中心</a>
   </>;
+}
+
+function currentLocation() {
+  return location.pathname + location.search + location.hash;
+}
+
+function updateArchiveAccountLink() {
+  const account = document.querySelector<HTMLAnchorElement>(".site-header .site-account-link");
+  if (account) account.href = "/account" + accountReturnSuffix(currentLocation());
 }
 
 function CursorPagination({ result, entity = false }: { result: Pageable; entity?: boolean }) {
@@ -760,7 +771,8 @@ function ArchiveContent({ data }: { data: WebCatalogArchive }) {
       items={items} onChange={tab => {
       const params = new URLSearchParams(location.search);
       params.set("tab", tab);
-      history.replaceState(null, "", pathWith(location.pathname, params));
+      history.replaceState(null, "", pathWith(location.pathname, params) + location.hash);
+      updateArchiveAccountLink();
       setActiveTab(tab);
     }} />
   </>;
@@ -1039,6 +1051,7 @@ function ProcurementTopicsPage() {
 const mount = document.getElementById("catalog-web");
 const searchHeader = document.getElementById("catalog-search-header");
 if (searchHeader) createRoot(searchHeader).render(<SearchHeader />);
+else if (location.pathname.startsWith("/catalog/")) updateArchiveAccountLink();
 if (mount) createRoot(mount).render(
   <ConfigProvider locale={zhCN} button={{ autoInsertSpace: false }} theme={catalogTheme} csp={{ nonce: mount.dataset.styleNonce }}>
     {mount.dataset.feedbackContext ? <FeedbackPage context={JSON.parse(mount.dataset.feedbackContext) as FeedbackContext} /> :

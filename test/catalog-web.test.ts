@@ -15,6 +15,8 @@ import { createGovernanceApi, governanceApiPath } from "../src/governance-api.ts
 import { createOperationsWeb } from "../src/operations-web.ts";
 import { sha256 } from "../src/attachments.ts";
 import { utils, write } from "xlsx";
+import { gunzipSync } from "node:zlib";
+import { extractCandidate, parseImportManifest } from "../src/price-import.ts";
 
 const productCode = "cc20e421-0a13-11ea-99e3-fa163e0a8baf";
 const systemId = "GH0101003129";
@@ -42,6 +44,22 @@ async function start(t: TestContext, skipPrices: string[] = [], catalogNow?: () 
   return { ...database, base, search, archive, appRole: application.pool };
 }
 
+async function publishFujianPrice(owner: Awaited<ReturnType<typeof start>>["owner"]) {
+  const [manifest, html] = await Promise.all([
+    readFile("samples/fujian-joint-results.json", "utf8"), readFile("samples/national-joint-results.html.gz")
+  ]);
+  const price = extractCandidate(parseImportManifest(JSON.parse(manifest)), gunzipSync(html));
+  await owner.query(`
+    INSERT INTO orth_governance.import_candidate
+      (price_id, source_price_id, amount, product_system, applicant, region, effective_from, service_fee_basis, source,
+       original_rows, reviewed_by, reviewed_at)
+    VALUES ($1,$1,$2,$3,$4,$5,$6,$7,$8,'[]','test',now())
+  `, [price.price_id, price.amount, price.product_system, price.applicant, price.region, price.effective_from,
+    price.service_fee_basis, price.source]);
+  assert.equal((await owner.query("SELECT orth_catalog.publish_price($1, 'test') AS published", [price.price_id])).rows[0].published, true);
+  return price;
+}
+
 test("当前耗材首屏按北京时间和正式执行范围分别显示全国价与湖南省价", async (t) => {
   let now = new Date("2024-10-14T15:59:59Z");
   const { search } = await start(t, [], () => now);
@@ -62,7 +80,7 @@ test("当前耗材首屏按北京时间和正式执行范围分别显示全国�
   assert.equal(row.current_prices?.regional[0].applications[0].effective_to_exclusive, "2027-10-15");
   assert.match(row.current_prices?.regional[0].applications[0].source.url ?? "", /ybj\.hunan\.gov\.cn/);
   assert.ok((await searchGlory()).items[0].current_prices?.regional.some(price => price.region === "湖南省"));
-  assert.ok(!(await searchGlory("福建省")).items[0].current_prices?.regional.some(price => price.region === "湖南省"));
+  assert.deepEqual((await searchGlory("福建省")).items, []);
   const product = await search({ view: "current", name: "股骨柄-2", kind: "products" });
   assert.deepEqual(product.items.map(row => [row.kind, row.key.value, row.current_prices?.kind]),
     [["component", productCode, "unverified"]]);
@@ -89,6 +107,34 @@ test("有独立的全国执行依据时选省仍保留全国价", async (t) => {
   assert.equal(row.current_prices?.national[0].amount, "5896.00");
   assert.deepEqual(row.current_prices?.national[0].applications.map(item => item.region), ["全国"]);
   assert.deepEqual(row.current_prices?.regional, []);
+});
+
+test("福建按已核验资格展示省级报价及对应国采价格，未核验企业不沿用当地执行", async t => {
+  const { search, owner, base } = await start(t, [], () => new Date("2026-11-29T02:00:00Z"));
+  const fujian = await publishFujianPrice(owner);
+  const conditions = { view: "current", kind: "system", region: "福建省" };
+  const { items: [row] } = await search({ ...conditions, q: systemId });
+  const regional = row.current_prices?.regional[0];
+  assert.deepEqual([regional?.price_id, regional?.amount, regional?.unit, regional?.source.url],
+    [fujian.price_id, "5896.00", "元/套", fujian.source.attachment_url]);
+  assert.deepEqual(regional?.applications.map(entry => [entry.region, entry.source.url, entry.effective_to_exclusive]),
+    [["福建省", fujian.source.notice_url, "2027-10-12"]]);
+  assert.deepEqual(row.current_prices?.national[0]?.applications.map(entry => entry.region), ["福建省"]);
+  const quote = await (await fetch(base + "/api/v1/catalog/quotes/" + fujian.price_id)).json();
+  assert.equal(quote.tier, "provincial");
+  assert.equal(quote.attachment.url, fujian.source.attachment_url);
+
+  const other = sample.prices[1];
+  assert.ok(other.subject_kind === "kit_category");
+  const fixture = sample.systems.find(system => system.key.value === systemId)!;
+  const otherKey = { namespace: fixture.key.namespace, value: "synthetic-unverified-fujian" };
+  await owner.query(`INSERT INTO orth_catalog.catalog_fact (kind, namespace, value, snapshot, review_id)
+    VALUES ('system', $1, $2, $3, $4)`, [otherKey.namespace, otherKey.value, { ...fixture, key: otherKey,
+      applicant: other.applicant, price_links: [{ ...fixture.price_links[0], price_id: other.price_id }] }, review]);
+  assert.deepEqual((await search({ ...conditions, q: otherKey.value })).items, []);
+  const { items: [otherNational] } = await search({ view: "current", kind: "system", q: otherKey.value });
+  assert.equal(otherNational?.key.value, otherKey.value);
+  assert.ok(!otherNational.current_prices?.national.some(price => price.applications.some(entry => entry.region === "福建省")));
 });
 
 test("续期有原执行关联才沿用报价，明确执行至另行通知可由核验替代终止", async (t) => {
@@ -459,6 +505,7 @@ test("独立品规从正式追溯视图读取本身报价并保留原对象入�
 test("已复核的正式国采更正替代列表摘要并保留原始价格入口", async (t) => {
   let now = new Date("2025-04-30T15:59:59Z");
   const { archive, owner, base, search } = await start(t, [], () => now);
+  await publishFujianPrice(owner);
   const original = sample.prices[0];
   assert.ok(original.subject_kind === "kit_category");
   const correctedId = "aj_" + "c".repeat(32);
@@ -476,6 +523,17 @@ test("已复核的正式国采更正替代列表摘要并保留原始价格入�
     .items[0].current_prices?.national.map(({ price_id, amount, source }) => [price_id, amount, source.url]);
   assert.deepEqual(await currentNational(), [[original.price_id, "5896.00", original.source.attachment_url]]);
   now = new Date("2025-04-30T16:00:00Z");
+  assert.deepEqual(await currentNational(), [[correctedId, "5940.00", correction.attachment_url]]);
+  const metadataFixId = "aj_" + "e".repeat(32);
+  await owner.query(`
+    INSERT INTO orth_governance.import_candidate
+      (price_id, source_price_id, amount, product_system, applicant, region, effective_from, service_fee_basis, source,
+       original_rows, change_request, reviewed_by, reviewed_at)
+    VALUES ($1,$1,5940,$2,$3,'全国','2025-05-01',$4,$5,'[]',$6,'test',now())
+  `, [metadataFixId, original.product_system, original.applicant, original.service_fee_basis,
+    { ...correction, notice_title: "复核补正后的公告名称" },
+    { operation: "platform_correction", target_price_id: correctedId, target_record_version: 1, reason: "修正公告标题" }]);
+  assert.equal((await owner.query("SELECT orth_catalog.publish_price($1, 'test') AS published", [metadataFixId])).rows[0].published, true);
   assert.deepEqual(await currentNational(), [[correctedId, "5940.00", correction.attachment_url]]);
   const detail = await archive(systemPath);
   assert.equal(detail.object.national_price.kind, "verified");

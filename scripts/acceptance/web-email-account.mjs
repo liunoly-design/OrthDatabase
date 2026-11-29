@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
 import { createApplicationApp } from "../../src/application/app.ts";
 import { seedWebCatalog, sample } from "../../test/catalog-web-fixture.ts";
@@ -18,7 +20,7 @@ test("browser email registration and login restore search and archive on desktop
   t.after(() => new Promise(resolve => server.close(resolve)));
   await once(server, "listening");
   const base = "http://127.0.0.1:" + server.address().port;
-  const app = createApplicationApp(pool, { origin: base, emailAuth: {
+  const app = createApplicationApp(pool, { origin: base, catalogNow: () => new Date("2026-11-29T02:00:00Z"), emailAuth: {
     codeSecret: "isolated test secret only, more than 32 characters",
     resendSeconds: 0,
     sendCode: async ({ email, code }) => { inbox.set(email, code); }
@@ -38,14 +40,16 @@ test("browser email registration and login restore search and archive on desktop
   const email = "browser-reader@example.test";
   const search = "/catalog/search?q=" + encodeURIComponent("髋关节") + "&category=" + encodeURIComponent("人工关节");
   const { namespace, value } = sample.specifications[0].key;
-  const archive = `/catalog/archive/product_spec/${encodeURIComponent(namespace)}/${encodeURIComponent(value)}?tab=udi`;
-  const route = (path, next) => base + path + "?" + new URLSearchParams({ next });
+  const archive = `/catalog/archive/product_spec/${encodeURIComponent(namespace)}/${encodeURIComponent(value)}`;
+  const archiveQuery = new URLSearchParams({ q: "髋关节", kind: "products" });
   const session = async page => {
     const response = await page.request.get(base + "/api/v1/account/session");
     assert.equal(response.status(), 200);
     return (await response.json()).account;
   };
   const heading = (page, name) => page.getByRole("heading", { name, exact: true });
+  const evidence = process.env.ORTH_BROWSER_EVIDENCE_DIR;
+  if (evidence) await mkdir(evidence, { recursive: true });
 
   async function enterCode(page) {
     await page.getByLabel("邮箱", { exact: true }).fill(email);
@@ -59,25 +63,69 @@ test("browser email registration and login restore search and archive on desktop
     await input.press("Enter");
   }
 
-  await desktop.goto(route("/register", search));
+  for (const page of [desktop, mobile]) {
+    await page.goto(base);
+    const home = page.getByRole("search", { name: "耗材查询" });
+    const keyword = home.getByLabel("搜索关键词");
+    await keyword.waitFor();
+    const width = page.viewportSize().width;
+    const bounds = await home.boundingBox();
+    assert.ok(bounds.width <= 640 && Math.abs((bounds.x * 2) + bounds.width - width) <= 2);
+    assert.equal(await home.getByRole("textbox").count(), 1);
+    const fields = home.getByRole("button", { name: "按字段筛选", exact: true });
+    assert.equal(await fields.getAttribute("aria-expanded"), "false");
+    if (evidence) await page.screenshot({ path: join(evidence, `home-${width}.png`) });
+    await fields.press("Enter");
+    await home.getByLabel("企业名称", { exact: true }).fill("天津正天");
+    await fields.press("Enter");
+    await keyword.fill("GH0101003129");
+    await home.getByRole("button", { name: "按系统查", exact: true }).press("Enter");
+    const system = page.getByRole("link", { name: "Glory柄XPE金聚全髋", exact: true });
+    await system.waitFor();
+    const query = new URL(page.url()).searchParams;
+    assert.deepEqual([query.get("q"), query.get("enterprise"), query.get("kind")], ["GH0101003129", "天津正天", "system"]);
+    await keyword.fill("GB-6 125");
+    await home.getByRole("button", { name: "按产品查", exact: true }).press("Enter");
+    await page.getByRole("link", { name: "髋关节假体-股骨柄", exact: true }).first().waitFor();
+    if (evidence) await page.screenshot({ path: join(evidence, `search-results-${width}.png`) });
+  }
+
+  await desktop.goto(base + "/CATALOG/Search/#results");
+  await heading(desktop, "查询结果").waitFor();
+  assert.equal(desktop.url(), base + "/catalog/search#results");
+  await desktop.goto(base + "/catalog/search/?q=GH0101003129#results");
+  await desktop.getByRole("link", { name: "Glory柄XPE金聚全髋", exact: true }).waitFor();
+  assert.equal(desktop.url(), base + "/catalog/search?q=GH0101003129#results");
+  await desktop.goto(base + search);
+  await desktop.getByRole("link", { name: "注册", exact: true }).click();
   await heading(desktop, "注册").waitFor();
   await enterCode(desktop);
   await desktop.waitForURL(base + search);
   const registered = await session(desktop);
   assert.equal(registered.display_name, "应用用户");
+  for (const name of ["耗材查询", "集采专题", "政策文件", "AI 分析"]) {
+    await desktop.getByRole("navigation", { name: "主要导航" }).getByRole("link", { name, exact: true }).waitFor();
+  }
   const profile = await desktop.goto(base + "/account");
   assert.equal(profile.status(), 200);
   await desktop.getByRole("button", { name: "退出登录", exact: true }).click();
   await desktop.getByRole("link", { name: "邮箱登录", exact: true }).waitFor();
   assert.equal(await session(desktop), null);
 
-  await mobile.goto(route("/login", archive));
+  await mobile.goto(`${base}${archive}?${archiveQuery}#details`);
+  await mobile.getByRole("tab", { name: "UDI 档案", exact: true }).click();
+  archiveQuery.set("tab", "udi");
+  const archiveDestination = `${archive}?${archiveQuery}#details`;
+  assert.equal(mobile.url(), base + archiveDestination);
+  await mobile.getByRole("link", { name: "用户中心", exact: true }).click();
+  assert.equal(new URL(mobile.url()).searchParams.get("next"), archiveDestination);
+  await mobile.getByRole("link", { name: "邮箱登录", exact: true }).click();
   await heading(mobile, "登录").waitFor();
   assert.ok(await mobile.locator(".account-auth").evaluate(element =>
     element.scrollWidth <= document.documentElement.clientWidth));
   await enterCode(mobile);
-  await mobile.waitForURL(base + archive);
-  await mobile.getByRole("tab", { name: "UDI 档案", exact: true }).waitFor();
+  await mobile.waitForURL(base + archiveDestination);
+  await mobile.getByRole("tab", { name: "UDI 档案", exact: true, selected: true }).waitFor();
   assert.deepEqual(await session(mobile), registered);
   await db.owner.query("UPDATE orth_app.web_session SET expires_at = statement_timestamp() WHERE account_id = $1", [registered.id]);
   const expired = await mobile.request.get(base + "/api/v1/account/favorites");

@@ -6,7 +6,7 @@ import express from "express";
 import type { Response } from "express";
 import type { Pool } from "pg";
 import type { WebEntityKind } from "../../contracts/catalog-web-v1.d.ts";
-import { catalogSearchHeader, pageCsp, siteHeader } from "./page.ts";
+import { catalogSearchHeader, pageCsp, siteHeader, siteHeaderWithAccountReturn } from "./page.ts";
 import { validCatalogKeyPart } from "./catalog-system-query.ts";
 import { isWebObjectKind, parseEntityPage, parseWebFilters, searchWebCatalog, webCatalogArchive, webEntityArchive } from "./catalog-web-query.ts";
 import { readPriceSnapshot } from "./procurement-query.ts";
@@ -58,8 +58,17 @@ export function createWebCatalogRouter(pool: Pool, now = () => new Date()) {
     }
     webShell(res, "集采专题");
   });
-  router.get(["/", "/catalog/search"], (_req, res) => { webShell(res, "骨科耗材查询", "catalog", undefined, catalogSearchHeader); });
-  router.get("/catalog/quotes/:priceId", (_req, res) => { webShell(res, "价格详情"); });
+  router.get(["/", "/catalog/search"], (req, res) => {
+    if (req.path !== "/" && req.path !== "/catalog/search") {
+      res.redirect(308, "/catalog/search" + req.originalUrl.slice(req.path.length));
+      return;
+    }
+    webShell(res, "骨科耗材查询", "catalog", undefined,
+      catalogSearchHeader(req.originalUrl === "/" ? undefined : req.originalUrl));
+  });
+  router.get("/catalog/quotes/:priceId", (req, res) => {
+    webShell(res, "价格详情", "catalog", undefined, siteHeaderWithAccountReturn(req.originalUrl));
+  });
   router.get("/api/v1/catalog/quotes/:priceId", async (req, res) => {
     const { priceId } = req.params;
     const { object_namespace, object_value } = req.query;
@@ -79,7 +88,7 @@ export function createWebCatalogRouter(pool: Pool, now = () => new Date()) {
       res.status(400).type("text").send("档案标识无效。");
       return;
     }
-    webShell(res, "耗材档案");
+    webShell(res, "耗材档案", "catalog", undefined, siteHeaderWithAccountReturn(req.originalUrl));
   });
   router.get("/catalog/entities/:kind/:value", (req, res) => {
     const { kind, value } = req.params;
@@ -87,7 +96,7 @@ export function createWebCatalogRouter(pool: Pool, now = () => new Date()) {
       res.status(400).type("text").send("档案标识无效。");
       return;
     }
-    webShell(res, entityTitles[kind]);
+    webShell(res, entityTitles[kind], "catalog", undefined, siteHeaderWithAccountReturn(req.originalUrl));
   });
   router.get("/api/v1/catalog/entities/:kind/:value", async (req, res) => {
     const { kind, value } = req.params;
