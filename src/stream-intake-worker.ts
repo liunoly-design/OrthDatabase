@@ -1,3 +1,4 @@
+import { stageProvincialPrices } from "./provincial-price-worker.ts";
 import { mkdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
@@ -98,7 +99,7 @@ async function commitChunk(client: PoolClient, id: string, scope: string, checks
 }
 
 export async function importStreamIntake(pool: Pool, dataDir: string, manifestPath: string, inputDir: string, signal?: AbortSignal) {
-  const { id, scope, binding, source, parserVersion, shard, records, derived, manifest } =
+  const { id, scope, binding, source, parserVersion, shard, records, derived, manifest, provincial } =
     await readStreamManifest(manifestPath);
   const input = await realpath(inputDir);
   const archive = join(dataDir, "mixed-replay");
@@ -176,6 +177,7 @@ export async function importStreamIntake(pool: Pool, dataDir: string, manifestPa
       `, [id]);
       staging = false;
     }
+    if (provincial) await stageProvincialPrices(client, id, source.version, provincial);
     const { rows: [status] } = await client.query(`
       SELECT id, state, source_count, expected, source_rows, imported, duplicate, missing, conflict, next_ordinal, next_offset
       FROM orth_governance.stream_intake_status WHERE id = $1

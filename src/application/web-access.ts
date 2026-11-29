@@ -37,6 +37,7 @@ export function featureForPath(path: string): WebFeature | undefined {
   if (under("/topics", "/procurement", "/api/v1/procurement")) return "procurement";
   if (under("/policies", "/api/v1/policies")) return "policies";
   if (under("/analysis", "/api/v1/analysis")) return "analysis";
+  if (under("/catalog/provincial-prices/compare", "/api/v1/catalog/provincial-prices/compare")) return "price_history";
   if (path === "/catalog/quotes" || path === "/api/v1/prices" ||
       /^\/api\/v1\/catalog\/archive\/[^/]+\/[^/]+\/[^/]+\/price-history$/.test(path) ||
       under("/catalog/systems", "/catalog/products", "/api/v1/catalog/systems",

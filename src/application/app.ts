@@ -1,3 +1,4 @@
+import { createProvincialPrices } from "./provincial-prices.ts";
 import { createPolicyAnalysisRouter } from "./policy-analysis.ts";
 import { createPolicyLibraryRouter } from "./policy-library.ts";
 import { createSpecificationQueryRouter } from "./specification-query.ts";
@@ -48,6 +49,7 @@ export function createApplicationApp(pool: Pool, options: ApplicationOptions = {
   app.use("/api/v1/prices", createPriceQueryRouter(pool));
   app.use("/api/v1/procurement", createProcurementQueryRouter(pool));
   app.use("/api/v1/catalog", createCatalogSystemQueryRouter(pool));
+  app.use(createProvincialPrices(pool));
 
   app.get("/prices", (req, res) => {
     const priceId = typeof req.query.price_id === "string" ? req.query.price_id.trim() : "";
