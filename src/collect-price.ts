@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
+import { archiveReplayFile } from "./replay-archive.ts";
 import { downloadOfficialDocument } from "./official-download.ts";
 import { saveAttachment, sha256 } from "./attachments.ts";
 import { attachmentRoot, connect } from "./database.ts";
@@ -115,13 +116,35 @@ export async function stageSpineAwardBatch(manifest: ImportManifest, document: B
 
 export async function stageAwardBatch(candidates: Candidate[], attachment: Buffer, databaseVariable: string, version: string) {
   if (!candidates.length) return;
+  const source = batchSource(candidates);
+  if (sha256(attachment) !== source.sha256) throw new Error("原表与导入清单的 SHA-256 不一致");
+  await saveAttachment(attachmentRoot(), source.sha256, attachment, source.attachment_format);
+  await stageBatchCandidates(candidates, databaseVariable, version, false);
+}
+
+function batchSource(candidates: Candidate[]) {
   const { source } = candidates[0];
   if (candidates.some(candidate => candidate.source.sha256 !== source.sha256 ||
       candidate.source.notice_url !== source.notice_url || candidate.source.attachment_url !== source.attachment_url)) {
     throw new Error("整批候选须来自同一正式通知及原件");
   }
-  if (sha256(attachment) !== source.sha256) throw new Error("原表与导入清单的 SHA-256 不一致");
-  await saveAttachment(attachmentRoot(), source.sha256, attachment, source.attachment_format);
+  return source;
+}
+
+export async function stageAwardBatchFile(candidates: Candidate[], path: string, databaseVariable: string, version: string) {
+  if (!candidates.length) return [];
+  const source = batchSource(candidates);
+  const archive = attachmentRoot();
+  await mkdir(archive, { recursive: true });
+  await archiveReplayFile(path, archive, {
+    name: "original." + (source.attachment_format ?? "xls"), sha256: source.sha256
+  }, 1024 ** 4);
+  return stageBatchCandidates(candidates, databaseVariable, version, true);
+}
+
+async function stageBatchCandidates(candidates: Candidate[], databaseVariable: string, version: string, reportConflicts: boolean) {
+  const source = candidates[0].source;
+  const receipts = [];
   const pool = connect(databaseVariable);
   try {
     const client = await pool.connect();
@@ -142,12 +165,25 @@ export async function stageAwardBatch(candidates: Candidate[], attachment: Buffe
               VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             `, [taskId, source.notice_url, source.attachment_url, source.sha256, source.sheet_name, source.row_number,
               skillVersion, version]);
-            await addCandidate(client, candidate);
+            let disposition: "created" | "reused";
+            try {
+              disposition = await addCandidate(client, candidate);
+            } catch (error) {
+              if (!reportConflicts || !(error instanceof ImportConflict)) throw error;
+              await client.query(`
+                UPDATE orth_governance.collection_task
+                SET status = 'failed', error = $2, conflict = $3, finished_at = clock_timestamp()
+                WHERE task_id = $1
+              `, [taskId, error.message, error.details]);
+              receipts.push({ task_id: taskId, price_id: candidate.price_id, disposition: "conflict" as const });
+              continue;
+            }
             await client.query(`
               UPDATE orth_governance.collection_task
               SET status = 'imported', candidate_id = $2, finished_at = clock_timestamp()
               WHERE task_id = $1
             `, [taskId, candidate.price_id]);
+            receipts.push({ task_id: taskId, price_id: candidate.price_id, disposition });
           }
           await client.query("COMMIT");
         } catch (error) {
@@ -161,4 +197,5 @@ export async function stageAwardBatch(candidates: Candidate[], attachment: Buffe
   } finally {
     await pool.end();
   }
+  return receipts;
 }

@@ -61,3 +61,5 @@ ORTH_WORKER_DATABASE_URL='<Worker 连接>' ORTH_DATA_DIR='<隔离留档目录>' 
 | 411 MiB 可控离线原件 | 留档并登记全部 430,964,736 字节。耗时 4.19 秒，Worker 峰值 RSS 131.4 MiB |
 
 耗时包含 Worker 重新流式校验原件和派生记录，峰值 RSS 由 macOS `/usr/bin/time -l` 记录。真实样本只验证流式暂存与来源坐标，UDI、27 位和价格业务解析及正式发布分别在后续任务验证。
+
+国家及联盟骨科采购原件的来源配置、价格候选与版次对照见[国家与联盟骨科集采原件回放](national-intake.md)。
