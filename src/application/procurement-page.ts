@@ -1,4 +1,4 @@
-import type { ProcurementEvent, ProcurementResponse } from "../../contracts/procurement-v1.d.ts";
+import type { ProcurementEvent, ProcurementExecutionResponse, ProcurementResponse } from "../../contracts/procurement-v1.d.ts";
 import { escapeHtml as h } from "../http.ts";
 import { siteHeader } from "./page.ts";
 import {
@@ -7,23 +7,7 @@ import {
 import type { ProcurementFilters } from "./procurement-query.ts";
 import { sportsPriceLabels, sportsPriceSubjects, sportsRound } from "../sports-procurement.ts";
 import { isTraumaRound } from "./price-query.ts";
-
-const eventLabels = {
-  submission: "申报",
-  official_award: "正式中选",
-  provisional_award: "拟中选公示",
-  transition: "过渡采购",
-  catalog_update: "清单更新",
-  historical_data_reporting: "历史采购数据填报",
-  demand_reporting: "采购需求量填报",
-  award_supplement: "原轮次增补",
-  agreement_signing: "三方协议签订",
-  annual_renewal: "年度续签",
-  local_execution: "地方执行",
-  product_information_maintenance: "产品信息维护",
-  product_information_confirmation: "产品信息及企业关系确认",
-  product_information_notice: "产品信息公示"
-} satisfies Record<ProcurementEvent["event_type"], string>;
+import { eventLabels, procurementExecutionPage, procurementNavigation } from "./procurement-execution-page.ts";
 
 function eventCard(event: ProcurementEvent) {
   const { evidence, effective_from: from, effective_to: to } = event;
@@ -68,7 +52,8 @@ function priceCard(price: ProcurementResponse["prices"][number]) {
   </article>`;
 }
 
-export function procurementPage(filters: ProcurementFilters, results: ProcurementResponse | null) {
+export function procurementPage(filters: ProcurementFilters, results: ProcurementResponse | null,
+  execution: ProcurementExecutionResponse | null = null, canViewPrices = true) {
   const { category, region, round_id, date } = filters;
   const spine = category === "骨科脊柱" || round_id === "GH-HD2022-1" || round_id === "national-spine-lens-sports-renewal-2026";
   const trauma = category === "骨科创伤" || isTraumaRound(round_id);
@@ -81,15 +66,17 @@ export function procurementPage(filters: ProcurementFilters, results: Procuremen
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>政策与执行价 · 骨科集采</title>
   <link rel="stylesheet" href="/assets/price-query/price.css">
+  <link rel="stylesheet" href="/assets/price-query/procurement.css">
   <script src="/assets/price-query/catalog-navigation.js" defer></script>
 </head><body>
   ${siteHeader}
-  <main>
-    <h1>${sports ? "运动医学采购历史" : "政策与执行价"}</h1>
-    <p><a href="/policies">进入政策文件库，搜索与下载全文</a>
-      · <a href="/procurement?category=骨科脊柱">骨科脊柱采购历史</a>
-      · <a href="/procurement?category=骨科创伤">骨科创伤采购历史</a>
-      · <a href="/procurement?category=运动医学">运动医学采购历史</a></p>
+  <main class="procurement-page">
+    <h1>${sports ? "运动医学采购历史" : execution ? h(execution.category) + "集采专题" : "政策与执行价"}</h1>
+    ${procurementNavigation(filters, execution)}
+    ${execution ? procurementExecutionPage(execution, filters, canViewPrices) : ""}
+    <section class="procurement-evidence" aria-labelledby="procurement-search">
+    <h2 id="procurement-search">查询政策与执行价</h2>
+    <p><a href="/policies">进入政策文件库，搜索与下载全文</a></p>
     <form action="/procurement" method="get" role="search" class="procurement-filters">
       <label>品类<input name="category" placeholder="如骨科脊柱或人工关节" value="${h(category ?? "")}" maxlength="200"></label>
       <label>地区<input name="region" placeholder="如湖南省" value="${h(region ?? "")}" maxlength="200"></label>
@@ -109,6 +96,7 @@ export function procurementPage(filters: ProcurementFilters, results: Procuremen
       <div><button type="submit">查询</button> <a href="/procurement">清除筛选</a></div>
     </form>
     <p>政策按公开日期回看，价格按当地执行日期核对。请使用结果中的品类、地区和轮次名称筛选。</p>
+    </section>
     ${results ? `<section aria-labelledby="prices">
       <h2 id="prices">执行价</h2>
       <p><a href="/catalog/quotes${quoteRound ? `?round_id=${encodeURIComponent(quoteRound)}` : ""}">按采购轮次查询已发布${spine || trauma || sports ? "价格" : "套价"}</a></p>

@@ -32,6 +32,12 @@ test("默认用户组、分组访问和后台变更记录使用同一套 Web 会
   const loginPage = await request("/topics");
   assert.equal(loginPage.status, 303);
   assert.equal(loginPage.headers.get("location"), "/login?next=%2Ftopics");
+  const topic = "/procurement?" + new URLSearchParams({ round_id: "GH-HD2024-1", region: "湖南省" });
+  const execution = "/api/v1/procurement/execution?round_id=GH-HD2024-1";
+  assert.equal((await request(execution)).status, 401);
+  const topicLogin = await request(topic);
+  assert.equal(topicLogin.status, 303);
+  assert.equal(new URL(topicLogin.headers.get("location")!, origin).searchParams.get("next"), topic);
 
   const email = "access@example.test";
   const registration = { email, intent: "register" };
@@ -62,7 +68,7 @@ test("默认用户组、分组访问和后台变更记录使用同一套 Web 会
   const group = await created.json();
   assert.equal((await request(api + "/admin/accounts/" + account.id, administrator, "PUT", { group_id: group.id })).status, 204);
   assert.deepEqual((await (await request(api + "/access", reader)).json()).permissions, restricted);
-  for (const path of ["/api/v1/policies", "/api/v1/procurement/topics", "/api/v1/account/favorites",
+  for (const path of ["/api/v1/policies", "/api/v1/procurement/topics", execution, topic, "/api/v1/account/favorites",
     "/API/V1/PRICES/", "/api/v1/catalog/prices/example/systems", "/catalog/prices/example/systems",
     "/api/v1/specifications/lookup", "/api/v1/catalog/systems", "/catalog/products"]) {
     const denied = await request(path, reader);
@@ -91,6 +97,8 @@ test("默认用户组、分组访问和后台变更记录使用同一套 Web 会
   assert.equal((await request("/analysis", reader)).status, 403);
   assert.equal((await request("/api/v1/analysis/files", reader)).status, 403);
   assert.equal((await request("/api/v1/procurement/topics", reader)).status, 200);
+  assert.equal((await request(execution, reader)).status, 200);
+  assert.equal((await request(topic, reader)).status, 200);
   assert.equal((await request("/api/v1/catalog/systems", administrator)).status, 200);
 
   const changed = { page_size: 13, archive_limit: 2 };

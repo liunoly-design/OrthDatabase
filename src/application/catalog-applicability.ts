@@ -12,7 +12,7 @@ export const validDay = (value: string | null | undefined): value is string =>
 
 const nextDay = (day: string) => new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10);
 const earliestDay = (...days: (string | null | undefined)[]) => days.filter(validDay).sort()[0] ?? null;
-const executionIsOpen = (event: ProcurementEvent) =>
+export const executionIsOpen = (event: ProcurementEvent) =>
   event.evidence.execution_end_kind === "until_further_notice" && !!event.evidence.execution_end_basis?.trim();
 
 export async function loadCatalogApplicability(db: Pick<PoolClient, "query">, date: string, region: string | null) {

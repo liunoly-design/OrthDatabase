@@ -9,12 +9,15 @@ import { createCatalogSystemPageRouter } from "./catalog-system-page.ts";
 import { createCatalogSystemQueryRouter } from "./catalog-system-query.ts";
 import { createCatalogProductRouter } from "./catalog-product-query.ts";
 import { createWebCatalogRouter, webShell } from "./catalog-web.ts";
+import { beijingQueryDay } from "./catalog-applicability.ts";
 import { createFeedbackIntake, parseFeedbackContext } from "./feedback.ts";
 import { pageCsp, publicPage, webPageForRequest } from "./page.ts";
 import { pricePage } from "./price-page.ts";
 import { createPriceQueryRouter } from "./price-query.ts";
 import { procurementPage } from "./procurement-page.ts";
-import { createProcurementQueryRouter, procurementFilters, queryProcurement } from "./procurement-query.ts";
+import { queryProcurementExecution, resolveProcurementRound } from "./procurement-execution.ts";
+import { createProcurementQueryRouter, procurementFilters, queryProcurement, readPriceSnapshot } from "./procurement-query.ts";
+import { canReadPriceHistory } from "./web-access.ts";
 import { createWebAccountRouter, type WebAccountOptions } from "./web-account.ts";
 import { authorizeGuestQuote, isWebGuest } from "./web-guest-access.ts";
 
@@ -46,7 +49,7 @@ export function createApplicationApp(pool: Pool, options: ApplicationOptions = {
   app.use(createPolicyAnalysisRouter(pool));
   app.use("/api/v1/specifications", createSpecificationQueryRouter(pool));
   app.use("/api/v1/prices", createPriceQueryRouter(pool));
-  app.use("/api/v1/procurement", createProcurementQueryRouter(pool));
+  app.use("/api/v1/procurement", createProcurementQueryRouter(pool, options.catalogNow));
   app.use("/api/v1/catalog", createCatalogSystemQueryRouter(pool));
 
   app.get("/prices", (req, res) => {
@@ -71,7 +74,13 @@ export function createApplicationApp(pool: Pool, options: ApplicationOptions = {
       res.status(400).send(webPageForRequest(res, procurementPage({}, null), req.originalUrl));
       return;
     }
-    res.send(webPageForRequest(res, procurementPage(filters, await queryProcurement(pool, filters)), req.originalUrl));
+    const round = resolveProcurementRound(filters);
+    const date = filters.date ?? beijingQueryDay(options.catalogNow?.() ?? new Date());
+    const { results, execution } = await readPriceSnapshot(pool, async reader => ({
+      results: await queryProcurement(reader, filters),
+      execution: round && await queryProcurementExecution(reader, round, date)
+    }));
+    res.send(webPageForRequest(res, procurementPage(filters, results, execution, canReadPriceHistory(res)), req.originalUrl));
   });
 
   app.use("/assets/price-query/catalog-web", express.static(assets + "/catalog-web", {

@@ -38,6 +38,14 @@ export interface ProcurementEvent {
     attachments?: ProcurementSource[];
     referenced_award_event_id?: string;
     predecessor_rounds?: { round_id: string; title: string; evidence: ProcurementSource }[];
+    topic_timing?: {
+      start_on?: string;
+      end_on_exclusive?: string;
+      start_time?: string;
+      deadline_time?: string;
+      start_source?: ProcurementSource;
+      end_source?: ProcurementSource;
+    };
   };
 }
 
@@ -60,4 +68,39 @@ export interface ProcurementTopicsResponse {
       coverage: { region: string; granularity: string; price_count: number }[];
     }[];
   }[];
+}
+
+export type ProcurementPriceCoverage = ProcurementTopicsResponse["topics"][number]["rounds"][number]["coverage"][number];
+export type ProcurementExecutionStatus = "active" | "upcoming" | "ended" | "unverified";
+
+export interface ProcurementTimelineEvent {
+  event: ProcurementEvent;
+  start_on: string | null;
+  end_on_exclusive: string | null;
+  start_time?: string;
+  deadline_time?: string;
+  start_source: ProcurementSource;
+  end_source: ProcurementSource;
+  end_basis?: string;
+  open_end: boolean;
+}
+
+export interface ProcurementExecutionScope {
+  region: string;
+  status: ProcurementExecutionStatus;
+  has_execution_evidence: boolean;
+  price_disclosure: ProcurementEvent["price_disclosure"];
+  price_coverage: ProcurementPriceCoverage[];
+  timeline: ProcurementTimelineEvent[];
+}
+
+export interface ProcurementExecutionResponse {
+  contract_version: 1;
+  category: string;
+  round_id: string;
+  date: string;
+  timeline: ProcurementTimelineEvent[];
+  national_prices: ProcurementPriceCoverage[];
+  provinces: (ProcurementExecutionScope & { local_scopes: ProcurementExecutionScope[] })[];
+  other_regions: ProcurementExecutionScope[];
 }

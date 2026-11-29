@@ -41,6 +41,7 @@ try {
     feedbackMigration, "023-collection-monitor.sql", "024-survey-ledger.sql",
     "025-monitor-reconciliation.sql", "026-survey-notices.sql", "027-price-search-indexes.sql", "028-joint-history.sql", "029-system-award-supplements.sql", "030-public-price-version-evidence.sql", "031-spine-history.sql", "032-trauma-history.sql", "033-trauma-prices.sql", "034-sports-history.sql", "035-sports-prices.sql", "036-sports-search.sql", "037-sports-first-round-stages.sql", "038-sports-jiangsu-period.sql", "039-sports-supply-versions.sql", "040-web-email-account.sql", "041-official-price-correction-lineage.sql", "042-web-access-groups.sql", "043-web-guest-archives.sql",
     "044-policy-effect.sql",
+    "045-procurement-execution-evidence.sql",
     "046-nhsa-monthly-preflight.sql",
     "047-stream-intake.sql"]) {
     if (applied.has(filename)) continue;

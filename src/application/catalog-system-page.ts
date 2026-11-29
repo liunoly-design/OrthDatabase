@@ -174,7 +174,7 @@ export function createCatalogSystemPageRouter(pool: Pool) {
     const pending = round === "national-spine-lens-sports-renewal-2026";
     const trauma = isTraumaRound(round);
     const sports = round === sportsRound;
-    const region = (trauma || sports) && typeof req.query.region === "string" ? req.query.region : "";
+    const region = typeof req.query.region === "string" ? req.query.region : "";
     const object = req.query.object === "system" || req.query.object === "component" ? req.query.object : "";
     const sportsBasis = sports && typeof req.query.sports_basis === "string" ? req.query.sports_basis : "";
     const filters = { q, ...(round && { round_id: round }), ...(object && { object }), ...(region && { region }),
@@ -220,8 +220,8 @@ export function createCatalogSystemPageRouter(pool: Pool) {
           <option value="LH-HD2023-12">创伤省际联盟共同接续</option>
           <option value="trauma-jjj-renewal-2026">创伤京津冀接续进度</option>
         </datalist>
-        ${trauma || sports ? `<label for="quote-region">地区</label>
-          <input id="quote-region" name="region" value="${h(region)}" maxlength="200" placeholder="如青海省">` : ""}
+        <label for="quote-region">地区</label>
+        <input id="quote-region" name="region" value="${h(region)}" maxlength="200" placeholder="如青海省">
         ${sports ? `<label for="quote-sports-basis">价格来源</label>
           <select id="quote-sports-basis" name="sports_basis">
             <option value="">全部</option>

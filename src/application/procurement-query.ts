@@ -2,6 +2,8 @@ import express from "express";
 import { queryProcurementTopics } from "./procurement-topics.ts";
 import type { Pool, PoolClient } from "pg";
 import type { ProcurementResponse } from "../../contracts/procurement-v1.d.ts";
+import { beijingQueryDay } from "./catalog-applicability.ts";
+import { queryProcurementExecution, resolveProcurementRound } from "./procurement-execution.ts";
 
 const pageSize = 30;
 const filterNames = ["category", "region", "round_id", "date", "after"] as const;
@@ -23,7 +25,7 @@ export function procurementFilters(query: express.Request["query"]): Procurement
 }
 
 export async function queryProcurement(
-  pool: Pool, { category, region, round_id, date, after }: ProcurementFilters
+  pool: Pick<Pool, "query">, { category, region, round_id, date, after }: ProcurementFilters
 ): Promise<ProcurementResponse> {
   const { rows: [{ events, prices }] } = await pool.query<Pick<ProcurementResponse, "events" | "prices">>(`
     SELECT (
@@ -94,9 +96,19 @@ export async function queryProcurementPriceContexts(pool: Pick<Pool, "query">, p
   return new Map(rows.map(({ price_id, execution, applicable_to }) => [price_id, { execution, applicable_to }]));
 }
 
-export function createProcurementQueryRouter(pool: Pool) {
+export function createProcurementQueryRouter(pool: Pool, now = () => new Date()) {
   const router = express.Router();
   router.get("/topics", async (_req, res) => { res.json(await queryProcurementTopics(pool)); });
+  router.get("/execution", async (req, res) => {
+    const filters = procurementFilters(req.query);
+    const round = filters?.round_id && resolveProcurementRound(filters);
+    if (!filters || !round) {
+      res.status(400).json({ error: "invalid_procurement_round" });
+      return;
+    }
+    const date = filters.date ?? beijingQueryDay(now());
+    res.json(await readPriceSnapshot(pool, reader => queryProcurementExecution(reader, round, date)));
+  });
   router.get("/", async (req, res) => {
     const filters = procurementFilters(req.query);
     if (!filters) {

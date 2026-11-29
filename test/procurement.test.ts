@@ -8,11 +8,137 @@ import { test, type TestContext } from "node:test";
 import { promisify } from "node:util";
 import { gunzipSync } from "node:zlib";
 import { JSDOM } from "jsdom";
-import type { ProcurementResponse } from "../contracts/procurement-v1.d.ts";
+import type { ProcurementExecutionResponse, ProcurementResponse } from "../contracts/procurement-v1.d.ts";
 import { createApplicationApp } from "../src/application/app.ts";
 import { sha256 } from "../src/attachments.ts";
 import { createGovernanceApi, governanceApiPath } from "../src/governance-api.ts";
 import { testDatabase } from "./postgres.ts";
+
+test("四专题时间线及地区执行共用正式证据，子范围和价格披露各自保留", async t => {
+  const database = await testDatabase(t);
+  await database.migrate();
+  const application = await database.login("orth_application");
+  const app = await listen(t, createApplicationApp(application.pool, {
+    catalogNow: () => new Date("2026-04-30T16:00:00Z")
+  }));
+  const topic = async (round_id: string, filters: Record<string, string> = {}): Promise<ProcurementExecutionResponse> => {
+    const response = await fetch(app + "/api/v1/procurement/execution?" + new URLSearchParams({ round_id, ...filters }));
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const province = (data: ProcurementExecutionResponse, region: string) => {
+    const result = data.provinces.find(scope => scope.region === region);
+    assert.ok(result, region);
+    return result;
+  };
+  const joint = await topic("GH-HD2024-1");
+  assert.equal(joint.date, "2026-05-01");
+  assert.equal(joint.provinces.length, 34);
+  const submission = joint.timeline.find(({ event }) => event.event_type === "submission");
+  assert.deepEqual([submission?.start_on, submission?.start_time, submission?.deadline_time], ["2024-05-21", "08:30", "10:00"]);
+  assert.match(submission?.start_source.url ?? "", /downfile.jsp/);
+  assert.equal(joint.timeline.find(({ event }) => event.event_type === "official_award")?.event.announced_on, "2024-05-24");
+  assert.equal(province(joint, "重庆市").status, "active");
+  assert.deepEqual([
+    province(joint, "湖南省").status, province(joint, "湖南省").price_disclosure, province(joint, "湖南省").price_coverage
+  ], ["active", "disclosed", []]);
+  for (const [date, status] of [["2024-10-14", "upcoming"], ["2024-10-15", "active"], ["2027-10-15", "ended"]]) {
+    assert.equal(province(await topic("GH-HD2024-1", { date }), "湖南省").status, status);
+  }
+  const beforeNotice = province(await topic("GH-HD2024-1", { date: "2024-09-18" }), "湖南省");
+  assert.equal(beforeNotice.status, "unverified");
+  assert.deepEqual(beforeNotice.timeline, []);
+  const qinghai = province(await topic("GH-HD2021-1", { date: "2023-04-20" }), "青海省");
+  assert.equal(qinghai.status, "active");
+  assert.equal(qinghai.price_disclosure, "not_disclosed");
+  assert.equal(qinghai.timeline[0].end_on_exclusive, "2024-04-20");
+  assert.match(qinghai.timeline[0].start_source.url, /c_1211635695/);
+
+  const spine = await topic("GH-HD2022-1");
+  const beijing = province(spine, "北京市");
+  const rollout = beijing.timeline.find(({ event }) => event.event_type === "local_execution");
+  assert.equal(beijing.status, "ended");
+  assert.equal(rollout?.start_on, "2023-04-30");
+  assert.equal(rollout?.event.effective_from, "2023-04-24", "旧价适用起日沿用原口径");
+  assert.match(rollout?.start_source.url ?? "", /3065587/);
+  assert.equal(province(await topic("GH-HD2022-1", { date: "2026-09-04" }), "吉林省").status, "unverified");
+  assert.equal(province(spine, "西藏自治区").status, "unverified");
+
+  const trauma = await topic("LH-HD2023-12", { date: "2025-08-01" });
+  const hubei = province(trauma, "湖北省");
+  assert.equal(hubei.status, "active");
+  assert.equal(hubei.price_disclosure, "not_disclosed");
+  assert.match(hubei.timeline[0].start_source.url, /202407170933265384.pdf/);
+  const jjj = await topic("trauma-jjj-3n-2022", { date: "2022-04-28" });
+  assert.equal(jjj.timeline.find(({ event }) => event.event_type === "official_award")?.event.announced_on, "2022-04-28");
+  assert.match(jjj.timeline.find(({ event }) => event.event_type === "official_award")?.event.source.url ?? "", /tjmpc.cn/);
+
+  const sports = await topic("GH-HD2023-1", { date: "2025-01-24" });
+  const guangdong = province(sports, "广东省");
+  assert.equal(guangdong.status, "unverified");
+  assert.equal(guangdong.has_execution_evidence, false);
+  assert.deepEqual(guangdong.local_scopes.map(scope => [scope.region, scope.status, scope.price_disclosure]),
+    [["广东省深圳市", "active", "disclosed"]]);
+  assert.equal(province(sports, "江苏省").price_disclosure, "disclosed");
+  assert.equal(province(sports, "江苏省").timeline.find(({ event }) => event.event_type === "award_supplement")?.end_on_exclusive,
+    "2026-06-01");
+  const renew = await topic("national-spine-lens-sports-renewal-2026", { category: "运动医学" });
+  assert.equal(renew.category, "运动医学");
+  assert.ok(renew.provinces.every(scope => scope.status === "unverified"));
+  assert.equal((await fetch(app + "/api/v1/procurement/execution?round_id=GH-HD2024-1&category=运动医学")).status, 400);
+
+  const html = await fetch(app + "/procurement?" + new URLSearchParams({
+    round_id: "LH-HD2023-12", region: "湖北省", date: "2025-08-01"
+  })).then(response => response.text());
+  const { document } = new JSDOM(html).window;
+  const allTiles = [...document.querySelectorAll<HTMLAnchorElement>(".procurement-map a")];
+  assert.equal(allTiles.length, trauma.provinces.length);
+  assert.equal(new Set(allTiles.map(tile => tile.dataset.region)).size, allTiles.length);
+  for (const tile of allTiles) {
+    const row = [...document.querySelectorAll<HTMLTableRowElement>(".procurement-list tr")].find(row =>
+      row.dataset.region === tile.dataset.region);
+    assert.equal(tile.dataset.status, row?.dataset.status);
+    assert.equal(tile.getAttribute("href"), row?.querySelector("a")?.getAttribute("href"));
+  }
+  const detail = document.querySelector(".procurement-region-detail");
+  assert.match(detail?.textContent ?? "", /执行中/);
+  assert.match(detail?.textContent ?? "", /公告未公开价格/);
+  assert.ok(detail?.querySelector('a[href="https://hbyxjzcg.cn/work/show24920.html"]'));
+});
+
+test("明确的替代公告同时更新地区状态与旧节点止日出处", async t => {
+  const database = await testDatabase(t);
+  await database.migrate();
+  await database.owner.query(`
+    INSERT INTO orth_catalog.procurement_event
+      (event_id, round_id, region, event_type, announced_on, effective_from, effective_to,
+       summary, price_disclosure, publisher, notice_title, notice_url, notice_location, evidence)
+    VALUES
+      ('topic-old', 'GH-HD2024-1', '上海市', 'local_execution', '2026-01-01', '2026-02-01', NULL,
+       '自执行日起至另行通知', 'not_disclosed', '验收', '原公告', 'https://example.test/old', '第一段',
+       '{"execution_end_kind":"until_further_notice","execution_end_basis":"第二段"}'),
+      ('topic-new', 'GH-HD2024-1', '上海市', 'local_execution', '2026-07-01', '2026-09-01', '2026-10-01',
+       '从9月1日起替代原安排', 'not_disclosed', '验收', '替代公告', 'https://example.test/replacement', '第一段',
+       '{"replaces_execution_event_id":"topic-old"}')
+  `);
+  const role = await database.login("orth_application");
+  const app = await listen(t, createApplicationApp(role.pool));
+  async function shanghai(date: string) {
+    const response = await fetch(app + "/api/v1/procurement/execution?round_id=GH-HD2024-1&date=" + date);
+    const result: ProcurementExecutionResponse = await response.json();
+    const scope = result.provinces.find(item => item.region === "上海市");
+    assert.ok(scope);
+    return scope;
+  }
+  const beforeNotice = await shanghai("2026-04-01");
+  assert.equal(beforeNotice.status, "active");
+  assert.equal(beforeNotice.timeline[0].end_on_exclusive, null);
+  const beforeReplacement = await shanghai("2026-08-01");
+  assert.equal(beforeReplacement.status, "active");
+  assert.equal(beforeReplacement.timeline[0].end_on_exclusive, "2026-09-01");
+  assert.equal(beforeReplacement.timeline[0].end_source.url, "https://example.test/replacement");
+  assert.equal((await shanghai("2026-10-01")).status, "ended");
+});
 
 test("按地区和日期查询人工关节政策，保留国家与地方各自出处", async (t) => {
   const database = await testDatabase(t);
@@ -240,6 +366,12 @@ test("两地金额由真实原件导入、复核和发布，各自按执行日�
   assert.doesNotMatch(html, /#page=1#/);
   assert.match(html, /show14438\.html/);
   assert.doesNotMatch(html, /湖南省医疗保障局/);
+  const executionPage = new JSDOM(html).window.document;
+  const regionalPrices = executionPage.querySelector<HTMLAnchorElement>(".procurement-region-detail a[href^='/catalog/quotes?']");
+  assert.ok(regionalPrices);
+  const scopedQuotes = new JSDOM(await fetch(base + regionalPrices.getAttribute("href")).then(response => response.text())).window.document;
+  assert.ok(scopedQuotes.querySelector(`a[href*="${fujianId}"]`));
+  assert.equal(scopedQuotes.querySelector(`a[href*="${hunanId}"]`), null);
 
   const quotePage = await fetch(`${base}/catalog/quotes?${new URLSearchParams({ q: "天津正天" })}`);
   assert.equal(quotePage.status, 200);

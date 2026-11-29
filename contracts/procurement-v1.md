@@ -1,6 +1,6 @@
 # 政策与执行价查询契约 v1
 
-访客 Web 使用 `/procurement`。免登录 API 为 `GET /api/v1/procurement`，只读正式区的 `orth_catalog.procurement_event_v1` 和 `orth_catalog.procurement_price_v1`。响应字段见 [procurement-v1.d.ts](procurement-v1.d.ts)。原查价接口继续提供价格详情、分享编码和版本证据。
+Web 从 `/topics` 进入专题，`/procurement` 提供按轮次和地区查询。`GET /api/v1/procurement` 只读正式区的 `orth_catalog.procurement_event_v1` 和 `orth_catalog.procurement_price_v1`。启用 Web 账号的环境下，专题页面和采购 API 均需用户组授予集采专题权限。原查价接口继续提供价格详情、分享编码和版本证据。响应字段见 [procurement-v1.d.ts](procurement-v1.d.ts)。
 
 ## 查询条件
 
@@ -23,3 +23,11 @@
 - `applicable_to` 是本查询已知的最早排他止日，依据价格记录、同一地方执行政策的止日或正式更正链中最早的后继生效日。价格自身的 `effective_to` 沿用 v1 价格契约。两者均可为空。更正追溯到某条价格的起日或更早时，该条价格无适用日期，仍可通过原编码核对其历史记录。当前数据覆盖以发布区记录为准。
 
 迁移 `007-procurement-events.sql` 发布已核查的政策节点。价格继续通过采集、复核和发布入库。首次关联核对采购轮次、地区、生效起日和地方执行公告 URL。引用国家结果的地方价格须匹配所引用的正式结果出处。正式更正如有自己的地方执行依据，优先使用该依据。地区和轮次相同且起日在原执行期内的后继价格，可沿已发布的更正关系继承原地方执行依据。金额和新日期的更正出处仍由该价格记录单独提供。
+
+## 专题时间线与地区执行
+
+`GET /api/v1/procurement/execution` 必须提供已收录的 `round_id`，可指定同属该轮的 `category` 及 `date`。查询日默认使用北京时间当日。返回截至该日已公开的证据，包括已公布的未来执行安排。执行状态用已核验的起止日、开放效期或明确的替代关系判断。只有起日时，该日以后标为待核验，直至补齐效力依据。
+
+地图与列表共用 `provinces`。市级等子范围保留独立状态和依据，列于 `local_scopes`。全国已发布价格与各地区价格分列。价格披露依据对应地区的官方文件，`price_coverage` 单独统计本库已发布价格，包含历史且不受查询日限制。证据及已入库价格保留各自的适用范围。
+
+迁移 `045-procurement-execution-evidence.sql` 补充了已核验的招采和执行节点。公告同时含多个日期时，`evidence.topic_timing` 保存专题采用的日期及原文定位，既有价格适用字段继续采用原口径。

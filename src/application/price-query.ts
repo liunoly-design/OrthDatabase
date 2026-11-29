@@ -140,8 +140,7 @@ export function quoteSearchConditions(query: express.Request["query"]) {
   if (object !== undefined && object !== "" && object !== "system" && object !== "component") return null;
   const sports = query.round_id === sportsRound;
   if (object === "component" && query.round_id !== "GH-HD2022-1" && !isTraumaRound(query.round_id) && !sports) return null;
-  return searchConditions({ q: query.q, round_id: query.round_id, after: query.after,
-    ...((sports || isTraumaRound(query.round_id)) && { region: query.region }),
+  return searchConditions({ q: query.q, round_id: query.round_id, after: query.after, region: query.region,
     ...(sports && { sports_basis: query.sports_basis }) });
 }
 
