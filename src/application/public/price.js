@@ -1,4 +1,9 @@
 (async () => {
+  if (document.body.hasAttribute("data-web-access-page")) {
+    window.addEventListener("pageshow", event => {
+      if (event.persisted) window.location.reload();
+    });
+  }
   const prefix = "/prices/";
   if (!location.pathname.startsWith(prefix)) return;
   const pricePath = location.pathname.slice(prefix.length).replace(/\/$/, "");

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
+import { accountTokenDigest, issueWebKey } from "../src/application/account-key.ts";
 import { createApplicationApp } from "../src/application/app.ts";
-import type { WebCatalogArchive, WebCatalogSearch, WebEntityArchive } from "../contracts/catalog-web-v1.d.ts";
+import type { WebCatalogArchive, WebCatalogPriceHistory, WebCatalogSearch, WebEntityArchive } from "../contracts/catalog-web-v1.d.ts";
 import { httpBase } from "./catalog-integration.ts";
 import { review, sample, seedWebCatalog } from "./catalog-web-fixture.ts";
 import { testDatabase } from "./postgres.ts";
@@ -716,4 +717,79 @@ test("同一已核验表结构的另一已发布批次也列入厂家档案", as
     items.push(...docket.items);
   }
   assert.ok(items.some(item => item.key.namespace === nextNamespace && item.key.value === productCode));
+});
+
+test("当前查价用已核验旧医保码和旧证号定位并标注，失去当前关联后保留旧档案", async t => {
+  let now = new Date("2026-11-29T02:00:00Z");
+  const { search, archive } = await start(t, [], () => now);
+  const fixture = sample.specifications.find(row => row.key.value === "7d1c83c1-da96-11e9-953f-fa163e0a8baf")!;
+  const oldRegistration = "国械注准20173460995";
+  const current = { view: "current", kind: "products", specification: "154mm" };
+  const insurance = await search({ ...current, insurance: oldSupplyCode });
+  assert.deepEqual(insurance.items.map(row => row.key), [fixture.key]);
+  assert.deepEqual(insurance.items[0].historical_matches?.map(match => [match.kind, match.value]), [["insurance", oldSupplyCode]]);
+  const certificate = await search({ ...current, q: oldRegistration });
+  assert.deepEqual(certificate.items.map(row => row.key), [fixture.key]);
+  assert.deepEqual(certificate.items[0].historical_matches?.map(match => [match.kind, match.value]), [["registration", oldRegistration]]);
+  assert.match(certificate.items[0].historical_matches?.[0].source.location ?? "", /产品表/);
+  const official = await search({ ...current, insurance: code });
+  assert.equal(official.items[0].historical_matches, undefined);
+  now = new Date("2030-01-01T02:00:00Z");
+  assert.deepEqual((await search({ ...current, registration: oldRegistration })).items, []);
+  assert.equal((await archive("/product_spec/" + fixture.key.namespace + "/" + fixture.key.value)).object.key.value, fixture.key.value);
+});
+
+test("档案默认只含当前价格，授权沿革按执行日区分状态并沿用旧报价编码", async t => {
+  let now = new Date("2024-10-13T02:00:00Z");
+  const { owner, appRole } = await start(t);
+  const origin = "https://orth.example.test";
+  const base = await httpBase(t, createApplicationApp(appRole, { origin, catalogNow: () => now }));
+  const archiveUrl = "/api/v1/catalog/archive" + systemPath;
+  const historyUrl = archiveUrl + "/price-history";
+  const regionalId = "aj_8ccf6bc8657afcaaa14a3a3e901056fc";
+  const key = issueWebKey();
+  await owner.query(`
+    WITH created AS (INSERT INTO orth_app.account(display_name) VALUES ('沿革读者') RETURNING account_id)
+    INSERT INTO orth_app.web_key(account_id,key_digest) SELECT account_id,$1 FROM created`, [accountTokenDigest(key)]);
+  const started = await fetch(base + "/api/v1/account/session", {
+    method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ key })
+  });
+  assert.equal(started.status, 200);
+  const cookie = started.headers.getSetCookie()[0].split(";")[0];
+  const authorized = (path: string) => fetch(base + path, { headers: { cookie } });
+  const history = async (path = historyUrl) => {
+    const result = await authorized(path);
+    assert.equal(result.status, 200);
+    assert.equal(result.headers.get("cache-control"), "private, no-store");
+    return await result.json() as WebCatalogPriceHistory;
+  };
+
+  assert.equal((await fetch(base + historyUrl)).status, 401);
+  const defaultArchive: WebCatalogArchive = await (await authorized(archiveUrl)).json();
+  assert.deepEqual(defaultArchive.object.current_prices?.regional, []);
+  assert.ok(!defaultArchive.price_records?.some(record => record.price_id === regionalId));
+  assert.equal("price_history" in defaultArchive, false);
+
+  const upcoming = (await history()).records.find(record => record.price_id === regionalId);
+  assert.deepEqual([upcoming?.status, upcoming?.amount, upcoming?.unit, upcoming?.subject_kind, upcoming?.service_fee_basis],
+    ["upcoming", "5896.00", "元/套", "kit_category", sample.prices.find(price => price.price_id === regionalId)?.service_fee_basis]);
+  assert.match(upcoming?.source?.location ?? "", / · /);
+  assert.ok(upcoming?.periods.some(period => period.region === "湖南省" && period.effective_from === "2024-10-15"));
+
+  now = new Date("2024-10-14T16:00:00Z");
+  assert.equal((await history()).records.find(record => record.price_id === regionalId)?.status, "current");
+  now = new Date("2027-10-14T16:00:00Z");
+  assert.equal((await history()).records.find(record => record.price_id === regionalId)?.status, "historical");
+  const component = await history("/api/v1/catalog/archive/component/gh-hd2024-1/" + productCode + "/price-history");
+  assert.equal(component.records.find(record => record.price_id === "cp_hb_gh_hd2024_1_9734")?.status, "unverified");
+
+  await owner.query("UPDATE orth_app.web_access_group SET permissions = jsonb_set(permissions,'{price_history}','false') WHERE is_default");
+  assert.equal((await authorized(historyUrl)).status, 403);
+  assert.equal((await authorized(archiveUrl)).status, 200);
+  const byId = await authorized("/api/v1/catalog/quotes/" + regionalId);
+  assert.equal(byId.status, 200);
+  const original = await byId.json();
+  assert.equal(original.amount, "5896.00");
+  assert.ok(original.attachment.location);
+  assert.equal(original.published_versions, undefined);
 });

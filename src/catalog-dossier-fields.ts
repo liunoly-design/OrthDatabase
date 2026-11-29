@@ -12,7 +12,7 @@ export const dossierFields = {
   },
   certificate: {
     number: "注册证号", product: "注册证产品名称", registrant: "注册人", status: "证照状态", version: "证书版本",
-    validity: "注册证有效期", historical: "历史证号", component: "关联部件证照", source: "公开登记出处"
+    validity: "注册证有效期", historical: "历史证号", component: "关联部件证照"
   },
   identifiers: {
     scheme: "编码体系", code: "编码值", status: "编码状态", scope: "适用范围", version: "版本／时期", related: "关联编码"

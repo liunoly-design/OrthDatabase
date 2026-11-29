@@ -1,5 +1,6 @@
 import { feedbackFormPath } from "../feedback-contract.ts";
 import express from "express";
+import type { Request, Response } from "express";
 import type { Pool } from "pg";
 import type {
   CatalogKey, CatalogList, CatalogPrice, CatalogStatus, CatalogSystemSummary
@@ -7,7 +8,7 @@ import type {
 import type { PriceSearchResult } from "../../contracts/price-v1.d.ts";
 import { escapeHtml as h } from "../http.ts";
 import { catalogPricePeriod } from "./catalog-period.ts";
-import { publicPage, searchStatus } from "./page.ts";
+import { publicPage, searchStatus, webPageForRequest } from "./page.ts";
 import {
   priceExecutionDisclosure, pricePolicyLinks, priceSubjectLabels, procurementPricePeriod
 } from "./price-card.ts";
@@ -131,10 +132,12 @@ function detailPage(
 
 export function createCatalogSystemPageRouter(pool: Pool) {
   const router = express.Router();
+  const render = (req: Request, res: Response, title: string, content: string) =>
+    webPageForRequest(res, catalogPage(title, content), req.originalUrl);
   router.get("/systems", async (req, res) => {
     const filters = systemFilters(req.query);
     if (!filters) {
-      res.status(400).send(catalogPage("按系统查", `<p class="state state-error" role="alert">查询条件无效，请检查输入。</p>
+      res.status(400).send(render(req, res, "按系统查", `<p class="state state-error" role="alert">查询条件无效，请检查输入。</p>
         <p><a href="${systemsPath}">返回按系统查</a></p>`));
       return;
     }
@@ -145,7 +148,7 @@ export function createCatalogSystemPageRouter(pool: Pool) {
       ...(namespace !== undefined && { namespace }),
       ...(status !== undefined && { status })
     };
-    res.send(catalogPage("按系统查", `
+    res.send(render(req, res, "按系统查", `
       <p><a href="/catalog/quotes">按企业或类别查套价</a></p>
       <form action="${systemsPath}" method="get" role="search" data-catalog-search>
         <label for="system-query">系统名称或编码</label>
@@ -196,7 +199,7 @@ export function createCatalogSystemPageRouter(pool: Pool) {
     const title = sports ? "运动医学中选价格" : trauma ? "创伤部件价格沿革" : spine || pending ? "脊柱历史中选价" : "查询套价";
     const category = sports ? "运动医学" : trauma ? "骨科创伤" : spine || pending ? "骨科脊柱" : "人工关节";
     const policy = new URLSearchParams({ category, ...(round && { round_id: round }) });
-    res.send(catalogPage(title, `
+    res.send(render(req, res, title, `
       ${sports ? "" : `<p><a href="${systemsPath}">按名称或编码查具体系统</a></p>`}
       <p><a href="/procurement?${h(policy.toString())}">查看${category}政策与官方附件</a>
         ${sports ? ' · <a href="/procurement?category=运动医学">全部运动医学进度</a>' :
@@ -258,7 +261,7 @@ export function createCatalogSystemPageRouter(pool: Pool) {
   router.get("/systems/:namespace/:value", async (req, res) => {
     const { namespace, value } = req.params;
     if (!validCatalogKeyPart(namespace) || !validCatalogKeyPart(value)) {
-      res.status(400).send(catalogPage("系统详情", `<p class="state state-error" role="alert">系统编码无效。</p><p><a href="${systemsPath}">返回按系统查</a></p>`));
+      res.status(400).send(render(req, res, "系统详情", `<p class="state state-error" role="alert">系统编码无效。</p><p><a href="${systemsPath}">返回按系统查</a></p>`));
       return;
     }
     const result = await readPriceSnapshot(pool, async reader => {
@@ -269,16 +272,16 @@ export function createCatalogSystemPageRouter(pool: Pool) {
       return { detail, components, contexts };
     });
     if (!result) {
-      res.status(404).send(catalogPage("系统详情", `<p class="state state-info">暂无这条已发布系统。</p><p><a href="${systemsPath}">返回按系统查</a></p>`));
+      res.status(404).send(render(req, res, "系统详情", `<p class="state state-info">暂无这条已发布系统。</p><p><a href="${systemsPath}">返回按系统查</a></p>`));
       return;
     }
-    res.send(detailPage(result.detail, result.components, result.contexts));
+    res.send(webPageForRequest(res, detailPage(result.detail, result.components, result.contexts), req.originalUrl));
   });
   router.get("/prices/:priceId/systems", async (req, res) => {
     const filters = priceSystemFilters(req.query);
     const { priceId } = req.params;
     if (!filters || !validCatalogKeyPart(priceId)) {
-      res.status(400).send(catalogPage("报价关联的具体系统", `<p class="state state-error" role="alert">查询条件无效，请检查输入。</p>
+      res.status(400).send(render(req, res, "报价关联的具体系统", `<p class="state state-error" role="alert">查询条件无效，请检查输入。</p>
         <p><a href="/">返回价格查询</a></p>`));
       return;
     }
@@ -290,12 +293,12 @@ export function createCatalogSystemPageRouter(pool: Pool) {
       return { price, systems, context: contexts.get(priceId) };
     });
     if (!result) {
-      res.status(404).send(catalogPage("报价关联的具体系统", `<p class="state state-info">暂无这条已发布价格。</p>
+      res.status(404).send(render(req, res, "报价关联的具体系统", `<p class="state state-info">暂无这条已发布价格。</p>
         <p><a href="/">返回价格查询</a></p>`));
       return;
     }
     const { price, systems, context } = result;
-    res.send(catalogPage("报价关联的具体系统", `
+    res.send(render(req, res, "报价关联的具体系统", `
       ${priceCard(price, context)}
       <section aria-labelledby="verified-systems">
         <h2 id="verified-systems">已核验的具体系统</h2>

@@ -81,6 +81,7 @@ export function procurementPage(filters: ProcurementFilters, results: Procuremen
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>政策与执行价 · 骨科集采</title>
   <link rel="stylesheet" href="/assets/price-query/price.css">
+  <script src="/assets/price-query/catalog-navigation.js" defer></script>
 </head><body>
   ${siteHeader}
   <main>

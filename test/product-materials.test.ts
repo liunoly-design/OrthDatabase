@@ -48,7 +48,7 @@ async function start(t: TestContext) {
 }
 
 test("产品文件在运营预览，确认后只从适用品规读取", async t => {
-  const { get, post, archive, governance, publicBase, ops } = await start(t);
+  const { get, post, archive, governance, publicBase, ops, application } = await start(t);
   const response = await get("/targets?q=GB-6%20125");
   assert.equal(response.status, 200);
   const { items: [target] } = await response.json();
@@ -79,6 +79,13 @@ test("产品文件在运营预览，确认后只从适用品规读取", async t 
   assert.equal(download.status, 200);
   assert.match(download.headers.get("content-disposition") ?? "", /^attachment/);
   assert.deepEqual(Buffer.from(await download.arrayBuffer()), png);
+
+  const guestWeb = await httpBase(t, createApplicationApp(application.pool, { origin: "https://orth.example.test" }));
+  const cookie = (await fetch(guestWeb)).headers.getSetCookie()[0].split(";")[0];
+  const guest = (target: string) => fetch(guestWeb + target, { headers: { cookie } });
+  assert.equal((await guest(objectPath(spec148) + "/materials/" + preview.id)).status, 404);
+  assert.equal((await guest(objectPath(spec148))).status, 200);
+  assert.equal((await guest(path)).status, 401);
 });
 
 test("证照和厂家按直接适用证据公开，医院只接受本院和精确对象的执行或采购事实", async t => {

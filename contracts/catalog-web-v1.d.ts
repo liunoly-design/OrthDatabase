@@ -52,11 +52,33 @@ export interface WebCurrentPrices {
   national: WebCurrentQuote[];
   regional: WebCurrentQuote[];
 }
+export type WebPriceValidity = "current" | "historical" | "upcoming" | "unverified";
+export interface WebPriceHistoryRecord extends WebQuote {
+  status: WebPriceValidity;
+  price_type: CatalogPrice["price_type"];
+  service_fee_basis: string;
+  coverage: string | null;
+  pack_quantity: number | null;
+  effective_from: string | null;
+  effective_to_exclusive: string | null;
+  source: WebSource | null;
+  periods: WebPriceApplication[];
+}
+export interface WebCatalogPriceHistory {
+  as_of: string;
+  records: WebPriceHistoryRecord[];
+}
 export interface WebPublicIdentifiers {
   insurance: string[];
   historical_insurance: string[];
   udi_di: string[];
   registration: string[];
+}
+
+export interface WebHistoricalMatch {
+  kind: "insurance" | "registration";
+  value: string;
+  source: WebSource;
 }
 
 export interface WebCatalogRow extends WebObjectKey, WebPublicIdentifiers {
@@ -74,6 +96,7 @@ export interface WebCatalogRow extends WebObjectKey, WebPublicIdentifiers {
   highest_provincial_price: WebQuote | null;
   price_notes: Partial<Record<"alliance_price" | "latest_provincial_price" | "highest_provincial_price", "multiple" | "not_comparable">>;
   current_prices?: WebCurrentPrices;
+  historical_matches?: WebHistoricalMatch[];
 }
 
 export interface WebPriceDetail extends WebQuote {
@@ -119,6 +142,7 @@ export interface WebCatalogSearch {
   categories: string[];
   previous: string | null;
   next: string | null;
+  guest_limited?: true;
   as_of?: string;
   region?: string | null;
 }
@@ -138,6 +162,7 @@ export interface WebCatalogArchive {
   hospital_records: DossierHospital[];
   price_records?: WebPriceDetail[];
   historical_insurance_details?: WebHistoricalInsurance[];
+  historical_registration_details?: WebHistoricalMatch[];
 }
 
 export interface WebEnterpriseRecord {

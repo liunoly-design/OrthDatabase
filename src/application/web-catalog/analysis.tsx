@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import type { IndexedPolicy, PolicyAnswer, PolicyCitation, PolicyIndexDirectory } from "../../../contracts/policy-analysis-v1.d.ts";
 import { policyVersionUrl } from "../../policy-display.ts";
 import { catalogTheme } from "../../web-ant-theme.ts";
+import { revalidateRestoredPage } from "./web-account-client.ts";
 
 const root = document.getElementById("catalog-web")!;
 const api = "/api/v1/analysis";
@@ -238,6 +239,7 @@ function FileDirectory() {
   </aside>;
 }
 
+if (root.dataset.webAccess) revalidateRestoredPage();
 createRoot(root).render(<ConfigProvider theme={catalogTheme} locale={locale} button={{ autoInsertSpace: false }} csp={{ nonce: root.dataset.styleNonce }}>
   <header className="catalog-query-hero analysis-header">
     <h1>AI 分析</h1><p className="catalog-muted">本地政策检索 · 引用仅来自已批准公开的政策版本。</p>

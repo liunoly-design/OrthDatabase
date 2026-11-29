@@ -1,6 +1,8 @@
 import express from "express";
 import type { Pool } from "pg";
 import { sportsPriceLabels, sportsRound } from "../sports-procurement.ts";
+import { canReadPriceHistory } from "./web-access.ts";
+import { authorizeGuestQuote } from "./web-guest-access.ts";
 import type {
   PriceSearchFilters, PriceSearchResponse, PublicPriceWithCorrection
 } from "../../contracts/price-v1.d.ts";
@@ -180,7 +182,12 @@ export function createPriceQueryRouter(pool: Pool) {
       res.status(404).json({ error: "price_not_found" });
       return;
     }
+    if (!await authorizeGuestQuote(pool, req, res, req.params.priceId)) return;
     const { superseded_by_price_id, ...snapshot } = row.snapshot;
+    if (!canReadPriceHistory(res)) {
+      res.json({ ...snapshot, supersedes_price_id: null });
+      return;
+    }
     res.json(req.query.include_correction === "1" ? { ...snapshot, superseded_by_price_id } : snapshot);
   });
   return router;

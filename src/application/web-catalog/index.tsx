@@ -4,15 +4,15 @@ import { dossierFields, dossierTabs } from "../../catalog-dossier-fields.ts";
 import { sportsConfigurationPackage, sportsPriceLabels, sportsPriceSubjects, sportsPricingRule, sportsRound, sportsRulesUrl } from "../../sports-procurement.ts";
 import { catalogTheme } from "../../web-ant-theme.ts";
 import { Alert, Button, Card, Collapse, ConfigProvider, Descriptions, Empty, Form, Input, Pagination, Select, Spin, Table, Tabs, Tag } from "antd";
-import type { DescriptionsProps, TableColumnsType } from "antd";
+import type { DescriptionsProps, InputRef, TableColumnsType } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import { useEffect, useRef, useState } from "react";
-import type { MouseEvent, ReactNode } from "react";
+import type { MouseEvent, PointerEvent, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type {
   WebCatalogArchive, WebCatalogRow, WebCatalogSearch, WebEntityArchive, WebEntityKind, WebEntityProduct,
   WebEntityProducts, WebEnterpriseRecord, WebHistoricalInsurance, WebNhsaRecord, WebNmpaRecord, WebObjectKey, WebPriceDetail, WebQuote, WebSource, WebUdiPackage,
-  WebPublicIdentifiers, WebSearchField, WebSearchFields
+  WebCatalogPriceHistory, WebHistoricalMatch, WebPriceHistoryRecord, WebPublicIdentifiers, WebSearchField, WebSearchFields
 } from "../../../contracts/catalog-web-v1.d.ts";
 
 import type { ProcurementTopicsResponse } from "../../../contracts/procurement-v1.d.ts";
@@ -20,9 +20,12 @@ import type { DossierCertificate, DossierHospital } from "../../../contracts/pro
 import { hospitalAmounts, hospitalEvents } from "../../product-materials-labels.ts";
 
 import { MaterialSlots } from "../../web-material-slots.tsx";
-import type { WebSession } from "../../../contracts/web-account-v1.d.ts";
+import { DossierTable } from "../../web-dossier-table.tsx";
+import type { WebAccess } from "../../../contracts/web-access-v1.d.ts";
+import { webFeatureLabels, webFeaturePages } from "../../web-access-labels.ts";
 import { catalogProvinces } from "../catalog-search-regions.ts";
 import { accountReturnSuffix } from "../account-return-path.ts";
+import { revalidateRestoredPage } from "./web-account-client.ts";
 
 const searchPath = "/catalog/search";
 type SearchField = WebSearchField | "region";
@@ -121,17 +124,18 @@ function StateMessage({ children }: { children: ReactNode }) {
   return <div className="catalog-message">{children}</div>;
 }
 
-function usePublicData<T>(path: string) {
-  const [state, setState] = useState<{ data?: T; error?: number }>({});
+function usePublicData<T>(path: string | null, initial?: T) {
+  const [state, setState] = useState<{ data?: T; error?: number }>({ data: initial });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (!path || (initial && attempt === 0)) return;
     const abort = new AbortController();
     fetch(path, { signal: abort.signal }).then(async response => {
       if (response.ok) setState({ data: await response.json() as T });
       else setState({ error: response.status });
     }).catch(() => { if (!abort.signal.aborted) setState({ error: 500 }); });
     return () => abort.abort();
-  }, [path, attempt]);
+  }, [path, attempt, initial]);
   return { ...state, retry: () => { setState({}); setAttempt(value => value + 1); } };
 }
 
@@ -259,6 +263,14 @@ const columns: TableColumnsType<WebCatalogRow> = [
   { title: "产品名称", key: "name", width: 208, render: (_, row) => <div className="catalog-result-name">
     <a href={archiveUrl(row)}>{row.name}</a>
     <div><Tag>{labels[row.kind]}</Tag></div>
+    {row.historical_matches?.length ? <div className="catalog-historical-match">
+      <Tag color="gold">通过历史标识命中</Tag>
+      {row.historical_matches.map(match => <div key={JSON.stringify([match.kind, match.value])}>
+        <SourceLink url={match.source.url} title={`${match.source.title} · ${match.source.location}`}>
+          {match.kind === "insurance" ? "旧医保码" : "旧注册证号"} {match.value}
+        </SourceLink>
+      </div>)}
+    </div> : null}
   </div> },
   { title: "系统唯一 ID", key: "system_id", width: 152, render: (_, row) =>
     <a className="catalog-mono catalog-field-link" href={archiveUrl(row)}>{row.system_id}</a> },
@@ -276,15 +288,47 @@ const columns: TableColumnsType<WebCatalogRow> = [
     render: (_, row) => <CurrentPriceCell row={row} scope="regional" /> }
 ];
 
+function moveHomeArtwork(event: PointerEvent<HTMLElement>) {
+  if (event.pointerType !== "mouse") return;
+  const stage = event.currentTarget;
+  const bounds = stage.getBoundingClientRect();
+  stage.style.setProperty("--art-x", `${((event.clientX - bounds.left) / bounds.width - .5) * 14}px`);
+  stage.style.setProperty("--art-y", `${((event.clientY - bounds.top) / bounds.height - .5) * 10}px`);
+}
+
+function resetHomeArtwork(event: PointerEvent<HTMLElement>) {
+  event.currentTarget.style.removeProperty("--art-x");
+  event.currentTarget.style.removeProperty("--art-y");
+}
+
+function homeSearchLink(query: string, mode?: "system") {
+  const params = new URLSearchParams({ q: query });
+  if (mode) params.set("kind", mode);
+  return pathWith(searchPath, params);
+}
+
 function SearchPage() {
   const apiParams = new URLSearchParams(searchState);
   apiParams.set("view", "current");
-  const result = usePublicData<WebCatalogSearch>(pathWith("/api/v1" + searchPath, apiParams));
+  const catalogForbidden = !!(pageAccess?.group && !pageAccess.permissions?.catalog);
+  const result = usePublicData<WebCatalogSearch>(catalogForbidden ? null : pathWith("/api/v1" + searchPath, apiParams));
   const showResults = location.pathname === searchPath || !!searchState.size;
   const [form] = Form.useForm<SearchInput>();
+  const keyword = useRef<InputRef>(null);
   const table = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState({ overflow: false, atPrices: false });
   const hasRows = showResults && !!result.data?.items.length;
+  useEffect(() => {
+    if (showResults || catalogForbidden) return;
+    function focusSearch(event: KeyboardEvent) {
+      if (event.key !== "/" || event.altKey || event.ctrlKey || event.metaKey || event.isComposing ||
+          (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable], [role=combobox]"))) return;
+      event.preventDefault();
+      keyword.current?.focus();
+    }
+    document.addEventListener("keydown", focusSearch);
+    return () => document.removeEventListener("keydown", focusSearch);
+  }, [showResults, catalogForbidden]);
   useEffect(() => {
     const viewport = table.current?.querySelector<HTMLElement>(".ant-table-content");
     if (!hasRows || !viewport) return;
@@ -327,7 +371,9 @@ function SearchPage() {
   const categories = result.data?.categories ?? [];
   const current = initialFilters.category;
   const options = current && !categories.includes(current) ? [current, ...categories] : categories;
-  return <>
+  if (catalogForbidden) return <StateMessage><Alert showIcon type="info"
+    title="当前用户组未开放耗材查询" description="可从顶部打开已授权功能，或联系应用管理员。" /></StateMessage>;
+  const search = <>
     <section className={showResults ? "catalog-query-hero" : "catalog-query-hero catalog-home-hero"}>
       <h1>骨科耗材查询</h1>
     </section>
@@ -335,8 +381,11 @@ function SearchPage() {
       <Form aria-label="耗材查询" role="search" form={form} layout="vertical" initialValues={initialFilters} onFinish={values => submit(values)}>
         <div className="catalog-keyword-line">
           <Form.Item name="q" label="搜索关键词" rules={[{ max: 200, message: "最多输入 200 个字符。" }]}>
-            <Input allowClear size={showResults ? undefined : "large"} maxLength={200}
-              placeholder={showResults ? "输入产品名称、企业、编码或注册证号" : "产品名、企业、编码或证号"} />
+            <Input ref={keyword} allowClear size={showResults ? undefined : "large"} maxLength={200}
+              prefix={showResults ? undefined : <span className="catalog-search-icon" aria-hidden="true" />}
+              suffix={showResults ? undefined : <kbd className="catalog-search-key" aria-hidden="true">/</kbd>}
+              aria-keyshortcuts={showResults ? undefined : "/"}
+              placeholder={showResults ? "输入产品名称、企业、编码或注册证号" : "产品、企业或编码"} />
           </Form.Item>
           <Button type="primary" size={showResults ? undefined : "large"} htmlType="submit">查询</Button>
         </div>
@@ -365,6 +414,28 @@ function SearchPage() {
         </div>
       </Form>
     </section>
+  </>;
+  return <>
+    {showResults ? search : <section className="catalog-home-stage" aria-label="骨科耗材查询"
+      onPointerMove={moveHomeArtwork} onPointerLeave={resetHomeArtwork}>
+      <div className="catalog-home-content">
+        {search}
+        <nav className="catalog-home-examples" aria-label="搜索示例">
+          <span>试试</span>
+          <a href={homeSearchLink("GB-6")}>GB-6</a>
+          <a href={homeSearchLink("天津正天")}>天津正天</a>
+        </nav>
+      </div>
+      <div className="catalog-home-visual">
+        <picture aria-hidden="true">
+          <source media="(max-width: 820px)" srcSet="/assets/price-query/catalog-home-implant-mobile.webp" />
+          <img src="/assets/price-query/catalog-home-implant.webp" alt="" fetchPriority="high" />
+        </picture>
+        <a className="catalog-home-image-link" href={homeSearchLink("髋关节", "system")}>
+          查找髋关节系统 <span className="catalog-home-link-arrow" aria-hidden="true" />
+        </a>
+      </div>
+    </section>}
     {showResults && <section className="catalog-results" aria-labelledby="catalog-results-title">
       <header className="catalog-section-head">
         <h2 id="catalog-results-title">查询结果</h2>
@@ -397,17 +468,21 @@ function SearchPage() {
               {!result.data.items.length && <a href={pathWith(searchPath, new URLSearchParams([...searchState].filter(([key]) =>
                 key !== "after" && key !== "before" && key !== "page")))}>回到第一页</a>}
             </div>}
+          {result.data?.guest_limited && <p className="catalog-pager catalog-muted">
+            <span>游客仅可查看首屏</span><a href={"/login" + accountReturnSuffix(currentLocation())}>登录后查看更多</a>
+          </p>}
         </div>}
     </section>}
   </>;
 }
 
 function SearchHeader() {
-  const { data } = usePublicData<WebSession>("/api/v1/account/session");
   const next = (location.pathname === searchPath || searchState.size) ? accountReturnSuffix(currentLocation()) : "";
-  return data?.account ? <>
+  return pageAccess?.group ? <>
     <nav className="site-primary-nav" aria-label="主要导航">
-      <a href={searchUrl}>耗材查询</a><a href="/topics">集采专题</a><a href="/policies">政策文件</a><a href="/analysis">AI 分析</a>
+      {(Object.keys(webFeaturePages) as (keyof typeof webFeaturePages)[])
+        .filter(feature => pageAccess.permissions?.[feature])
+        .map(feature => <a key={feature} href={feature === "catalog" ? searchUrl : webFeaturePages[feature]}>{webFeatureLabels[feature]}</a>)}
     </nav>
     <a className="site-account-link" href={"/account" + next}>用户中心</a>
   </> : <>
@@ -444,18 +519,18 @@ function officialUrl(url: string) {
   }
 }
 
-function SourceLink({ url, children }: { url: string; children: ReactNode }) {
+function SourceLink({ url, children, title }: { url: string; children: ReactNode; title?: string }) {
   const href = officialUrl(url);
-  return href ? <a href={href} target="_blank" rel="noopener noreferrer">{children} ↗</a> : <span>{children}</span>;
+  return href ? <a href={href} title={title} target="_blank" rel="noopener noreferrer">{children} ↗</a> : <span>{children}</span>;
 }
 
 function DossierFields<const K extends string>({ labels, values }: {
   labels: Readonly<Record<K, string>>; values: Partial<Record<K, ReactNode>>;
 }) {
-  const items: DescriptionsProps["items"] = (Object.keys(labels) as K[]).map(key => ({
+  const items = (Object.keys(labels) as K[]).map(key => ({
     key, label: labels[key], children: fieldValue(values[key])
   }));
-  return <Descriptions size="small" column={{ xs: 1, sm: 2, xl: 3 }} colon={false} items={items} />;
+  return <DossierTable items={items} />;
 }
 
 const list = <T,>(items?: readonly T[] | null): readonly T[] => Array.isArray(items) ? items : [];
@@ -470,12 +545,12 @@ function DossierSource({ source }: { source?: WebSource | null }) {
   return <SourceLink url={source.url}>{source.title}{source.location && ` · ${source.location}`}</SourceLink>;
 }
 
-function DossierRecords<T>({ records, recordKey, render, empty }: {
-  records?: readonly T[] | null; recordKey: (record: T) => string; render: (record?: T) => ReactNode; empty?: string;
+function DossierRecords<T>({ records, recordKey, render }: {
+  records?: readonly T[] | null; recordKey: (record: T) => string; render: (record?: T) => ReactNode;
 }) {
   const rows = list(records);
   return rows.length ? rows.map((record, index) => <article className="catalog-registry-record" key={recordKey(record) || index}>{render(record)}</article>)
-    : <article className="catalog-registry-record">{empty && <p className="catalog-muted">{empty}</p>}{render()}</article>;
+    : <article className="catalog-registry-record">{render()}</article>;
 }
 
 const priceTiers = { national: "国家", alliance: "联盟", provincial: "省级" };
@@ -507,7 +582,68 @@ function PriceFields({ record, idLink }: { record?: Partial<WebPriceDetail>; idL
   }} />;
 }
 
+const validityLabels = { current: "正在生效", historical: "已结束", upcoming: "待执行", unverified: "效力待核" };
+const validityColors = { current: "green", historical: "default", upcoming: "blue", unverified: "gold" };
+
+function PriceHistory({ object }: { object: WebObjectKey }) {
+  const [open, setOpen] = useState(locationParams.get("price_history") === "1");
+  const result = usePublicData<WebCatalogPriceHistory>(open ? `/api/v1/catalog/archive/${object.kind}/${encodeURIComponent(object.key.namespace)}/${encodeURIComponent(object.key.value)}/price-history` : null);
+  const columns: TableColumnsType<WebPriceHistoryRecord> = [
+    { title: "效力", width: 94, render: (_, row) => <Tag color={validityColors[row.status]}>{validityLabels[row.status]}</Tag> },
+    { title: "计价对象与价格", width: 218, render: (_, row) => <>
+      <a href={quoteUrl(row.price_id, object, row.tier === "national" ? "national" : "regional")}>{money(row)}</a>
+      <div>{priceSubjects[row.subject_kind]} · {row.price_type}</div><code>{row.price_id}</code>
+    </> },
+    { title: "地区与计价口径", width: 170, render: (_, row) => <>
+      <div>{row.region}{row.alliance_name ? ` · ${row.alliance_name}` : ""}</div>
+      <div>{fieldValue(row.service_fee_basis)}</div>
+      {row.pack_quantity != null && <div>包装数量 {row.pack_quantity}</div>}
+      {row.coverage && <div>{row.coverage}</div>}
+    </> },
+    { title: "适用期", width: 172, render: (_, row) => row.periods.length ? <ul className="catalog-dossier-list">
+      {row.periods.map(period => <li key={JSON.stringify([period.region, period.effective_from, period.source.url])}>
+        <DossierSource source={period.source} />
+        <div>{period.region} · 自 {period.effective_from} 起</div>
+        <div>{period.effective_to_exclusive ? `至 ${period.effective_to_exclusive}（不含当日）` : "执行至另行通知"}</div>
+      </li>)}
+    </ul> : <>
+      {row.effective_from && <div>自 {row.effective_from} 起</div>}
+      {row.effective_to_exclusive && <div>至 {row.effective_to_exclusive}（不含当日）</div>}
+      {!row.effective_from && !row.effective_to_exclusive && fieldValue(null)}
+    </> },
+    { title: "原件与位置", width: 190, render: (_, row) => <DossierSource source={row.source} /> }
+  ];
+  return <section className="catalog-price-history" aria-label="价格沿革">
+    <Button onClick={() => {
+      const params = new URLSearchParams(location.search);
+      if (open) params.delete("price_history");
+      else params.set("price_history", "1");
+      history.replaceState(null, "", pathWith(location.pathname, params) + location.hash);
+      updateArchiveAccountLink();
+      setOpen(!open);
+    }} aria-expanded={open} aria-controls="catalog-price-history">{open ? "收起价格沿革" : "查看价格沿革"}</Button>
+    <div id="catalog-price-history" hidden={!open}>
+      {open && (result.error === 403 ? <Alert showIcon type="info" title="当前用户组暂无价格沿革权限" />
+        : !result.data ? <ArchiveState error={result.error} retry={result.retry} />
+          : <>
+            <p className="catalog-muted">效力核对日 {result.data.as_of}（北京时间）</p>
+            <div className="catalog-table">
+              <Table<WebPriceHistoryRecord> aria-label="价格沿革记录" className="catalog-dossier-data-table" size="small"
+                rowKey="price_id" columns={columns} dataSource={result.data.records} pagination={false} scroll={{ x: 844 }}
+                locale={{ emptyText: "暂无已发布的价格沿革" }} />
+            </div>
+          </>)}
+    </div>
+  </section>;
+}
+
 function ProcurementDossier({ data: { object, price_records } }: { data: WebCatalogArchive }) {
+  if (object.current_prices) return <>
+    <DossierFields labels={{ national: "当前全国价", regional: "当前地区执行价" }} values={{
+      national: <CurrentPriceCell row={object} scope="national" />, regional: <CurrentPriceCell row={object} scope="regional" />
+    }} />
+    {pageAccess?.permissions?.price_history && <PriceHistory object={object} />}
+  </>;
   const selections = priceColumns.flatMap(([column]) => {
     const quote = column === "national_price" ? list(object.national_price?.candidates)[0] : object[column];
     return quote?.price_id ? [{ column, quote }] : [];
@@ -518,7 +654,7 @@ function ProcurementDossier({ data: { object, price_records } }: { data: WebCata
       [column, <PriceCell row={object} column={column} />]))} />
     <section className="catalog-dossier-group" aria-label="价格记录">
       <h3>价格记录</h3>
-      <DossierRecords records={distinct} recordKey={({ quote }) => quote.price_id} empty="暂无已核验价格记录"
+      <DossierRecords records={distinct} recordKey={({ quote }) => quote.price_id}
         render={entry => <PriceFields record={entry && (list(price_records).find(record => record.price_id === entry.quote.price_id) ?? entry.quote)}
           idLink={entry && quoteUrl(entry.quote.price_id, object, entry.column)} />} />
     </section>
@@ -526,11 +662,12 @@ function ProcurementDossier({ data: { object, price_records } }: { data: WebCata
 }
 
 const udiPackageColumns: TableColumnsType<WebUdiPackage> = Object.entries(dossierFields.package).map(([key, title]) => ({
-  key, title, dataIndex: key, width: key === "child_di" ? 172 : 140, render: (value: string | number | null) => fieldValue(value)
+  key, title, dataIndex: key, width: key === "di" || key === "child_di" ? "29%" : "21%",
+  render: (value: string | number | null) => fieldValue(value)
 }));
 
 function UdiDossier({ records, object }: { records?: WebNmpaRecord[]; object: WebCatalogRow }) {
-  return <DossierRecords records={records} recordKey={record => record.di} empty="暂无已核验 UDI 记录" render={record => <>
+  return <DossierRecords records={records} recordKey={record => record.di} render={record => <>
     <DossierFields labels={dossierFields.udi} values={{
       di: record?.di, issuer: record?.issuer, name: record?.product_name, model: record?.model_specification,
       level: record?.packaging_level ?? (record?.di ? "最小销售单元" : null), quantity: record?.packaging_quantity,
@@ -544,9 +681,9 @@ function UdiDossier({ records, object }: { records?: WebNmpaRecord[]; object: We
       tradeName: record?.trade_name, versionStatus: record?.version_status, source: <DossierSource source={record?.source} />
     }} />
     <section className="catalog-dossier-group" aria-label="上级包装"><h3>上级包装</h3>
-      <Table<WebUdiPackage> rowKey="di" columns={udiPackageColumns} dataSource={list(record?.packages)}
-        pagination={false} size="small" scroll={{ x: 592 }}
-        locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无已核验上级包装" /> }} />
+      <Table<WebUdiPackage> className="catalog-dossier-data-table" rowKey="di" columns={udiPackageColumns}
+        dataSource={list(record?.packages)} pagination={false} size="small" tableLayout="fixed"
+        locale={{ emptyText: fieldValue(null) }} />
     </section>
   </>} />;
 }
@@ -582,11 +719,11 @@ function InsuranceDossier({ data }: { data: WebCatalogArchive }) {
     list(data.historical_insurance_details).find(record => record.code === code) ?? { code, status: "historical" as const, current_codes: [] });
   return <>
     <section className="catalog-dossier-group" aria-label="现行医保记录"><h3>现行医保记录</h3>
-      <DossierRecords records={data.authority_records?.nhsa} recordKey={record => record.code} empty="暂无已核验医保记录"
+      <DossierRecords records={data.authority_records?.nhsa} recordKey={record => record.code}
         render={record => <InsuranceCurrent record={record} classification={classification} object={object} />} />
     </section>
     <section className="catalog-dossier-group" aria-label="历史医保记录"><h3>历史医保记录</h3>
-      <DossierRecords records={histories} recordKey={record => record.code} empty="暂无已核验历史医保记录"
+      <DossierRecords records={histories} recordKey={record => record.code}
         render={record => <InsuranceHistory record={record} linkCode={list(object.udi_di).length > 0} />} />
     </section>
     <section className="catalog-dossier-group" aria-label="医保通用分类"><h3>医保通用分类</h3>
@@ -610,12 +747,12 @@ function EnterpriseFields({ record, entity }: { record?: Partial<WebEnterpriseRe
 
 function ManufacturerDossier({ data }: { data: WebCatalogArchive }) {
   return <DossierRecords records={data.enterprise_records ?? (data.manufacturer ? [data.manufacturer] : [])} recordKey={record => JSON.stringify([record.name, record.role])}
-    empty="暂无已核验厂家记录" render={record => <EnterpriseFields record={record} />} />;
+    render={record => <EnterpriseFields record={record} />} />;
 }
 
-function CertificateFields({ record, object, history, related }: {
+function CertificateFields({ record, object, history, related, aliases }: {
   record?: Partial<DossierCertificate>; object?: WebObjectKey; history?: readonly DossierCertificate[];
-  related?: WebCatalogArchive["related_components"];
+  related?: WebCatalogArchive["related_components"]; aliases?: readonly WebHistoricalMatch[];
 }) {
   const statuses = { current: "现行（据已收录记录）", historical: "历史", unverified: "暂无已核验状态" };
   return <DossierFields labels={dossierFields.certificate} values={{
@@ -624,10 +761,12 @@ function CertificateFields({ record, object, history, related }: {
     status: record?.status && statuses[record.status], version: record?.version,
     validity: record?.valid_from || record?.valid_to
       ? `${record.valid_from ?? "起始日未披露"} 至 ${record.valid_to ?? "截止日未披露"}` : null,
-    historical: <IdentifierValues link={object ? "registration" : undefined} values={list(history).map(item => item.number)} object={object} />,
+    historical: history?.length || aliases?.length ? <>
+      {history?.length ? <IdentifierValues link={object ? "registration" : undefined} values={history.map(item => item.number)} object={object} /> : null}
+      {aliases?.length ? <IdentifierValues values={aliases.map(alias => alias.value)} /> : null}
+    </> : null,
     component: related?.length ? <ul className="catalog-dossier-list">{related.map(({ object, certificates }) =>
-      <li key={rowKey(object)}><IdentifierValues link="registration" values={certificates} object={object} /></li>)}</ul> : null,
-    source: <DossierSource source={record?.source} />
+      <li key={rowKey(object)}><IdentifierValues link="registration" values={certificates} object={object} /></li>)}</ul> : null
   }} />;
 }
 
@@ -643,10 +782,11 @@ function publishedCertificates(data: WebCatalogArchive): readonly DossierCertifi
 function CertificateDossier({ data }: { data: WebCatalogArchive }) {
   const certificates = publishedCertificates(data);
   const history = certificates.filter(record => record.status === "historical");
+  const aliases = list(data.historical_registration_details).filter(alias => !history.some(record => record.number === alias.value));
   const related = list(data.related_components).filter(component => list(component.certificates).length);
-  return <Card className="catalog-certificate" title="注册证信息">
-    <DossierRecords records={certificates} recordKey={record => record.number} empty="暂无本对象注册证"
-      render={record => <CertificateFields record={record} object={data.object} history={history} related={related} />} />
+  return <Card className="catalog-certificate" title="注册证信息" size="small">
+    <DossierRecords records={certificates} recordKey={record => record.number}
+      render={record => <CertificateFields record={record} object={data.object} history={history} aliases={aliases} related={related} />} />
   </Card>;
 }
 
@@ -661,8 +801,9 @@ function IdentifierDossiers({ data }: { data: WebCatalogArchive }) {
   const histories = list(object.historical_insurance);
   const schemeNames = { insurance: "耗材医保编码", udi: "UDI-DI", certificate: "注册证号", ref: "厂家编码／REF" };
   const scope = object.name && [object.name, data.model, data.specification].filter(Boolean).join(" · ");
+  const fields = Object.keys(dossierFields.identifiers) as (keyof typeof dossierFields.identifiers)[];
   function group(historical: boolean) {
-    return (Object.keys(schemeNames) as (keyof typeof schemeNames)[]).map(scheme => {
+    return (Object.keys(schemeNames) as (keyof typeof schemeNames)[]).flatMap(scheme => {
       const dataRows: { code: string; version?: string | null; status?: string; related?: readonly string[] }[] = scheme === "insurance"
         ? historical ? histories.map(code => {
           const detail = history.find(item => item.code === code);
@@ -676,20 +817,31 @@ function IdentifierDossiers({ data }: { data: WebCatalogArchive }) {
           code: record.number, version: record.version, status: record.status === "unverified" ? "暂无已核验状态" : undefined
         }))
         : historical || !object.manufacturer_reference ? [] : [{ code: object.manufacturer_reference }];
-      return <DossierRecords key={scheme} records={dataRows} recordKey={record => record.code} render={record => {
+      return (dataRows.length ? dataRows : [undefined]).map(record => {
         const linkKind = scheme === "certificate" ? "registration" :
           scheme === "insurance" && (!historical || list(object.udi_di).length > 0) ? "insurance" : undefined;
-        return <DossierFields labels={dossierFields.identifiers} values={{
+        const values = {
           scheme: schemeNames[scheme], code: <IdentifierValues link={linkKind} values={record ? [record.code] : []} object={object} />,
           status: record && (record.status ?? (historical ? "历史" : scheme === "insurance" ? "现行" : "已发布")),
           scope: record && scope, version: record?.version, related: <IdentifierValues values={list(record?.related)} />
-        }} />;
-      }} />;
+        };
+        return <tr key={`${scheme}-${record?.code ?? ""}`}>
+          {fields.map(field => field === "scheme" ? <th key={field} scope="row">{values[field]}</th>
+            : <td key={field}>{fieldValue(values[field])}</td>)}
+        </tr>;
+      });
     });
   }
   return <div className="catalog-identifier-groups">
-    <Card title="现行编码" size="small">{group(false)}</Card>
-    <Card title="历史编码" size="small">{group(true)}</Card>
+    {(["现行编码", "历史编码"] as const).map((title, index) => <section key={title} aria-label={title}>
+      <h2>{title}</h2>
+      <div className="catalog-dossier-scroll" role="region" aria-label={title + "表格"} tabIndex={0}>
+        <table className="catalog-dossier-list-table">
+          <thead><tr>{fields.map(field => <th key={field} scope="col">{dossierFields.identifiers[field]}</th>)}</tr></thead>
+          <tbody>{group(index === 1)}</tbody>
+        </table>
+      </div>
+    </section>)}
   </div>;
 }
 
@@ -704,16 +856,18 @@ function MaterialsDossier({ data }: { data: WebCatalogArchive }) {
   const specifications = list(data.related_specifications);
   return <div className="catalog-materials">
     <section aria-label="产品文件"><h3>产品文件</h3>
-      <MaterialSlots files={list(data.materials).filter(file => file.id && file.name).map(file => ({
+      <MaterialSlots compact files={list(data.materials).filter(file => file.id && file.name).map(file => ({
         ...file, href: `/api/v1${archivePath(object)}/materials/${file.id}`
       }))} />
     </section>
     <section aria-label="关联档案"><h3>关联档案</h3>
-      <ul className="catalog-dossier-list">
-        <li>{registration ? <a href={registration}>注册证档案</a> : <>注册证档案 {fieldValue(null)}</>}</li>
-        {Object.entries(dossierTabs).filter(([tab]) => tab !== "materials").map(([tab, label]) =>
-          <li key={tab}><a href={archiveUrl(object, tab)}>{label}</a></li>)}
-      </ul>
+      <DossierTable singleColumn items={[
+        { key: "registration", label: "注册证档案", children: registration
+          ? <a href={registration} aria-label="查看注册证档案">查看</a> : fieldValue(null) },
+        ...Object.entries(dossierTabs).filter(([tab]) => tab !== "materials").map(([tab, label]) => ({
+          key: tab, label, children: <a href={archiveUrl(object, tab)} aria-label={`查看${label}`}>查看</a>
+        }))
+      ]} />
     </section>
     <section className="catalog-material-relations" aria-label="产品层级"><h3>产品层级</h3>
       <DossierFields labels={dossierFields.relations} values={{
@@ -728,7 +882,7 @@ function MaterialsDossier({ data }: { data: WebCatalogArchive }) {
 
 function HospitalDossier({ records }: { records?: DossierHospital[] }) {
   return <DossierRecords records={records} recordKey={record => JSON.stringify(record)}
-    empty="暂无本对象的已核验医院采购或执行记录" render={record => <DossierFields labels={dossierFields.hospital} values={{
+    render={record => <DossierFields labels={dossierFields.hospital} values={{
       name: record?.name, nhsa: record?.nhsa_hospital_code, platform: record?.platform_hospital_code, credit: record?.credit_code,
       scope: record?.scope, execution: record?.event === "execution" ? record.date : record?.event === "purchase" ? "不适用" : null, publisher: record?.publisher,
       subject: record?.subject_code, event: record?.event && hospitalEvents[record.event],
@@ -741,7 +895,8 @@ function HospitalDossier({ records }: { records?: DossierHospital[] }) {
 function ArchiveContent({ data }: { data: WebCatalogArchive }) {
   const { object } = data;
   const requestedTab = initialArchiveTab === "maker" ? "manufacturer" : initialArchiveTab;
-  const [activeTab, setActiveTab] = useState(requestedTab ?? "materials");
+  const defaultTab = pageAccess ? "procurement" : "materials";
+  const [activeTab, setActiveTab] = useState(requestedTab ?? defaultTab);
   const panels = {
     materials: <MaterialsDossier data={data} />, procurement: <ProcurementDossier data={data} />,
     udi: <UdiDossier records={data.authority_records?.nmpa} object={object} />,
@@ -765,9 +920,7 @@ function ArchiveContent({ data }: { data: WebCatalogArchive }) {
         insurance: <InsuranceIdentifiers row={object} />, udi: <IdentifierValues values={list(object.udi_di)} />
       }} />
     </section>
-    <CertificateDossier data={data} />
-    <IdentifierDossiers data={data} />
-    <Tabs className="catalog-archive-tabs" classNames={{ body: "catalog-tab-body" }} activeKey={items.some(item => item.key === activeTab) ? activeTab : "materials"}
+    <Tabs className="catalog-archive-tabs" classNames={{ body: "catalog-tab-body" }} activeKey={items.some(item => item.key === activeTab) ? activeTab : defaultTab}
       items={items} onChange={tab => {
       const params = new URLSearchParams(location.search);
       params.set("tab", tab);
@@ -775,6 +928,8 @@ function ArchiveContent({ data }: { data: WebCatalogArchive }) {
       updateArchiveAccountLink();
       setActiveTab(tab);
     }} />
+    <CertificateDossier data={data} />
+    <IdentifierDossiers data={data} />
   </>;
 }
 
@@ -789,6 +944,11 @@ function ArchiveReturn({ label }: { label: string }) {
 }
 
 function ArchiveState({ error, retry }: { error?: number; retry: () => void }) {
+  if (error === 401) {
+    const next = accountReturnSuffix(currentLocation());
+    return <StateMessage><Alert showIcon type="info" title="请注册或登录后继续"
+      description={<><a href={"/register" + next}>注册</a> · <a href={"/login" + next}>登录</a></>} /></StateMessage>;
+  }
   return error ? <StateMessage><Alert showIcon type={error === 404 ? "warning" : "error"}
     title={error === 404 ? "暂无可查看的档案" : "暂时无法打开档案"}
     action={error === 404 ? null : <Button onClick={retry}>重试</Button>} /></StateMessage>
@@ -796,32 +956,32 @@ function ArchiveState({ error, retry }: { error?: number; retry: () => void }) {
 }
 
 function ArchivePage() {
-  const result = usePublicData<WebCatalogArchive>("/api/v1" + location.pathname);
-  return <>
+  const result = usePublicData<WebCatalogArchive>("/api/v1" + location.pathname, initialArchive as WebCatalogArchive | undefined);
+  return <div className="catalog-dossier">
     <ArchiveReturn label="耗材档案" />
     {result.data ? <ArchiveContent data={result.data} /> : <ArchiveState error={result.error} retry={result.retry} />}
-  </>;
+  </div>;
 }
 
 const entityColumns: TableColumnsType<WebEntityProduct> = [
-  { title: "产品名称", key: "name", width: 280, render: (_, row) => <a href={archiveUrl(row)}>{row.name}</a> },
-  { title: "对象类型", key: "kind", width: 100, render: (_, row) => <Tag>{labels[row.kind]}</Tag> },
-  identifierColumns.insurance,
-  identifierColumns.udi,
-  identifierColumns.registration,
-  { title: "型号", dataIndex: "model", width: 120, render: fallback },
-  { title: "规格", dataIndex: "specification", width: 125, render: fallback }
+  { title: "产品名称", key: "name", render: (_, row) => <a href={archiveUrl(row)}>{row.name}</a> },
+  { title: "对象类型", key: "kind", width: "9%", render: (_, row) => <Tag>{labels[row.kind]}</Tag> },
+  { ...identifierColumns.insurance, width: "19%" },
+  { ...identifierColumns.udi, width: "14%" },
+  { ...identifierColumns.registration, width: "16%" },
+  { title: "型号", dataIndex: "model", width: "10%", render: fallback },
+  { title: "规格", dataIndex: "specification", width: "10%", render: fallback }
 ];
 
 function EntityArchiveContent({ data }: { data: WebEntityArchive }) {
   const title = (data.kind === "enterprise" ? data.name : data.kind === "registration" ? data.number : data.record?.code) ?? entityLabels[data.kind];
   const fields = data.kind === "registration" ? <CertificateFields record={data.certificate ?? {
-    number: data.number, product_name: data.product_name, registrant: data.registrant, source: data.source
+    number: data.number, product_name: data.product_name, registrant: data.registrant
   }} /> : data.kind === "insurance" ? data.record && "status" in data.record
     ? <InsuranceHistory record={data.record} /> : <InsuranceCurrent record={data.record} entity />
     : <EnterpriseFields record={data.enterprise ?? { name: data.name }} entity />;
   const columns = data.kind === "enterprise" ? [...entityColumns, {
-    title: "企业角色", dataIndex: "enterprise_roles", width: 175, render: (roles: string[]) =>
+    title: "企业角色", dataIndex: "enterprise_roles", width: "10%", render: (roles: string[]) =>
       list(roles).length ? <div className="catalog-role-tags">{roles.map(role => <Tag key={role}>{role}</Tag>)}</div> : "—"
   }] : entityColumns;
   const section = data.kind === "enterprise" ? "全部已收录产品" : data.kind === "registration" ? "证书对应产品" : "编码对应品规";
@@ -839,8 +999,9 @@ function EntityArchiveContent({ data }: { data: WebEntityArchive }) {
         <p className="catalog-muted" role="status">本页 {list(data.items).length} 条</p>
       </header>
       <div className="catalog-panel catalog-table">
-        <Table<WebEntityProduct> rowKey={rowKey} dataSource={list(data.items)} columns={columns} pagination={false}
-          scroll={{ x: data.kind === "enterprise" ? 1348 : 1173 }} locale={{ emptyText: <Empty description="本页暂无已核验记录" /> }} />
+        <Table<WebEntityProduct> className="catalog-dossier-data-table" rowKey={rowKey} dataSource={list(data.items)}
+          columns={columns} pagination={false} size="small" tableLayout="fixed"
+          scroll={{ x: 760 }} locale={{ emptyText: fieldValue(null) }} />
         {(data.previous || data.next || locationParams.has("entity_after") || locationParams.has("entity_before")) &&
           <div className="catalog-pager">
             <span className="catalog-muted">第 {page} 页</span>
@@ -863,11 +1024,11 @@ function EntityArchivePage() {
       for (const value of locationParams.getAll(key)) cursor.append(key, value);
     }
   }
-  const result = usePublicData<WebEntityArchive>(pathWith("/api/v1" + location.pathname, cursor));
-  return <>
+  const result = usePublicData<WebEntityArchive>(pathWith("/api/v1" + location.pathname, cursor), initialArchive as WebEntityArchive | undefined);
+  return <div className="catalog-dossier">
     <ArchiveReturn label={entityLabels[entityKind]} />
     {result.data ? <EntityArchiveContent data={result.data} /> : <ArchiveState error={result.error} retry={result.retry} />}
-  </>;
+  </div>;
 }
 
 function QuotePage() {
@@ -876,7 +1037,7 @@ function QuotePage() {
     const value = locationParams.get(key);
     if (value) selected.set(key, value);
   }
-  const result = usePublicData<WebPriceDetail>(pathWith("/api/v1" + location.pathname, selected));
+  const result = usePublicData<WebPriceDetail>(pathWith("/api/v1" + location.pathname, selected), initialArchive as WebPriceDetail | undefined);
   const quote = result.data;
   const preferred = quote?.objects?.find(({ key }) => key.namespace === selected.get("object_namespace") &&
     key.value === selected.get("object_value"));
@@ -1049,6 +1210,10 @@ function ProcurementTopicsPage() {
 }
 
 const mount = document.getElementById("catalog-web");
+const initialArchive: WebCatalogArchive | WebEntityArchive | WebPriceDetail | undefined = mount?.dataset.catalogArchive
+  ? JSON.parse(mount.dataset.catalogArchive) : undefined;
+const pageAccess = mount?.dataset.webAccess ? JSON.parse(mount.dataset.webAccess) as Omit<WebAccess, "guest_limits"> : undefined;
+if (pageAccess) revalidateRestoredPage();
 const searchHeader = document.getElementById("catalog-search-header");
 if (searchHeader) createRoot(searchHeader).render(<SearchHeader />);
 else if (location.pathname.startsWith("/catalog/")) updateArchiveAccountLink();

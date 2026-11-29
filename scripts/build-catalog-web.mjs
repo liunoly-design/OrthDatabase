@@ -4,6 +4,7 @@ import { build } from "esbuild";
 await build({
   entryPoints: {
     account: "src/application/web-catalog/account.tsx",
+    access: "src/application/web-catalog/access-admin.tsx",
     catalog: "src/application/web-catalog/index.tsx",
     policies: "src/application/web-catalog/policies.tsx",
     analysis: "src/application/web-catalog/analysis.tsx"

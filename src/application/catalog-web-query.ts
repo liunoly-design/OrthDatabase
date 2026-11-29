@@ -5,10 +5,10 @@ import type { CatalogComponent, CatalogSpecification, CatalogSystem } from "../.
 import type { EvidenceReference, WorkbookEvidence } from "../../contracts/price-v1.d.ts";
 import type {
   WebAuthorityRecords, WebCatalogArchive, WebCatalogRow, WebCatalogSearch, WebInsuranceClassification, WebEnterpriseRecord, WebEntityArchive, WebEntityKind,
-  WebNationalPrices, WebNmpaRecord, WebObjectKey, WebObjectKind, WebPublicIdentifiers, WebSearchFields, WebSource
+  WebHistoricalMatch, WebNationalPrices, WebNmpaRecord, WebObjectKey, WebObjectKind, WebPublicIdentifiers, WebSearchFields, WebSource
 } from "../../contracts/catalog-web-v1.d.ts";
 import { validCatalogKeyPart } from "./catalog-system-query.ts";
-import { catalogAwards, catalogExecutionScope, catalogPrices, catalogQuoteDetail, emptyRegionalPrices } from "./catalog-web-prices.ts";
+import { catalogAwards, catalogExecutionScope, catalogPriceHistory, catalogPrices, catalogQuoteDetail, emptyRegionalPrices } from "./catalog-web-prices.ts";
 import { findOfficialCompanyProducts, findOfficialInsuranceCode, historicalInsuranceSource, officialArchiveRecords, officialInsuranceBindings } from "./catalog-web-authority.ts";
 import { loadCatalogApplicability } from "./catalog-applicability.ts";
 import { catalogProvinces } from "./catalog-search-regions.ts";
@@ -88,6 +88,8 @@ interface ObjectRow {
   governed_specification: string | null;
   insurance_classification: WebInsuranceClassification | null;
   historical_insurance: string[];
+  matched_old_registrations?: string[];
+  matched_old_insurance?: string[];
   alias_id: string | null;
   udi: WebNmpaRecord | null;
   priority: number;
@@ -262,15 +264,16 @@ const positionOf = ({ kind, namespace, value, priority }: ObjectRow): Position =
   priority === 0 ? [kind, namespace, value, priority] : [kind, namespace, value];
 
 async function objectPage(db: Db, conditions: string, parameters: unknown[], { boundary, backwards }: WebPage,
-  search?: { join: string; priority: string }) {
+  search?: { join: string; priority: string; select?: string }, size = pageSize) {
   const rank = (kind: string) => `CASE ${kind} WHEN 'system' THEN 0 WHEN 'component' THEN 1 WHEN 'product_spec' THEN 2 ELSE 3 END`;
   const order = backwards ? "DESC" : "ASC";
   const comparator = backwards ? "<" : ">";
   const [kind, namespace, value] = [1, 2, 3].map(offset => "$" + (parameters.length + offset) + "::text");
   const priority = "$" + (parameters.length + 4) + "::integer";
+  const limit = "$" + (parameters.length + 5);
   const { rows } = await db.query<ObjectRow>(`
     WITH objects AS NOT MATERIALIZED (${objects}), eligible AS (
-      SELECT object.*, ${search?.priority ?? "1"} AS priority
+      SELECT object.*, ${search?.priority ?? "1"} AS priority ${search?.select ?? ""}
       FROM objects AS object ${search?.join ?? ""}
       WHERE ${conditions}
     )
@@ -279,10 +282,10 @@ async function objectPage(db: Db, conditions: string, parameters: unknown[], { b
       ${comparator} (${priority}, ${rank(kind)}, ${namespace}, ${value}))
     ORDER BY object.priority ${order}, ${rank("object.kind")} ${order},
       object.namespace COLLATE "C" ${order}, object.value COLLATE "C" ${order}
-    LIMIT ${pageSize + 1}
-  `, [...parameters, ...(boundary?.slice(0, 3) ?? [null, null, null]), boundary?.[3] ?? 1]);
-  const hasMore = rows.length > pageSize;
-  const selected = rows.slice(0, pageSize);
+    LIMIT ${limit}
+  `, [...parameters, ...(boundary?.slice(0, 3) ?? [null, null, null]), boundary?.[3] ?? 1, size + 1]);
+  const hasMore = rows.length > size;
+  const selected = rows.slice(0, size);
   if (backwards) selected.reverse();
   const first = selected.at(0);
   const last = selected.at(-1);
@@ -295,21 +298,62 @@ async function objectPage(db: Db, conditions: string, parameters: unknown[], { b
 
 const normalized = (sql: string) => `lower(normalize(${sql}, NFKC))`;
 const includes = (sql: string, value: string) => `strpos(${normalized(sql)}, ${normalized(value)}) > 0`;
-const registrationValues = `ARRAY(
+const registrationValues = (day: string | undefined) => `ARRAY(
   SELECT identifier->>'value' FROM jsonb_array_elements(object.snapshot->'identifiers') identifier WHERE ${directRegistration}
+    ${day ? `AND identifier->>'id' <> 'former-cert'
+      AND (identifier#>>'{certificate,valid_to}' IS NULL OR identifier#>>'{certificate,valid_to}' >= ${day})
+      AND (identifier#>>'{certificate,valid_from}' IS NULL OR identifier#>>'{certificate,valid_from}' <= ${day})
+      AND NOT EXISTS (SELECT 1 FROM (${reviewedCertificates}) proof WHERE certificate->>'number' = identifier->>'value'
+        AND (certificate->>'status' = 'historical' OR certificate->>'valid_to' < ${day} OR certificate->>'valid_from' > ${day}))` : ""}
   UNION ALL SELECT jsonb_array_elements_text(object.udi->'registrations')
   UNION ALL SELECT certificate->>'number' FROM (${reviewedCertificates}) proofs
+    ${day ? `WHERE certificate->>'status' = 'current'
+      AND certificate->>'valid_from' <= ${day} AND certificate->>'valid_to' >= ${day}` : ""}
+)`;
+const historicalRegistrations = (day: string) => `ARRAY(
+  SELECT old.number FROM (
+    SELECT identifier->>'value' AS number
+    FROM jsonb_array_elements(object.snapshot->'identifiers') identifier
+    WHERE identifier->>'scheme' = 'registration_number' AND identifier->>'id' = 'former-cert'
+      AND (identifier->>'via_component' IS NULL OR (object.kind = 'product_spec'
+        AND identifier->>'via_component' = 'procurement-component' AND EXISTS (
+          SELECT 1 FROM jsonb_array_elements(object.snapshot->'identifiers') link
+          WHERE link->>'id' = 'procurement-component' AND link->>'scheme' = 'platform_component_code'
+            AND (link->>'namespace', link->>'value') =
+                (object.snapshot#>>'{component,namespace}', object.snapshot#>>'{component,value}'))))
+      AND EXISTS (SELECT 1 FROM jsonb_array_elements(identifier->'evidence') proof
+        WHERE proof->>'url' LIKE 'https://%' AND coalesce(proof->>'sheet_name', '') <> '' AND proof ? 'row_number')
+    UNION
+    SELECT item#>>'{business,number}' FROM jsonb_array_elements(object.reviewed) item
+    WHERE item->>'kind' = 'registration' AND (item#>>'{business,status}' = 'historical' OR item#>>'{business,valid_to}' < ${day})
+      AND item#>>'{source,url}' LIKE 'https://%' AND item#>>'{source,location}' <> ''
+  ) old
+  WHERE NOT old.number = ANY(current_codes.registration)
+    AND EXISTS (
+      SELECT 1 FROM jsonb_array_elements(object.snapshot->'identifiers') identifier
+      WHERE identifier->>'id' = 'current-cert' AND ${directRegistration} AND identifier->>'value' = ANY(current_codes.registration)
+      UNION ALL
+      SELECT 1 FROM (${reviewedCertificates}) proof
+      WHERE certificate->>'status' = 'current' AND certificate->>'number' = ANY(current_codes.registration)
+    )
+  ORDER BY old.number
 )`;
 const diValues = `ARRAY(
   SELECT object.udi->>'di' WHERE object.udi IS NOT NULL
   UNION ALL SELECT pack->>'di' FROM jsonb_array_elements(object.udi->'packages') pack
 )`;
-const searchJoin = `
+const searchJoin = (day: string | undefined) => `
   LEFT JOIN LATERAL (
     SELECT binding->>'code' AS code, binding->>'company' AS company FROM jsonb_array_elements($1::jsonb) binding WHERE ${insuranceMatches("binding")}
   ) insurance ON true
   CROSS JOIN LATERAL (
-    SELECT ${registrationValues} AS registration, ${diValues} AS di
+    SELECT ${registrationValues(day)} AS registration, ${diValues} AS di
+  ) current_codes
+  CROSS JOIN LATERAL (
+    SELECT current_codes.*,
+      ${day ? historicalRegistrations(day) : "ARRAY[]::text[]"} AS historical_registration,
+      ${day ? "CASE WHEN insurance.code IS NOT NULL THEN array_remove(object.historical_insurance, insurance.code) ELSE ARRAY[]::text[] END"
+        : "object.historical_insurance"} AS historical_insurance
   ) codes
   CROSS JOIN LATERAL (
     SELECT ARRAY[object.system_id, object.alias_id, insurance.code, object.specification, object.original_specification, object.udi->>'manufacturer_reference',
@@ -318,19 +362,19 @@ const searchJoin = `
       object.snapshot->>'name', object.udi->>'product_name', object.udi->>'model_specification', object.udi->>'trade_name', object.category, object.insurance_classification->>'aggregate_code', object.insurance_classification->>'generic_name',
       ${sourceCertificateName},
       object.enterprise, object.registrant, insurance.company]
-      || codes.registration || codes.di || object.historical_insurance
+      || codes.registration || codes.di ${day ? "" : "|| codes.historical_insurance"}
       || ARRAY(SELECT certificate->>'product_name' FROM (${reviewedCertificates}) proofs)
       || ARRAY(${reviewedNames}) AS fields
   ) keywords
 `;
 
-export async function searchWebCatalog(db: Db, filters: WebFilters, date: string | null = null): Promise<WebCatalogSearch> {
+export async function searchWebCatalog(db: Db, filters: WebFilters, date: string | null = null, guestPageSize?: number): Promise<WebCatalogSearch> {
   const { fields, kind, keyword } = filters;
   const applicability = date ? await loadCatalogApplicability(db, date, filters.region) : null;
   const parameters: unknown[] = [JSON.stringify(officialInsuranceBindings), kind, keyword, keyword.split(/\s+/u).filter(Boolean)];
   const fieldSql: Record<keyof WebSearchFields, (parameter: string) => string> = {
     system_id: p => `(object.system_id = ${p} OR object.alias_id = ${p})`,
-    insurance: p => `(insurance.code = ${p} OR ${p} = ANY(object.historical_insurance))`,
+    insurance: p => `(insurance.code = ${p} OR ${p} = ANY(codes.historical_insurance))`,
     di: p => `${p} = ANY(codes.di)`,
     specification: p => `NOT EXISTS (SELECT 1 FROM unnest(regexp_split_to_array(${normalized(p)}, '[[:space:]]+')) term
       WHERE COALESCE(strpos(${normalized("object.specification")}, term), 0) = 0
@@ -338,7 +382,7 @@ export async function searchWebCatalog(db: Db, filters: WebFilters, date: string
     manufacturer: p => includes("object.udi->>'manufacturer_reference'", p),
     name: p => includes("object.snapshot->>'name'", p),
     category: p => `(object.category = ${p} OR object.insurance_classification->>'path' = ${p})`,
-    registration: p => `${p} = ANY(codes.registration)`,
+    registration: p => `(${p} = ANY(codes.registration) OR ${p} = ANY(codes.historical_registration))`,
     certificate: p => `(${includes(sourceCertificateName, p)} OR EXISTS (
       SELECT 1 FROM (${reviewedCertificates}) proofs WHERE ${includes("certificate->>'product_name'", p)}))`,
     enterprise: p => `(${includes("object.enterprise", p)} OR ${includes("object.registrant", p)}
@@ -347,12 +391,15 @@ export async function searchWebCatalog(db: Db, filters: WebFilters, date: string
   };
   const constraints = [`($2::text = 'all' OR CASE WHEN $2 = 'system' THEN object.kind = 'system' ELSE object.kind <> 'system' END)`,
     `NOT EXISTS (SELECT 1 FROM unnest($4::text[]) term
-      WHERE NOT EXISTS (SELECT 1 FROM unnest(keywords.fields) field WHERE strpos(${normalized("field")}, lower(term)) > 0))`];
+      WHERE NOT EXISTS (SELECT 1 FROM unnest(keywords.fields) field WHERE strpos(${normalized("field")}, lower(term)) > 0)
+        AND NOT EXISTS (SELECT 1 FROM unnest(codes.historical_insurance || codes.historical_registration) old
+          WHERE ${normalized("old")} = lower(term)))`];
+  let dayParam: string | undefined;
   if (applicability) {
     const { rounds, listed } = await catalogExecutionScope(db, applicability);
     const roundParam = "$" + parameters.push(rounds) + "::text[]";
     const listedParam = "$" + parameters.push(JSON.stringify(listed));
-    const dayParam = "$" + parameters.push(applicability.date) + "::text";
+    dayParam = "$" + parameters.push(applicability.date) + "::text";
     constraints.push(`object.kind <> 'udi' AND object.snapshot#>>'{status,kind}' <> 'revoked' AND (
       (object.snapshot#>>'{status,kind}' = 'awarded' AND (object.snapshot#>>'{scope,round_id}' = ANY(${roundParam}) OR EXISTS (
         SELECT 1 FROM jsonb_to_recordset(${listedParam}) AS listed(round_id text, kind text, namespace text, value text)
@@ -383,10 +430,13 @@ export async function searchWebCatalog(db: Db, filters: WebFilters, date: string
     constraints.push(`((object.certificate_number = ${number} AND ${includes("object.certificate_name", name)}
       AND NOT EXISTS (SELECT 1 FROM (${reviewedCertificates}) proofs WHERE certificate->>'number' = ${number}))
       OR EXISTS (SELECT 1 FROM (${reviewedCertificates}) proofs
-        WHERE certificate->>'number' = ${number} AND ${includes("certificate->>'product_name'", name)}))`);
+        WHERE certificate->>'number' = ${number} AND ${includes("certificate->>'product_name'", name)})
+      OR (${number} = ANY(codes.historical_registration) AND (${includes(sourceCertificateName, name)} OR EXISTS (
+        SELECT 1 FROM (${reviewedCertificates}) proofs WHERE certificate->>'number' = ANY(codes.registration)
+          AND ${includes("certificate->>'product_name'", name)}))))`);
   }
   const exactTerm = `$3::text <> '' AND EXISTS (
-    SELECT 1 FROM unnest(keywords.fields) field WHERE ${normalized("field")} = ${normalized("$3")}
+    SELECT 1 FROM unnest(keywords.fields || codes.historical_insurance || codes.historical_registration) field WHERE ${normalized("field")} = ${normalized("$3")}
   )`;
   const fuzzyFields = {
     specification: ["object.specification", "object.original_specification"], manufacturer: ["object.udi->>'manufacturer_reference'"],
@@ -406,7 +456,8 @@ export async function searchWebCatalog(db: Db, filters: WebFilters, date: string
   const priority = `CASE WHEN ${exactTerm} THEN 0 WHEN $3::text <> '' THEN 1
     WHEN (${exactFields.join(" OR ") || "false"}) THEN 0 ELSE 1 END`;
   const { rows: selected, previous, next } = await objectPage(db, constraints.join(" AND "), parameters, filters,
-    { join: searchJoin, priority });
+    { join: searchJoin(dayParam), priority, select: dayParam
+      ? ", codes.historical_registration AS matched_old_registrations, codes.historical_insurance AS matched_old_insurance" : undefined }, guestPageSize);
   const legacy = selected.filter(row => row.kind !== "udi");
   const awards = await catalogAwards(db, [...new Set(legacy.map(row => row.snapshot.scope.round_id))]);
   const prices = await catalogPrices(db, legacy, awards, applicability);
@@ -422,10 +473,41 @@ export async function searchWebCatalog(db: Db, filters: WebFilters, date: string
     ) AS published WHERE category IS NOT NULL AND category <> '' ORDER BY category
   `, [kind]);
   return {
-    items: selected.map(row => webRow(row, pricesById.get(row.system_id) ?? missingPrices, undefined, fields.enterprise)),
+    items: selected.map(row => {
+      const result = webRow(row, pricesById.get(row.system_id) ?? missingPrices, undefined, fields.enterprise);
+      const matches = historicalMatches(row, fields, keyword);
+      return matches.length ? { ...result, historical_matches: matches } : result;
+    }),
     categories: categories.map(({ category }) => category),
-    previous, next, ...(applicability && { as_of: applicability.date, region: applicability.region })
+    previous: guestPageSize === undefined ? previous : null,
+    next: guestPageSize === undefined ? next : null,
+    ...(guestPageSize !== undefined && next && { guest_limited: true as const }),
+    ...(applicability && { as_of: applicability.date, region: applicability.region })
   };
+}
+
+function historicalMatches(row: ObjectRow, fields: WebSearchFields, keyword: string): WebHistoricalMatch[] {
+  const terms = new Set(keyword.toLowerCase().split(/\s+/u));
+  const matches: WebHistoricalMatch[] = [];
+  for (const [kind, values] of [["insurance", row.matched_old_insurance], ["registration", row.matched_old_registrations]] as const) {
+    for (const value of values ?? []) {
+      if (fields[kind] !== value && !terms.has(value.normalize("NFKC").toLowerCase())) continue;
+      const match = historicalMatch(row, kind, value);
+      if (match) matches.push(match);
+    }
+  }
+  return matches;
+}
+
+function historicalMatch(row: ObjectRow, kind: WebHistoricalMatch["kind"], value: string): WebHistoricalMatch | null {
+  const reviewed = kind === "registration" ? row.reviewed.find(entry =>
+    entry.kind === "registration" && entry.business.number === value && entry.source) : undefined;
+  const id = "identifiers" in row.snapshot ? row.snapshot.identifiers.find(identifier => identifier.value === value &&
+    identifier.scheme === (kind === "registration" ? "registration_number" : "nhsa_27")) : undefined;
+  const evidence = id?.evidence.find(reference => "sheet_name" in reference && reference.url.startsWith("https://") &&
+    (kind === "registration" || reference.url === historicalInsuranceSource));
+  const source = reviewed?.source ?? (evidence ? sourceOf(evidence) : null);
+  return source ? { kind, value, source } : null;
 }
 
 function archiveCertificates(row: ObjectRow): DossierCertificate[] {
@@ -480,17 +562,29 @@ function enterpriseRecords(row: ObjectRow, authority: WebAuthorityRecords) {
   });
 }
 
-async function exactObject(db: Db, kind: WebObjectKind, namespace: string, value: string, allowAlias = false) {
+async function exactObject(db: Db, kind: WebObjectKind, namespace: string, value: string, allowAlias = false, date?: string) {
   const view = objectSources.find(([sourceKind]) => sourceKind === kind)?.[1];
   if (!view && kind !== "udi") return null;
   const isUdi = kind === "udi" && namespace === "nmpa";
   const source = view ? objectProjection(kind, view) : isUdi
     ? udiProjection + " UNION ALL " + objectProjection("product_spec", "catalog_specification_v1") : udiProjection;
   const { rows: [object] } = await db.query<ObjectRow>(`
-    SELECT * FROM (${source}) AS object
+    SELECT object.* ${date ? `, ${historicalRegistrations("$4::text")} AS matched_old_registrations` : ""}
+    FROM (${source}) AS object
+    ${date ? `CROSS JOIN LATERAL (SELECT ${registrationValues("$4::text")} AS registration) AS current_codes` : ""}
     WHERE (kind, namespace, value) = ($3, $1, $2) ${isUdi && allowAlias ? "OR alias_id = $2" : ""}
-  `, [namespace, value, kind]);
+  `, date ? [namespace, value, kind, date] : [namespace, value, kind]);
   return object ?? null;
+}
+
+export async function webCatalogPriceHistory(db: Db, kind: WebObjectKind, namespace: string, value: string, date: string) {
+  const object = await exactObject(db, kind, namespace, value, true);
+  if (!object) return null;
+  if (object.kind === "udi") return { as_of: date, records: [] };
+  const applicability = await loadCatalogApplicability(db, date, null);
+  const awards = await catalogAwards(db, [object.snapshot.scope.round_id]);
+  const [prices] = await catalogPrices(db, [object], awards, applicability);
+  return catalogPriceHistory(db, object, awards, applicability, "current_prices" in prices ? prices.current_prices : undefined);
 }
 
 async function relatedComponents(db: Db, row: ObjectRow): Promise<WebCatalogArchive["related_components"]> {
@@ -530,13 +624,16 @@ async function relatedSpecifications(db: Db, row: ObjectRow): Promise<WebCatalog
   return rows.map(({ namespace, value, name }) => ({ kind: "product_spec", key: { namespace, value }, name }));
 }
 
-export async function webCatalogArchive(db: Db, kind: WebObjectKind, namespace: string, value: string):
+export async function webCatalogArchive(db: Db, kind: WebObjectKind, namespace: string, value: string, currentDate?: string):
   Promise<WebCatalogArchive | null> {
-  const object = await exactObject(db, kind, namespace, value, true);
+  const object = await exactObject(db, kind, namespace, value, true, currentDate);
   if (!object) return null;
   const { snapshot } = object;
-  const [price] = object.kind === "udi" ? [missingPrices]
-    : await catalogPrices(db, [object], await catalogAwards(db, [snapshot.scope.round_id]));
+  const [price] = object.kind === "udi" ? [currentDate
+    ? { ...missingPrices, current_prices: { kind: "none" as const, national: [], regional: [] } }
+    : missingPrices]
+    : await catalogPrices(db, [object], await catalogAwards(db, [snapshot.scope.round_id]),
+      currentDate ? await loadCatalogApplicability(db, currentDate, null) : null);
   const specification = specificationOf(object);
   const authority = authorityOf(object);
   const enterprises = enterpriseRecords(object, authority);
@@ -570,8 +667,12 @@ export async function webCatalogArchive(db: Db, kind: WebObjectKind, namespace: 
     ...(object.insurance_classification ? { insurance_classification: object.insurance_classification } : {}),
     authority_records: authority,
     historical_insurance_details: identity.historical_insurance.map(code => ({
-      code, status: "historical", current_codes: object.alias_id ? identity.insurance : []
+      code, status: "historical", current_codes: currentDate || object.alias_id ? identity.insurance : []
     })),
+    ...(object.matched_old_registrations && { historical_registration_details: object.matched_old_registrations.flatMap(value => {
+      const match = historicalMatch(object, "registration", value);
+      return match ? [match] : [];
+    }) }),
     manufacturer: enterprises.find(record => record.name === identity.enterprise && record.role === identity.enterprise_role) ?? null,
     enterprise_records: enterprises,
     certificates: archiveCertificates(object),
@@ -638,7 +739,7 @@ function entityProduct(row: ObjectRow, enterprise?: string) {
 }
 
 export async function webEntityArchive(db: Db, kind: WebEntityKind, value: string, page: WebPage,
-  target?: WebObjectKey): Promise<WebEntityArchive | null> {
+  target?: WebObjectKey, guestPageSize?: number): Promise<WebEntityArchive | null> {
   if (kind === "registration" && target) {
     const object = await exactObject(db, target.kind, target.key.namespace, target.key.value);
     const certificate = object && archiveCertificates(object).find(record => record.number === value);
@@ -659,12 +760,13 @@ export async function webEntityArchive(db: Db, kind: WebEntityKind, value: strin
   }[kind];
   const parameters = officialCompany.length ? [value, JSON.stringify(officialCompany)] :
     insurance ? [value, JSON.stringify(insurance)] : [value];
-  const { rows, previous, next } = await objectPage(db, condition, parameters, page);
+  const { rows, previous, next } = await objectPage(db, condition, parameters, page, undefined, guestPageSize);
   const first = page.boundary && (kind !== "enterprise" || !rows.length)
     ? (await objectPage(db, condition, parameters, { boundary: null, backwards: false })).rows[0]
     : rows[0];
   if (!first) return null;
-  const products = { previous, next, items: rows.map(row => entityProduct(row, kind === "enterprise" ? value : undefined)) };
+  const products = { previous: guestPageSize === undefined ? previous : null, next: guestPageSize === undefined ? next : null,
+    items: rows.map(row => entityProduct(row, kind === "enterprise" ? value : undefined)) };
   if (kind === "enterprise") return { ...products, kind, name: value };
   if (kind === "registration") {
     const single = rows.length === 1 && !page.boundary && !next;

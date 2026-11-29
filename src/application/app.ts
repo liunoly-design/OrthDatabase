@@ -10,12 +10,13 @@ import { createCatalogSystemQueryRouter } from "./catalog-system-query.ts";
 import { createCatalogProductRouter } from "./catalog-product-query.ts";
 import { createWebCatalogRouter, webShell } from "./catalog-web.ts";
 import { createFeedbackIntake, parseFeedbackContext } from "./feedback.ts";
-import { pageCsp, publicPage } from "./page.ts";
+import { pageCsp, publicPage, webPageForRequest } from "./page.ts";
 import { pricePage } from "./price-page.ts";
 import { createPriceQueryRouter } from "./price-query.ts";
 import { procurementPage } from "./procurement-page.ts";
 import { createProcurementQueryRouter, procurementFilters, queryProcurement } from "./procurement-query.ts";
 import { createWebAccountRouter, type WebAccountOptions } from "./web-account.ts";
+import { authorizeGuestQuote, isWebGuest } from "./web-guest-access.ts";
 
 const assets = fileURLToPath(new URL("./public", import.meta.url));
 
@@ -50,18 +51,26 @@ export function createApplicationApp(pool: Pool, options: ApplicationOptions = {
   app.get("/prices", (req, res) => {
     const priceId = typeof req.query.price_id === "string" ? req.query.price_id.trim() : "";
     if (priceId) res.redirect(303, `/prices/${encodeURIComponent(priceId)}`);
-    else res.set("Content-Security-Policy", pageCsp).send(pricePage);
+    else res.set("Content-Security-Policy", pageCsp).send(webPageForRequest(res, pricePage, req.originalUrl));
   });
 
-  app.get("/prices/:priceId", (_req, res) => res.set("Content-Security-Policy", pageCsp).send(pricePage));
+  app.get("/prices/:priceId", async (req, res) => {
+    if (isWebGuest(res)) {
+      const { priceId } = req.params;
+      const { rowCount } = await pool.query("SELECT 1 FROM orth_catalog.price_v1 WHERE price_id = $1", [priceId]);
+      if (!rowCount) res.status(404);
+      else if (!await authorizeGuestQuote(pool, req, res, priceId)) return;
+    }
+    res.set("Content-Security-Policy", pageCsp).send(webPageForRequest(res, pricePage, req.originalUrl));
+  });
   app.get("/procurement", async (req, res) => {
     const filters = procurementFilters(req.query);
     res.set("Content-Security-Policy", pageCsp);
     if (!filters) {
-      res.status(400).send(procurementPage({}, null));
+      res.status(400).send(webPageForRequest(res, procurementPage({}, null), req.originalUrl));
       return;
     }
-    res.send(procurementPage(filters, await queryProcurement(pool, filters)));
+    res.send(webPageForRequest(res, procurementPage(filters, await queryProcurement(pool, filters)), req.originalUrl));
   });
 
   app.use("/assets/price-query/catalog-web", express.static(assets + "/catalog-web", {

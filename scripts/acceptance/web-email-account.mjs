@@ -8,7 +8,7 @@ import { createApplicationApp } from "../../src/application/app.ts";
 import { seedWebCatalog, sample } from "../../test/catalog-web-fixture.ts";
 import { testDatabase } from "../../test/postgres.ts";
 
-test("browser email registration and login restore search and archive on desktop and narrow screens", async t => {
+test("browser registration restores search and guest-limited archive on desktop and narrow screens", async t => {
   const { chromium } = await import(process.env.ORTH_PLAYWRIGHT_MODULE ?? "playwright");
   const db = await testDatabase(t);
   await db.migrate();
@@ -70,7 +70,8 @@ test("browser email registration and login restore search and archive on desktop
     await keyword.waitFor();
     const width = page.viewportSize().width;
     const bounds = await home.boundingBox();
-    assert.ok(bounds.width <= 640 && Math.abs((bounds.x * 2) + bounds.width - width) <= 2);
+    assert.ok(bounds.width <= 850 && bounds.x >= 12 && bounds.x + bounds.width <= width - 12);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.equal(await home.getByRole("textbox").count(), 1);
     const fields = home.getByRole("button", { name: "按字段筛选", exact: true });
     assert.equal(await fields.getAttribute("aria-expanded"), "false");
@@ -117,14 +118,28 @@ test("browser email registration and login restore search and archive on desktop
   archiveQuery.set("tab", "udi");
   const archiveDestination = `${archive}?${archiveQuery}#details`;
   assert.equal(mobile.url(), base + archiveDestination);
-  await mobile.getByRole("link", { name: "用户中心", exact: true }).click();
-  assert.equal(new URL(mobile.url()).searchParams.get("next"), archiveDestination);
-  await mobile.getByRole("link", { name: "邮箱登录", exact: true }).click();
+  const resumed = await browser.newContext({ storageState: await mobile.context().storageState() });
+  t.after(() => resumed.close());
+  const restored = await resumed.newPage();
+  assert.equal((await restored.goto(base + archiveDestination)).status(), 200);
+  await restored.getByRole("tab", { name: "UDI 档案", exact: true, selected: true }).waitFor();
+  const second = sample.systems[0].key;
+  const blocked = `/catalog/archive/system/${encodeURIComponent(second.namespace)}/${encodeURIComponent(second.value)}?tab=udi#details`;
+  assert.equal((await mobile.goto(base + blocked)).status(), 401);
+  await heading(mobile, "登录后继续查看档案").waitFor();
+  const signIn = mobile.getByRole("main").getByRole("link", { name: "登录", exact: true });
+  await mobile.waitForFunction(() => [...document.querySelectorAll("main a[href]")].some(link =>
+    link.textContent === "登录" && new URL(link.href).searchParams.get("next")?.endsWith("#details")));
+  const signUp = mobile.getByRole("main").getByRole("link", { name: "注册", exact: true });
+  assert.equal(new URL(await signUp.getAttribute("href"), base).searchParams.get("next"), blocked);
+  if (evidence) await mobile.screenshot({ path: join(evidence, "guest-archive-limit-390.png") });
+  await signIn.click();
+  assert.equal(new URL(mobile.url()).searchParams.get("next"), blocked);
   await heading(mobile, "登录").waitFor();
   assert.ok(await mobile.locator(".account-auth").evaluate(element =>
     element.scrollWidth <= document.documentElement.clientWidth));
   await enterCode(mobile);
-  await mobile.waitForURL(base + archiveDestination);
+  await mobile.waitForURL(base + blocked);
   await mobile.getByRole("tab", { name: "UDI 档案", exact: true, selected: true }).waitFor();
   assert.deepEqual(await session(mobile), registered);
   await db.owner.query("UPDATE orth_app.web_session SET expires_at = statement_timestamp() WHERE account_id = $1", [registered.id]);

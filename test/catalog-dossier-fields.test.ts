@@ -32,9 +32,9 @@ async function render(data: object, tab: string, path = "/catalog/archive/produc
 
 const udiLabels = ["UDI-DI", "编码体系", "产品名称", "型号规格", "包装层级", "包装数量", "最小销售单元中使用数",
   "企业货号或编号", "药监分类编码", "注册证号", "注册人", "注册人统一社会信用代码", "产品标识发布日期", "公开版本", "版本发布日期"];
-const fields = (root: ParentNode) => [...root.querySelectorAll(".ant-descriptions-item")].map(item => ({
-  label: item.querySelector(".ant-descriptions-item-label")?.textContent,
-  value: item.querySelector(".ant-descriptions-item-content")?.textContent,
+const fields = (root: ParentNode) => [...root.querySelectorAll(".catalog-field-table tbody tr")].map(item => ({
+  label: item.querySelector('th[scope="row"]')?.textContent,
+  value: item.querySelector("td")?.textContent,
   linked: !!item.querySelector("a")
 }));
 
@@ -76,16 +76,24 @@ test("无医保的部件、空医院、空价格和资料仍展示各自固定�
   try {
     const panel = window.document.querySelector('[role="tabpanel"][aria-hidden="false"]')!;
     assert.deepEqual(fields(panel).map(({ label, value, linked }) => [label, value, linked]), [
-      ["说明书", "—", false], ["产品手册", "—", false], ["注册证照片", "—", false], ["对应部件", "—", false], ["对应品规", "—", false]
+      ["说明书", "—", false], ["产品手册", "—", false], ["注册证照片", "—", false], ["注册证档案", "—", false],
+      ["集采档案", "查看", true], ["UDI 档案", "查看", true], ["医保档案", "查看", true],
+      ["厂家档案", "查看", true], ["医院档案", "查看", true], ["对应部件", "—", false], ["对应品规", "—", false]
     ]);
     assert.equal(panel.querySelector('a[href*="entities/registration"]'), null);
     const certificates = fields(window.document.querySelector(".catalog-certificate")!);
     assert.deepEqual(certificates.map(({ label, value, linked }) => [label, value, linked]), [
       ["注册证号", "—", false], ["注册证产品名称", "—", false], ["注册人", "—", false], ["证照状态", "—", false],
       ["证书版本", "—", false], ["注册证有效期", "—", false], ["历史证号", "—", false],
-      ["关联部件证照", "—", false], ["公开登记出处", "—", false]
+      ["关联部件证照", "—", false]
     ]);
-    assert.equal(window.document.querySelectorAll(".catalog-identifier-groups .ant-descriptions").length, 8);
+    const identifierTables = [...window.document.querySelectorAll(".catalog-identifier-groups table")];
+    assert.equal(identifierTables.length, 2);
+    for (const table of identifierTables) {
+      assert.equal(table.querySelectorAll("thead th").length, 6);
+      assert.equal(table.querySelectorAll("tbody tr").length, 4);
+      assert.equal(table.querySelector("tbody td")?.textContent, "—");
+    }
   } finally { window.close(); }
 });
 
@@ -121,7 +129,8 @@ test("旧版记录缺键、0、否和明确不适用分别显示，补一个字�
 test("注册证、厂家和历史医保关联页使用固定字段，缺键不生成链接", async () => {
   for (const [kind, data, labels] of [
     ["enterprise", { kind: "enterprise", name: "企业甲" }, ["企业名称", "企业角色", "统一社会信用代码", "官网", "公开来源"]],
-    ["registration", { kind: "registration", number: "证123" }, ["注册证号", "注册证产品名称", "注册人", "证照状态", "证书版本", "注册证有效期", "历史证号", "关联部件证照", "公开登记出处"]],
+    ["registration", { kind: "registration", number: "证123", source: { title: "登记来源样本", url: "https://official.test/registration" } },
+      ["注册证号", "注册证产品名称", "注册人", "证照状态", "证书版本", "注册证有效期", "历史证号", "关联部件证照"]],
     ["insurance", { kind: "insurance", record: { code: "C00000000000000000000000000", status: "historical" } },
       ["历史医保编码", "编码状态", "停用日", "关联现码"]]
   ] as const) {
@@ -130,6 +139,7 @@ test("注册证、厂家和历史医保关联页使用固定字段，缺键不�
       const identity = window.document.querySelector(".catalog-identity")!;
       assert.deepEqual(fields(identity).map(item => item.label), labels);
       assert.equal(identity.querySelectorAll("a").length, 0);
+      assert.doesNotMatch(identity.textContent ?? "", /公开登记出处|登记来源样本/);
       assert.equal(window.document.querySelectorAll("thead th").length > 0, true);
     } finally { window.close(); }
   }
@@ -151,7 +161,7 @@ test("较旧响应保留已发布证号、同 UDI 证号和医保汇总码，待
     const cert = doc.querySelector(".catalog-certificate")!;
     assert.equal(fields(cert).find(entry => entry.label === "注册证产品名称")?.value, "已发布证书名称");
     assert.equal(fields(cert).find(entry => entry.label === "注册证号")?.linked, true);
-    assert.equal(doc.querySelector(".catalog-identifier-groups .ant-card")?.textContent?.includes("国械注准123"), false);
+    assert.equal(doc.querySelector('.catalog-identifier-groups section[aria-label="现行编码"]')?.textContent?.includes("国械注准123"), false);
     const current = fields(doc.querySelector('[role="region"][aria-label="现行医保记录"],section[aria-label="现行医保记录"]')!);
     assert.equal(current.find(entry => entry.label === "医保三级分类编码")?.value, "—");
     assert.equal(current.find(entry => entry.label === "医保汇总编码")?.value, "C0344011071414501884");

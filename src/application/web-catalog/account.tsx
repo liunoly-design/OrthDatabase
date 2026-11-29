@@ -3,6 +3,7 @@ import locale from "antd/locale/zh_CN";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { PolicyFavoritePage, WebAccount, WebSession } from "../../../contracts/web-account-v1.d.ts";
+import type { WebAccess } from "../../../contracts/web-access-v1.d.ts";
 import { accountReturnPath } from "../account-return-path.ts";
 import { catalogTheme } from "../../web-ant-theme.ts";
 import { AccountRequestError, accountJson, accountRequest, revalidateRestoredPage, sessionExpired } from "./web-account-client.ts";
@@ -10,6 +11,7 @@ import { AccountRequestError, accountJson, accountRequest, revalidateRestoredPag
 type SessionView = { phase: "loading" | "error" | "expired" } | { phase: "ready"; session: WebSession };
 const noSession: WebSession = { enabled: true, account: null };
 const root = document.getElementById("catalog-web")!;
+const pageAccess = root.dataset.webAccess ? JSON.parse(root.dataset.webAccess) as Omit<WebAccess, "guest_limits"> : undefined;
 
 function requestedReturnPath() {
   return accountReturnPath(new URLSearchParams(location.search).get("next"));
@@ -202,12 +204,16 @@ function AccountCenter() {
     {view.phase === "expired" && <Alert type="warning" showIcon title="登录已失效，请重新登录。" />}
     {view.phase === "ready" && !view.session.enabled && <Alert type="info" showIcon title="此环境尚未启用 Web 登录。" />}
     {account && <>
+      {pageAccess?.group && <div className="account-section-heading">
+        <span className="catalog-muted">所属用户组 {pageAccess.group.name}</span>
+        {pageAccess.admin && <Button href="/account/access">应用权限管理</Button>}
+      </div>}
       <Profile key={account.id} account={account} onExpired={expired}
         onLogout={() => {
           setView({ phase: "ready", session: noSession });
           heading.current?.focus();
         }} />
-      <Favorites key={"favorites-" + account.id} onExpired={expired} />
+      {pageAccess?.permissions?.policies !== false && <Favorites key={"favorites-" + account.id} onExpired={expired} />}
     </>}
     {(view.phase === "expired" || (view.phase === "ready" && view.session.enabled && !account)) &&
       <>
@@ -216,6 +222,7 @@ function AccountCenter() {
           <Button href={"/register" + authLinks}>邮箱注册</Button>
         </div>
         <SignIn onLogin={session => {
+          if (session.account) { location.reload(); return; }
           setView({ phase: "ready", session });
           heading.current?.focus();
         }} />

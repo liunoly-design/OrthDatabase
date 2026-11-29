@@ -10,6 +10,8 @@ import { accountAuthPage } from "./account-auth-page.ts";
 import { accountReturnPath } from "./account-return-path.ts";
 import { pageCsp } from "./page.ts";
 import { createWebEmailAuth, type WebEmailAuthOptions } from "./web-email-auth.ts";
+import { accountAccess, createWebAccessAdminRouter, denyFeature, featureForPath, guestLimits } from "./web-access.ts";
+import { denyGuest, guestArchiveDestination, guestPaginationRequested, guestSearchDestination, identifyWebGuest, isWebGuest } from "./web-guest-access.ts";
 
 export interface WebAccountOptions {
   origin?: string;
@@ -36,7 +38,7 @@ export function createWebAccountRouter(pool: Pool, options: WebAccountOptions) {
   }
 
   const cookieName = secure ? "__Host-orth_web_session" : "orth_web_session";
-  const cookie: CookieOptions = { path: secure ? "/" : sessionPath, httpOnly: true, secure, sameSite: "lax" };
+  const cookie: CookieOptions = { path: "/", httpOnly: true, secure, sameSite: "lax" };
   if (options.emailAuth && !origin) {
     throw new Error("ORTH_WEB_ACCOUNT_ORIGIN is required when Web email verification is configured");
   }
@@ -44,16 +46,63 @@ export function createWebAccountRouter(pool: Pool, options: WebAccountOptions) {
   const router = express.Router();
   const api = express.Router();
 
+  function establishCookie(res: express.Response, token: string) {
+    res.cookie(cookieName, token, cookie);
+    if (!secure) res.clearCookie(cookieName, { ...cookie, path: sessionPath });
+    return res;
+  }
+
+  router.use(async (req, res, next) => {
+    if (!origin) { next(); return; }
+    const path = req.path.toLowerCase().replace(/\/+$/, "") || "/";
+    const feature = featureForPath(path);
+    if (!feature && !["/", "/account", "/account/access", "/login", "/register", "/feedback"].includes(path)) {
+      next();
+      return;
+    }
+    const session = await readSession(req.get("Cookie"));
+    const access = await accountAccess(pool, session?.account?.id);
+    res.set("Cache-Control", "private, no-store");
+    res.locals.webAccess = access;
+    if (isWebGuest(res) && (req.method === "GET" || req.method === "HEAD")) {
+      if (path === "/" || feature === "catalog" || feature === "price_history") identifyWebGuest(req, res, secure);
+      const destination = guestSearchDestination(path, req.query);
+      if ((destination || path === "/" || path === "/catalog/search" || path === "/api/v1/catalog/search") &&
+          guestPaginationRequested(req.query)) {
+        denyGuest(req, res, "guest_pagination");
+        return;
+      }
+      const continuation = destination ?? guestArchiveDestination(req);
+      if (continuation) {
+        res.redirect(307, continuation);
+        return;
+      }
+    }
+    if (path === "/account/access" && !access.admin ||
+        (feature && !access.permissions?.[feature] && (feature !== "catalog" || !!access.group)) ||
+        (feature === "price_history" && !access.permissions?.catalog) ||
+        (path.startsWith("/api/v1/analysis/") && !access.permissions?.policies)) {
+      denyFeature(res, req.originalUrl, !!access.group);
+      return;
+    }
+    next();
+  });
+
   router.get("/account", (_req, res) => { webShell(res, "用户中心", "account"); });
+  router.get("/account/access", (req, res) => {
+    if (!res.locals.webAccess?.admin) denyFeature(res, req.originalUrl, false);
+    else webShell(res, "应用权限管理", "access");
+  });
   for (const intent of ["register", "login"] as const) {
     router.get("/" + intent, (req, res) => {
       const next = accountReturnPath(req.query.next) ?? "/account";
       res.set({ "Content-Security-Policy": pageCsp, "Referrer-Policy": "no-referrer" });
-      res.send(accountAuthPage(intent, next, emailAuth !== undefined));
+      res.send(accountAuthPage(intent, next, emailAuth !== undefined, res.locals.webAccess?.permissions));
     });
   }
   router.use(sessionPath, api);
   api.use((req, res, next) => {
+    res.set("Cache-Control", "no-store");
     if (readMethods.has(req.method)) next();
     else if (!origin) res.status(503).json({ error: "login_disabled" });
     else if (req.get("Origin") !== origin.origin) res.status(403).json({ error: "invalid_origin" });
@@ -77,6 +126,28 @@ export function createWebAccountRouter(pool: Pool, options: WebAccountOptions) {
     else res.status(401).json({ error: "session_expired" });
   });
 
+  api.get("/access", async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    const session = await readSession(req.get("Cookie"));
+    const access = await accountAccess(pool, session?.account?.id);
+    res.json({ ...access, guest_limits: await guestLimits(pool) });
+  });
+
+  api.use("/admin", async (req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    const session = await readSession(req.get("Cookie"));
+    if (!session?.account) {
+      res.status(401).json({ error: session === null ? "session_expired" : "login_required" });
+      return;
+    }
+    if (!(await accountAccess(pool, session.account.id)).admin) {
+      res.status(403).json({ error: "admin_required" });
+      return;
+    }
+    res.locals.webAccessDigest = sessionTokenDigest(req.get("Cookie"), cookieName);
+    next();
+  }, createWebAccessAdminRouter(pool));
+
   api.post("/session", parseJson, async (req, res) => {
     const key: unknown = req.body?.key;
     if (!validWebKey(key)) {
@@ -99,7 +170,7 @@ export function createWebAccountRouter(pool: Pool, options: WebAccountOptions) {
       )
       SELECT account_id AS id,display_name FROM created JOIN authorized USING (account_id)
     `, [accountTokenDigest(key), previous ?? null, accountTokenDigest(token), seconds]);
-    if (account) res.cookie(cookieName, token, cookie).json({ enabled: true, account });
+    if (account) establishCookie(res, token).json({ enabled: true, account });
     else res.status(401).json({ error: "invalid_key" });
   });
 
@@ -146,7 +217,7 @@ export function createWebAccountRouter(pool: Pool, options: WebAccountOptions) {
     const outcome = await emailAuth!.verifyCode(res.locals.email, res.locals.intent, code, { token, previous, seconds });
     switch (outcome.result) {
       case "verified":
-        res.cookie(cookieName, token, cookie).json({ enabled: true, account: outcome.account, next });
+        establishCookie(res, token).json({ enabled: true, account: outcome.account, next });
         break;
       case "email_not_registered":
       case "email_already_registered":
@@ -164,7 +235,9 @@ export function createWebAccountRouter(pool: Pool, options: WebAccountOptions) {
   api.delete("/session", async (req, res) => {
     const digest = sessionTokenDigest(req.get("Cookie"), cookieName);
     if (digest) await pool.query("DELETE FROM orth_app.web_session WHERE token_digest = $1", [digest]);
-    res.clearCookie(cookieName, cookie).sendStatus(204);
+    res.clearCookie(cookieName, cookie);
+    if (!secure) res.clearCookie(cookieName, { ...cookie, path: sessionPath });
+    res.sendStatus(204);
   });
 
   api.use(["/profile", "/favorites"], async (req, res, next) => {
@@ -193,7 +266,12 @@ export function createWebAccountRouter(pool: Pool, options: WebAccountOptions) {
     else res.status(401).json({ error: "session_expired" });
   });
 
-  api.use("/favorites", createPolicyFavoritesRouter(pool));
+  api.use("/favorites", async (req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    const access = await accountAccess(pool, (res.locals.account as WebAccount).id);
+    if (access.permissions?.policies) next();
+    else denyFeature(res, req.originalUrl, true);
+  }, createPolicyFavoritesRouter(pool));
 
   api.use(((error, _req, res, _next) => {
     if (error.status === 400 || error.status === 413 || error.status === 415) {

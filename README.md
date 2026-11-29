@@ -164,6 +164,19 @@ node src/application/link-verified-email.ts < .orth-data/verified-account.json
 
 执行前通过 `ORTH_ACCOUNT_MIGRATION_DATABASE_URL` 提供迁移数据库连接。发布构建在 `dist/application/application/` 下包含 `link-verified-email.js` 与 `issue-web-key.js`。
 
+启用 `ORTH_WEB_ACCOUNT_ORIGIN` 后，已有账号和新注册账号默认使用「默认用户组」，初始开放四项功能和价格沿革。用迁移角色给指定应用账号授予管理员身份后，该账号可以从用户中心打开 `/account/access`，设置用户组、分配账号、修改功能和沿革权限，并查看操作人、时间和前后值。分组变更从下一次请求生效。
+
+游客每次查询默认只能查看首屏 20 条，同一浏览器默认可解锁 1 个档案。修改配置后，新的查询和档案解锁按更新后的额度处理，已解锁档案可继续访问。关联档案的单条旧报价沿用已解锁额度，独立报价按原价格编码计入。游客 Cookie 有效期为一年。启用 Web 用户中心后，游客访问旧系统和产品查价入口会转到当前查询或档案，旧价格沿革集合继续按用户组授权。
+
+统一查询可以用已核验的旧医保码或旧注册证号定位当前对象，命中的结果会显示标识和核验出处。耗材档案默认打开当前价格。获授权的账号可展开价格沿革，按北京时间查看执行状态、适用期、计价口径和原件位置。已有分享仍按原价格编码返回对应报价。
+
+授予或撤销管理员身份时，用实际应用账号 UUID 替换 `ACCOUNT_ID`。发布构建中的命令位于 `dist/application/application/manage-web-admin.js`。
+
+```sh
+node src/application/manage-web-admin.ts grant ACCOUNT_ID
+node src/application/manage-web-admin.ts revoke ACCOUNT_ID
+```
+
 本机验收使用隔离 PostgreSQL 和测试邮箱投递器。下列浏览器测试需要已安装 Chromium 的 Playwright，可通过 `ORTH_PLAYWRIGHT_MODULE` 和 `ORTH_PLAYWRIGHT_CHROMIUM` 指定现有安装。发布验收用预生产域名和发信服务复测真实收信。
 
 ```sh

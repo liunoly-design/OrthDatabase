@@ -1,12 +1,14 @@
 import { Descriptions } from "antd";
 import type { ProductMaterial } from "../contracts/product-materials-v1.d.ts";
 import { fileKinds } from "./product-materials-labels.ts";
+import { DossierTable } from "./web-dossier-table.tsx";
 
-export function MaterialSlots({ files, preview }: {
+export function MaterialSlots({ files, preview, compact }: {
   files: (ProductMaterial & { href: string })[];
   preview?: boolean;
+  compact?: boolean;
 }) {
-  return <Descriptions size="small" column={1} colon={false} items={Object.entries(fileKinds).map(([kind, label]) => {
+  const items = Object.entries(fileKinds).map(([kind, label]) => {
     const applicable = files.filter(file => file.kind === kind);
     return { key: kind, label, children: applicable.length
       ? <ul className="material-slot-list">{applicable.map(file =>
@@ -16,5 +18,6 @@ export function MaterialSlots({ files, preview }: {
             ` · ${file.certificate_number} · 证书版本 ${file.certificate_version}`}</small>
         </li>)}</ul>
       : <span title="暂无已发布资料">—</span> };
-  })} />;
+  });
+  return compact ? <DossierTable items={items} /> : <Descriptions size="small" column={1} colon={false} items={items} />;
 }

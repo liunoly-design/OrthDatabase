@@ -4,7 +4,7 @@ import type { Pool } from "pg";
 import type {
   CatalogKey, CatalogList, CatalogMember, CatalogPrice, CatalogProduct, CatalogProductMatch, CatalogProductResponse, CatalogProductSearchHit, CatalogSpecification, CatalogSystemSummary, PublicCatalogProductSearchHit
 } from "../../contracts/catalog-v1.d.ts";
-import { pageCsp } from "./page.ts";
+import { pageCsp, webPageForRequest } from "./page.ts";
 import { catalogQuote, publicCatalogProduct, publicProductMatch, traceQuote, withoutEvidence } from "./price-business.ts";
 import type { SpecificationIdentifier } from "../../contracts/specification-v1.d.ts";
 import {
@@ -222,10 +222,11 @@ export function createCatalogProductRouter(pool: Pool) {
     const filters = productFilters({ ...req.query, kind: req.query.kind === "" ? undefined : req.query.kind });
     res.set("Content-Security-Policy", pageCsp);
     if (!filters) {
-      res.status(400).send(catalogProductSearchPage({}, null));
+      res.status(400).send(webPageForRequest(res, catalogProductSearchPage({}, null), req.originalUrl));
       return;
     }
-    res.send(catalogProductSearchPage(filters, await searchProducts(pool, filters), typeof req.query.after === "string" ? req.query.after : undefined));
+    const page = catalogProductSearchPage(filters, await searchProducts(pool, filters), typeof req.query.after === "string" ? req.query.after : undefined);
+    res.send(webPageForRequest(res, page, req.originalUrl));
   });
 
   router.get(`${catalogProductPath}/:kind/:namespace/:value`, async (req, res) => {
@@ -234,16 +235,16 @@ export function createCatalogProductRouter(pool: Pool) {
     const cursor = after === undefined ? null : parseCursor(after);
     res.set("Content-Security-Policy", pageCsp);
     if (!key || (after !== undefined && (key.kind !== "component" || cursor?.[0] !== "product_spec"))) {
-      res.status(400).send(catalogProductUnavailablePage("产品编号或分页参数无效。"));
+      res.status(400).send(webPageForRequest(res, catalogProductUnavailablePage("产品编号或分页参数无效。"), req.originalUrl));
       return;
     }
     const detail = await findProduct(pool, key);
     if (!detail) {
-      res.status(404).send(catalogProductUnavailablePage("暂无该编号对应的已发布产品。"));
+      res.status(404).send(webPageForRequest(res, catalogProductUnavailablePage("暂无该编号对应的已发布产品。"), req.originalUrl));
       return;
     }
     const specifications = key.kind === "component" ? await listSpecifications(pool, key, cursor) : null;
-    res.send(catalogProductDetailPage(detail, specifications ?? undefined));
+    res.send(webPageForRequest(res, catalogProductDetailPage(detail, specifications ?? undefined), req.originalUrl));
   });
 
   return router;

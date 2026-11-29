@@ -150,7 +150,8 @@ test("favorites follow the stable policy ID, isolate readers, and survive verifi
   const original = await publish("首版", "2024-09-19");
   const policy = original.policy_id;
   const favorite = "/favorites/" + policy;
-  assert.equal((await fetch(base + "/api/v1/policies/" + policy)).status, 200);
+  assert.equal((await fetch(base + "/api/v1/policies/" + policy)).status, 401);
+  assert.equal((await fetch(base + "/api/v1/policies/" + policy, { headers: { cookie: firstCookie } })).status, 200);
   assert.equal((await request("/favorites")).status, 401);
   assert.equal((await request(favorite, "", "PUT")).status, 401);
   assert.equal((await request(favorite, firstCookie, "PUT", undefined, "https://untrusted.example.test")).status, 403);
@@ -208,8 +209,8 @@ test("favorites follow the stable policy ID, isolate readers, and survive verifi
     WHERE id = ANY($1::uuid[])
   `, [[original.id, newer.id]]);
   await db.owner.query("ALTER TABLE orth_governance.policy_version ENABLE TRIGGER published_policy_immutable");
-  assert.equal((await fetch(base + "/api/v1/policies/" + policy)).status, 404);
-  const unavailable = await fetch(base + "/policies/" + policy);
+  assert.equal((await fetch(base + "/api/v1/policies/" + policy, { headers: { cookie: returned } })).status, 404);
+  const unavailable = await fetch(base + "/policies/" + policy, { headers: { cookie: returned } });
   assert.equal(unavailable.status, 404);
   assert.match(await unavailable.text(), /政策已撤回或暂不可读/);
   assert.deepEqual(await (await request("/favorites", returned)).json(), {
@@ -254,9 +255,11 @@ test("expiry rejects private operations while public routes and error messages s
     assert.equal(response.status, 401);
     assert.deepEqual(await response.json(), { error: "session_expired" });
   }
-  for (const path of ["/catalog/search", "/policies", "/api/v1/catalog/search", "/api/v1/policies"]) {
+  for (const path of ["/catalog/search", "/api/v1/catalog/search"]) {
     assert.equal((await fetch(enabled + path, { headers: { cookie } })).status, 200);
   }
+  assert.equal((await fetch(enabled + "/policies", { headers: { cookie }, redirect: "manual" })).status, 303);
+  assert.equal((await fetch(enabled + "/api/v1/policies", { headers: { cookie } })).status, 401);
 
   const logged = t.mock.method(console, "error", () => {});
   const malformed = await post(enabled, body.slice(0, -1), origin);

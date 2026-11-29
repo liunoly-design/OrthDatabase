@@ -1,10 +1,11 @@
 import { escapeHtml as h } from "../http.ts";
 import type { EmailAuthIntent } from "../../contracts/web-account-v1.d.ts";
-import { siteHeader } from "./page.ts";
+import { siteHeaderWithAccountReturn } from "./page.ts";
+import type { WebPermissions } from "../../contracts/web-access-v1.d.ts";
 
 const assets = "/assets/price-query";
 
-export function accountAuthPage(intent: EmailAuthIntent, next: string, enabled: boolean) {
+export function accountAuthPage(intent: EmailAuthIntent, next: string, enabled: boolean, permissions?: WebPermissions | null) {
   const registration = intent === "register";
   const action = registration ? "注册" : "登录";
   const alternate = registration ? "/login" : "/register";
@@ -20,7 +21,7 @@ export function accountAuthPage(intent: EmailAuthIntent, next: string, enabled: 
   ${enabled ? `<script src="${assets}/account-auth.js" defer></script>` : ""}
 </head>
 <body>
-  ${siteHeader}
+  ${siteHeaderWithAccountReturn(undefined, permissions)}
   <main class="account-auth" data-intent="${intent}" data-next="${h(next)}">
     <section class="card account-auth-card" aria-labelledby="auth-heading">
       <h1 id="auth-heading">${action}</h1>

@@ -6,6 +6,7 @@ import type {
 } from "../../contracts/specification-v1.d.ts";
 import { parseIdentifierKey } from "../specification-input.ts";
 import { specificationQuote, traceQuote, withoutEvidence } from "./price-business.ts";
+import { authorizeGuestQuote } from "./web-guest-access.ts";
 
 interface TraceRow extends Omit<SpecificationTrace, "prices"> {
   prices: SpecificationPrice[];
@@ -134,6 +135,7 @@ export function createSpecificationQueryRouter(pool: Pool) {
       FROM orth_catalog.specification_price_v1 AS price WHERE price_id = $1
     `, [req.params.priceId]);
     if (row) {
+      if (!await authorizeGuestQuote(pool, req, res, req.params.priceId)) return;
       res.json({ contract_version: 1, subject_kind: "product_spec", product_spec_id: row.spec_id, currency: "CNY",
         ...specificationQuote(presentPrice(row.price, row.identifiers)) } satisfies PublicTracePriceDetail);
       return;
@@ -142,6 +144,7 @@ export function createSpecificationQueryRouter(pool: Pool) {
       "SELECT snapshot FROM orth_catalog.component_price_v1 WHERE price_id = $1", [req.params.priceId]
     );
     if (component) {
+      if (!await authorizeGuestQuote(pool, req, res, req.params.priceId)) return;
       res.json({ contract_version: 1, subject_kind: "component", currency: "CNY",
         ...traceQuote(component.snapshot) } satisfies PublicTracePriceDetail);
     } else {

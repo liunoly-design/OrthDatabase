@@ -1,19 +1,23 @@
 import { escapeHtml as h } from "../http.ts";
 import { accountReturnSuffix } from "./account-return-path.ts";
+import type { WebPermissions } from "../../contracts/web-access-v1.d.ts";
+import type { Response } from "express";
+import { webFeatureLabels, webFeaturePages } from "../web-access-labels.ts";
 
 export const pageCsp = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
 const assets = "/assets/price-query";
 export const siteHeader = siteHeaderWithAccountReturn();
 
-export function siteHeaderWithAccountReturn(path?: string) {
+export function siteHeaderWithAccountReturn(path?: string, permissions?: WebPermissions | null) {
+  const links = (Object.keys(webFeaturePages) as (keyof typeof webFeaturePages)[])
+    .filter(feature => permissions === undefined || permissions?.[feature])
+    .map(feature => `<a href="${webFeaturePages[feature]}">${webFeatureLabels[feature]}</a>`).join("");
   return `<header class="site-header">
   <div class="site-header-inner">
     <a class="wordmark" href="/"><img src="${assets}/english-short-light.svg" width="84" height="38" alt="Jie Lab"></a>
     <a class="site-name" href="/">骨科集采查价</a>
-    <nav class="site-primary-nav" aria-label="主要导航">
-      <a href="/catalog/search">耗材查询</a><a href="/topics">集采专题</a><a href="/policies">政策文件</a><a href="/analysis">AI 分析</a>
-    </nav>
+    ${links ? `<nav class="site-primary-nav" aria-label="主要导航">${links}</nav>` : ""}
     <a class="site-account-link" href="/account${h(accountReturnSuffix(path))}">用户中心</a>
   </div>
 </header>`;
@@ -33,7 +37,7 @@ export function catalogSearchHeader(path?: string) {
 </header>`;
 }
 
-export function publicPage(title: string, content: string, script = "catalog-navigation.js") {
+export function publicPage(title: string, content: string, script = "catalog-navigation.js", header = siteHeader) {
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -43,10 +47,16 @@ export function publicPage(title: string, content: string, script = "catalog-nav
   <script src="${assets}/${script}" defer></script>
 </head>
 <body>
-  ${siteHeader}
+  ${header}
   <main>${content}</main>
 </body>
 </html>`;
+}
+
+export function webPageForRequest(res: Response, page: string, path?: string) {
+  if (!res.locals.webAccess) return page;
+  return page.replace("<body>", "<body data-web-access-page>")
+    .replace(siteHeader, () => siteHeaderWithAccountReturn(path, res.locals.webAccess.permissions));
 }
 
 export function priceCodeForm() {

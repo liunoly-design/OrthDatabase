@@ -1,5 +1,5 @@
 const continuationPages = new Set([
-  "/", "/account", "/analysis", "/catalog/search", "/catalog/systems", "/catalog/products",
+  "/", "/account", "/account/access", "/analysis", "/catalog/search", "/catalog/systems", "/catalog/products",
   "/catalog/quotes", "/policies", "/prices", "/procurement", "/topics"
 ]);
 const continuationDetails = [
