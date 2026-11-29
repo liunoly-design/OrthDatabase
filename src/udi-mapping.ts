@@ -3,7 +3,7 @@ import type { WebNmpaRecord, WebSource } from "../contracts/catalog-web-v1.d.ts"
 
 export const udiMapping = "nmpa-udi-json/1";
 export const udiIdentifier = /^[A-Za-z0-9+./%$-]{1,100}$/;
-export const deviceKeyPattern = /^[A-Za-z0-9-]{1,100}$/;
+export const deviceKeyPattern = /^[A-Za-z0-9.-]{1,100}$/;
 
 type Device = Record<string, unknown>;
 const asRecord = (value: unknown): Device | null =>

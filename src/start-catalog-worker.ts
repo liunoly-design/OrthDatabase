@@ -1,4 +1,5 @@
 import { importStreamIntake } from "./stream-intake-worker.ts";
+import { stageIdentifierStream } from "./identifier-stream-worker.ts";
 import { importMixedReplay } from "./mixed-replay-worker.ts";
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
@@ -125,17 +126,26 @@ async function replayCatalog(pool: Pool, workbookPath: string, attemptId: string
 
 const [workbookPath, manifest, originals, ...extra] = process.argv.slice(2);
 const isReplay = workbookPath === "--mixed-replay" || workbookPath === "--stream-intake";
-if (!workbookPath || extra.length || (isReplay ? !manifest || !originals : workbookPath.startsWith("--") || manifest)) {
-  throw new Error("用法：node src/start-catalog-worker.ts <supply-complete.xlsx> 或 (--mixed-replay|--stream-intake) <manifest.json> <原件目录>");
+const isReview = workbookPath === "--review-identifier-stream";
+if (!workbookPath || (isReview ? !manifest || !originals || extra.length !== 1 :
+  extra.length || (isReplay ? !manifest || !originals : workbookPath.startsWith("--") || manifest))) {
+  throw new Error("用法：<supply-complete.xlsx>、(--mixed-replay|--stream-intake) <manifest.json> <原件目录> 或 --review-identifier-stream <批次ID> <复核人> <依据>");
 }
-const pool = connect("ORTH_WORKER_DATABASE_URL");
+const pool = connect(isReview ? "ORTH_PUBLISHER_DATABASE_URL" : "ORTH_WORKER_DATABASE_URL");
 try {
-  if (workbookPath === "--stream-intake") {
+  if (isReview) {
+    const { rows: [{ accepted }] } = await pool.query<{ accepted: boolean }>(
+      "SELECT orth_catalog.review_identifier_stream($1,$2,$3) AS accepted", [manifest, originals, extra[0]]);
+    if (!accepted) throw new Error("批次未完成解析，或需先核对校验差异、源行冲突和缺失尾段");
+    console.log(JSON.stringify({ id: manifest, reviewed: true }));
+  } else if (workbookPath === "--stream-intake") {
     const stop = new AbortController();
     const interrupt = () => stop.abort(new Error("流式采集因 Worker 停止而中断"));
     process.once("SIGINT", interrupt);
     process.once("SIGTERM", interrupt);
-    console.log(JSON.stringify(await importStreamIntake(pool, attachmentRoot(), manifest, originals, stop.signal)));
+    const result = await importStreamIntake(pool, attachmentRoot(), manifest, originals, stop.signal);
+    const kind = await stageIdentifierStream(pool, result.id, stop.signal);
+    console.log(JSON.stringify({ ...result, ...(kind && { identifier_kind: kind }) }));
   } else {
     const result = workbookPath === "--mixed-replay" ? await importMixedReplay(pool, attachmentRoot(), manifest, originals)
       : await replayCatalog(pool, workbookPath, randomUUID());

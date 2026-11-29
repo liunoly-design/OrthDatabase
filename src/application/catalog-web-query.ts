@@ -5,13 +5,14 @@ import type { CatalogComponent, CatalogSpecification, CatalogSystem } from "../.
 import type { EvidenceReference, WorkbookEvidence } from "../../contracts/price-v1.d.ts";
 import type {
   WebAuthorityRecords, WebCatalogArchive, WebCatalogRow, WebCatalogSearch, WebInsuranceClassification, WebEnterpriseRecord, WebEntityArchive, WebEntityKind,
-  WebHistoricalMatch, WebNationalPrices, WebNmpaRecord, WebObjectKey, WebObjectKind, WebPublicIdentifiers, WebSearchFields, WebSource
+  WebHistoricalMatch, WebNationalPrices, WebNhsaRecord, WebNmpaRecord, WebObjectKey, WebObjectKind, WebPublicIdentifiers, WebSearchFields, WebSource
 } from "../../contracts/catalog-web-v1.d.ts";
 import { validCatalogKeyPart } from "./catalog-system-query.ts";
 import { catalogAwards, catalogExecutionScope, catalogPriceHistory, catalogPrices, catalogQuoteDetail, emptyRegionalPrices } from "./catalog-web-prices.ts";
 import { findOfficialCompanyProducts, findOfficialInsuranceCode, historicalInsuranceSource, officialArchiveRecords, officialInsuranceBindings } from "./catalog-web-authority.ts";
 import { loadCatalogApplicability } from "./catalog-applicability.ts";
 import { catalogProvinces } from "./catalog-search-regions.ts";
+import { udiIdentifier } from "../udi-mapping.ts";
 
 type Db = Pick<PoolClient, "query">;
 const pageSize = 20;
@@ -88,6 +89,8 @@ interface ObjectRow {
   governed_specification: string | null;
   insurance_classification: WebInsuranceClassification | null;
   historical_insurance: string[];
+  observed_insurance: string[];
+  streamed: boolean;
   matched_old_registrations?: string[];
   matched_old_insurance?: string[];
   alias_id: string | null;
@@ -141,6 +144,8 @@ const objectProjection = (kind: WebObjectKind, from: string) => {
     NULLIF(concat_ws(' ', object.snapshot->>'model', ${original}), '') AS original_specification,
     ${governed} AS governed_specification, ${classification} AS insurance_classification,
     ${kind === "product_spec" ? publishedHistoricalInsurance : "ARRAY[]::text[]"} AS historical_insurance,
+    ARRAY[]::text[] AS observed_insurance,
+    false AS streamed,
     ${kind === "product_spec" ? "association.business" : "NULL::jsonb"} AS udi,
     ${kind === "product_spec" ? "association.udi_id" : "NULL::text"} AS alias_id,
     COALESCE(object.snapshot->>'category', fields.category, ${classification}->>'path') AS category,
@@ -161,19 +166,31 @@ const objectProjection = (kind: WebObjectKind, from: string) => {
 `;
 };
 
-const udiProjection = `
+const udiProjection = (from = "orth_catalog.udi_v1", streamed = false) => `
   SELECT 'udi'::text AS kind, 'nmpa'::text AS namespace, system_id AS value,
     jsonb_build_object('name', business->>'product_name', 'status', jsonb_build_object('kind','unknown')) AS snapshot,
     system_id, business->>'model_specification' AS specification, business->>'model_specification' AS original_specification,
-    NULL::text AS governed_specification, NULL::jsonb AS insurance_classification, ARRAY[]::text[] AS historical_insurance, business AS udi, NULL::text AS alias_id,
+    NULL::text AS governed_specification, NULL::jsonb AS insurance_classification, ARRAY[]::text[] AS historical_insurance,
+    ${streamed ? `ARRAY(SELECT DISTINCT link.code FROM orth_catalog.identifier_stream_link_v1 link
+      WHERE link.di = u.di AND link.system_id = u.system_id ORDER BY link.code)` : "ARRAY[]::text[]"} AS observed_insurance,
+    ${streamed ? "true" : "false"} AS streamed,
+    business AS udi, NULL::text AS alias_id,
     NULL::text AS category, business->>'registrant' AS enterprise, '医疗器械注册人' AS enterprise_role,
     business->>'registrant' AS registrant, NULL::text AS certificate_name, business->>'registration' AS certificate_number,
     NULL::jsonb AS identity_evidence, NULL::jsonb AS certificate_evidence,
     ${reviewedIdentity("'udi'", "'nmpa'", "u.system_id")} AS reviewed
-  FROM orth_catalog.udi_v1 u
+  FROM ${from} u
   WHERE NOT EXISTS (SELECT 1 FROM orth_catalog.code_association_v1 a WHERE a.udi_id=u.system_id)
 `;
-const objects = [...objectSources.map(([kind, view]) => objectProjection(kind, view)), udiProjection].join(" UNION ALL ");
+const objects = [...objectSources.map(([kind, view]) => objectProjection(kind, view)), udiProjection()].join(" UNION ALL ");
+const insuranceCode = /^C[0-9]{26}$/;
+const udiRecordId = /^udi_[a-f0-9]{32}$/;
+const archiveStream = (filter: string) =>
+  udiProjection(`(SELECT * FROM orth_catalog.udi_stream_v1 WHERE ${filter})`, true);
+const streamDi = (p: string) => `(di = ${p} OR package_dis @> ARRAY[${p}])`;
+const streamInsurance = (p: string) => `di IN (
+  SELECT link.di FROM orth_catalog.identifier_stream_link_v1 link WHERE link.code = ${p}
+)`;
 const missingNationalPrice: WebNationalPrices = { kind: "unverified", candidates: [] };
 const missingPrices = { national_price: missingNationalPrice, ...emptyRegionalPrices };
 
@@ -204,7 +221,7 @@ function publicIdentifiers(row: ObjectRow, authority: WebAuthorityRecords): WebP
     ...row.reviewed.flatMap(entry => entry.kind === "registration" ? [entry.business.number] : [])
   ])];
   return {
-    insurance: authority.nhsa.map(record => record.code),
+    insurance: [...new Set([...authority.nhsa.map(record => record.code), ...row.observed_insurance])],
     historical_insurance: row.historical_insurance.filter(code => !authority.nhsa.some(record => record.code === code)),
     udi_di: authority.nmpa.map(record => record.di),
     registration
@@ -264,7 +281,7 @@ const positionOf = ({ kind, namespace, value, priority }: ObjectRow): Position =
   priority === 0 ? [kind, namespace, value, priority] : [kind, namespace, value];
 
 async function objectPage(db: Db, conditions: string, parameters: unknown[], { boundary, backwards }: WebPage,
-  search?: { join: string; priority: string; select?: string }, size = pageSize) {
+  search?: { join: string; priority: string; select?: string }, size = pageSize, streamedObjects?: string) {
   const rank = (kind: string) => `CASE ${kind} WHEN 'system' THEN 0 WHEN 'component' THEN 1 WHEN 'product_spec' THEN 2 ELSE 3 END`;
   const order = backwards ? "DESC" : "ASC";
   const comparator = backwards ? "<" : ">";
@@ -272,7 +289,7 @@ async function objectPage(db: Db, conditions: string, parameters: unknown[], { b
   const priority = "$" + (parameters.length + 4) + "::integer";
   const limit = "$" + (parameters.length + 5);
   const { rows } = await db.query<ObjectRow>(`
-    WITH objects AS NOT MATERIALIZED (${objects}), eligible AS (
+    WITH objects AS NOT MATERIALIZED (${objects}${streamedObjects ? " UNION ALL " + streamedObjects : ""}), eligible AS (
       SELECT object.*, ${search?.priority ?? "1"} AS priority ${search?.select ?? ""}
       FROM objects AS object ${search?.join ?? ""}
       WHERE ${conditions}
@@ -362,7 +379,7 @@ const searchJoin = (day: string | undefined, findFormerRegistrations: boolean) =
       object.snapshot->>'name', object.udi->>'product_name', object.udi->>'model_specification', object.udi->>'trade_name', object.category, object.insurance_classification->>'aggregate_code', object.insurance_classification->>'generic_name',
       ${sourceCertificateName},
       object.enterprise, object.registrant, insurance.company]
-      || codes.registration || codes.di ${day ? "" : "|| codes.historical_insurance"}
+      || codes.registration || codes.di || object.observed_insurance ${day ? "" : "|| codes.historical_insurance"}
       || ARRAY(SELECT certificate->>'product_name' FROM (${reviewedCertificates}) proofs)
       || ARRAY(${reviewedNames}) AS fields
   ) keywords
@@ -374,7 +391,7 @@ export async function searchWebCatalog(db: Db, filters: WebFilters, date: string
   const parameters: unknown[] = [JSON.stringify(officialInsuranceBindings), kind, keyword, keyword.split(/\s+/u).filter(Boolean)];
   const fieldSql: Record<keyof WebSearchFields, (parameter: string) => string> = {
     system_id: p => `(object.system_id = ${p} OR object.alias_id = ${p})`,
-    insurance: p => `(insurance.code = ${p} OR ${p} = ANY(codes.historical_insurance))`,
+    insurance: p => `(insurance.code = ${p} OR ${p} = ANY(codes.historical_insurance) OR ${p} = ANY(object.observed_insurance))`,
     di: p => `${p} = ANY(codes.di)`,
     specification: p => `NOT EXISTS (SELECT 1 FROM unnest(regexp_split_to_array(${normalized(p)}, '[[:space:]]+')) term
       WHERE COALESCE(strpos(${normalized("object.specification")}, term), 0) = 0
@@ -400,7 +417,7 @@ export async function searchWebCatalog(db: Db, filters: WebFilters, date: string
     const roundParam = "$" + parameters.push(rounds) + "::text[]";
     const listedParam = "$" + parameters.push(JSON.stringify(listed));
     dayParam = "$" + parameters.push(applicability.date) + "::text";
-    constraints.push(`object.kind <> 'udi' AND object.snapshot#>>'{status,kind}' <> 'revoked' AND (
+    constraints.push(`(${filters.region ? "" : "object.streamed OR "}(object.kind <> 'udi' AND object.snapshot#>>'{status,kind}' <> 'revoked' AND (
       (object.snapshot#>>'{status,kind}' = 'awarded' AND (object.snapshot#>>'{scope,round_id}' = ANY(${roundParam}) OR EXISTS (
         SELECT 1 FROM jsonb_to_recordset(${listedParam}) AS listed(round_id text, kind text, namespace text, value text)
         WHERE listed.round_id = object.snapshot#>>'{scope,round_id}' AND (
@@ -414,7 +431,7 @@ export async function searchWebCatalog(db: Db, filters: WebFilters, date: string
           AND entry#>>'{source,url}' LIKE 'https://%' AND entry#>>'{source,location}' <> ''
           AND entry#>>'{business,valid_from}' <= ${dayParam} AND entry#>>'{business,valid_to}' >= ${dayParam}
       ))
-    )`);
+    )))`);
   }
   const fieldParameters = new Map<string, string>();
   for (const key of webFilterNames) {
@@ -455,19 +472,37 @@ export async function searchWebCatalog(db: Db, filters: WebFilters, date: string
     WHERE ${normalized("proof.name")} = ${normalized(exactReviewedEnterprise)})`);
   const priority = `CASE WHEN ${exactTerm} THEN 0 WHEN $3::text <> '' THEN 1
     WHEN (${exactFields.join(" OR ") || "false"}) THEN 0 ELSE 1 END`;
+  const id = fieldParameters.get("system_id");
+  const di = fieldParameters.get("di");
+  const insurance = fieldParameters.get("insurance");
+  const pointQuery = id && udiRecordId.test(fields.system_id!) ? `system_id = ${id}`
+    : di && udiIdentifier.test(fields.di!) ? streamDi(di)
+    : insurance && insuranceCode.test(fields.insurance!) ? streamInsurance(insurance)
+    : udiRecordId.test(keyword) ? "system_id = $3"
+    : insuranceCode.test(keyword) ? streamInsurance("$3::text")
+    : udiIdentifier.test(keyword) ? streamDi("$3::text") : null;
   const { rows: selected, previous, next } = await objectPage(db, constraints.join(" AND "), parameters, filters,
     { join: searchJoin(dayParam, !!(keyword || fields.registration)), priority, select: dayParam
-      ? ", codes.historical_registration AS matched_old_registrations, codes.historical_insurance AS matched_old_insurance" : undefined }, guestPageSize);
+      ? ", codes.historical_registration AS matched_old_registrations, codes.historical_insurance AS matched_old_insurance" : undefined },
+    guestPageSize, kind !== "system" && pointQuery ? archiveStream(pointQuery) : undefined);
   const legacy = selected.filter(row => row.kind !== "udi");
   const awards = await catalogAwards(db, [...new Set(legacy.map(row => row.snapshot.scope.round_id))]);
   const prices = await catalogPrices(db, legacy, awards, applicability);
   const pricesById = new Map(legacy.map((row, index) => [row.system_id, prices[index]]));
+  const exactCode = fields.insurance ?? keyword;
+  const insuranceArchive = kind !== "system" && insuranceCode.test(exactCode) && (await db.query(`
+    SELECT 1 FROM orth_catalog.nhsa_observation_v1 WHERE code = $1
+    UNION ALL
+    SELECT 1 FROM orth_catalog.udi_nhsa_observation_v1 WHERE code = $1
+    LIMIT 1
+  `, [exactCode])).rowCount;
   return {
     items: selected.map(row => {
       const result = webRow(row, pricesById.get(row.system_id) ?? missingPrices, undefined, fields.enterprise);
       const matches = historicalMatches(row, fields, keyword);
       return matches.length ? { ...result, historical_matches: matches } : result;
     }),
+    ...(insuranceArchive && { insurance_archive_code: exactCode }),
     categories: await catalogSearchCategories(db, kind),
     previous: guestPageSize === undefined ? previous : null,
     next: guestPageSize === undefined ? next : null,
@@ -571,7 +606,8 @@ async function exactObject(db: Db, kind: WebObjectKind, namespace: string, value
   if (!view && kind !== "udi") return null;
   const isUdi = kind === "udi" && namespace === "nmpa";
   const source = view ? objectProjection(kind, view) : isUdi
-    ? udiProjection + " UNION ALL " + objectProjection("product_spec", "catalog_specification_v1") : udiProjection;
+    ? [udiProjection(), archiveStream("system_id = $2"), objectProjection("product_spec", "catalog_specification_v1")].join(" UNION ALL ")
+    : udiProjection();
   const { rows: [object] } = await db.query<ObjectRow>(`
     SELECT object.* ${date ? `, ${historicalRegistrations("$4::text")} AS matched_old_registrations` : ""}
     FROM (${source}) AS object
@@ -640,6 +676,14 @@ export async function webCatalogArchive(db: Db, kind: WebObjectKind, namespace: 
       currentDate ? await loadCatalogApplicability(db, currentDate, null) : null);
   const specification = specificationOf(object);
   const authority = authorityOf(object);
+  if (object.observed_insurance.length && object.udi) {
+    const { rows } = await db.query<{ business: WebNhsaRecord }>(`
+      SELECT DISTINCT ON (code) business FROM orth_catalog.identifier_stream_link_v1
+      WHERE di = $1 AND system_id = $2
+      ORDER BY code, reviewed_at DESC, batch_id, ordinal LIMIT 20
+    `, [object.udi.di, object.system_id]);
+    authority.nhsa.push(...rows.map(row => row.business));
+  }
   const enterprises = enterpriseRecords(object, authority);
   const { rows: materials } = await db.query<ProductMaterial>(`
     SELECT id, kind, business->>'name' AS name, business->>'version' AS version,
@@ -752,23 +796,36 @@ export async function webEntityArchive(db: Db, kind: WebEntityKind, value: strin
       source: certificate.source, certificate, items: [entityProduct(object)], previous: null, next: null };
   }
   const insurance = kind === "insurance" ? findOfficialInsuranceCode(value) : null;
+  const observations = kind === "insurance" && insuranceCode.test(value)
+    ? (await db.query<{ business: WebNhsaRecord }>(`
+      SELECT business FROM (
+        SELECT 0 AS priority, business, reviewed_at, batch_id, ordinal FROM orth_catalog.nhsa_observation_v1 WHERE code = $1
+        UNION ALL
+        SELECT 1 AS priority, business, reviewed_at, batch_id, ordinal FROM orth_catalog.udi_nhsa_observation_v1 WHERE code = $1
+      ) source_rows
+      ORDER BY priority, reviewed_at DESC, batch_id, ordinal LIMIT 20
+    `, [value])).rows.map(row => row.business)
+    : [];
 
   const officialCompany = kind === "enterprise" ? findOfficialCompanyProducts(value) : [];
   const publishedCompany = `(object.enterprise = $1 OR object.registrant = $1
     OR EXISTS (SELECT 1 FROM (${reviewedNames}) proof WHERE proof.name = $1))`;
   const publishedHistory = "object.alias_id IS NOT NULL AND $1 = ANY(object.historical_insurance)";
+  const observedInsurance = observations.length ? "OR $1 = ANY(object.observed_insurance)" : "";
   const condition = {
     enterprise: officialCompany.length ? `(${publishedCompany} OR ${matchesOfficialCompany("$2")})` : publishedCompany,
     registration: registrationMatches("$1"),
-    insurance: insurance ? `(${insuranceMatches("$2::jsonb")} OR (${publishedHistory}))` : publishedHistory
+    insurance: `(${publishedHistory} ${observedInsurance} ${insurance ? `OR (${insuranceMatches("$2::jsonb")})` : ""})`
   }[kind];
   const parameters = officialCompany.length ? [value, JSON.stringify(officialCompany)] :
     insurance ? [value, JSON.stringify(insurance)] : [value];
-  const { rows, previous, next } = await objectPage(db, condition, parameters, page, undefined, guestPageSize);
+  const streamed = observations.length ? archiveStream(streamInsurance("$1::text")) : undefined;
+  const { rows, previous, next } = await objectPage(db, condition, parameters, page, undefined, guestPageSize, streamed);
   const first = page.boundary && (kind !== "enterprise" || !rows.length)
-    ? (await objectPage(db, condition, parameters, { boundary: null, backwards: false })).rows[0]
+    ? (await objectPage(db, condition, parameters, { boundary: null, backwards: false }, undefined, undefined, streamed)).rows[0]
     : rows[0];
-  if (!first) return null;
+  if (!first) return kind === "insurance" && observations.length
+    ? { kind, record: observations[0], observations, items: [], previous: null, next: null } : null;
   const products = { previous: guestPageSize === undefined ? previous : null, next: guestPageSize === undefined ? next : null,
     items: rows.map(row => entityProduct(row, kind === "enterprise" ? value : undefined)) };
   if (kind === "enterprise") return { ...products, kind, name: value };
@@ -789,8 +846,9 @@ export async function webEntityArchive(db: Db, kind: WebEntityKind, value: strin
     const current = rows.find(row => row.namespace === insurance.namespace && row.value === insurance.value)
       ?? (await objectPage(db, insuranceMatches("$1::jsonb"), [JSON.stringify(insurance)], { boundary: null, backwards: false })).rows[0];
     const record = current && authorityOf(current).nhsa.find(entry => entry.code === value);
-    if (record) return { ...products, kind, record };
+    if (record) return { ...products, kind, record, ...(observations.length && { observations }) };
   }
+  if (observations.length) return { ...products, kind, record: observations[0], observations };
   const currentCodes = [...new Set(products.items.flatMap(row => row.insurance))];
   return { ...products, kind, record: { code: value, status: "historical", current_codes: currentCodes } };
 }

@@ -154,7 +154,8 @@ type ReceiptFile = { name: string; sha256: string; bytes: number };
 type IntakeBatch = {
   state: keyof typeof intakeStates; error: string | null; parser_version: string;
   source: ReceiptFile & { publisher: string; version: string; url: string; notice: string | null;
-    md5: string; official_md5: string | null; official_sha256: string | null; checksum: string };
+    md5: string; official_md5: string | null; official_sha256: string | null; checksum: string; scope?: string };
+  identifier?: { complete: boolean; reviewer: string | null; review_note: string | null; reviewed_at: string | null };
   records: ReceiptFile & { derived: boolean }; manifest: ReceiptFile;
   shard: { id: string; first: number; last: number; member: string | null };
   source_count: number; expected: number; source_rows: number; next_ordinal: number; next_offset: string;
@@ -184,7 +185,7 @@ function IntakeRowDetail({ data, path }: { data: IntakeDetail; path: string }) {
       { label: "来源记录键", children: data.record_key || "—" },
       { label: "NDJSON 字节偏移／长度", children: data.byte_offset + " ／ " + data.byte_length }
     ]} />
-    <Space wrap><a href={api + path + "/files/records"}>下载记录流</a>{prior && <a href={prior}>查看首条证据</a>}</Space>
+    <Space wrap><a href={api + path + "/files/records"}>下载记录流</a>{prior && <a href={prior}>查看对照证据</a>}</Space>
     {data.fields && <Table size="small" rowKey="index" pagination={false} scroll={{ x: 500 }}
       dataSource={data.fields.map(([label, value], index) => ({ label, value, index }))}
       columns={[{ title: "原字段", dataIndex: "label", width: 140 },
@@ -223,6 +224,10 @@ function StreamIntake() {
         <Descriptions size="small" column={1} items={[
           { label: "批次状态", children: intakeStates[batch.state] },
           { label: "发布主体／版本", children: batch.source.publisher + " ／ " + batch.source.version },
+          ...(batch.source.scope ? [{ label: "发文或观察范围", children: batch.source.scope }] : []),
+          ...(batch.identifier ? [{ label: "标识档案", children: batch.identifier.reviewer
+            ? `${batch.identifier.reviewer} · ${batch.identifier.review_note}`
+            : batch.identifier.complete ? "已解析，待复核" : "解析中／待续跑" }] : []),
           { label: "解析版本", children: batch.parser_version },
           { label: "分片／预期范围", children: batch.shard.id + " ／ " + batch.shard.first + "–" + batch.shard.last },
           { label: "原包分片", children: batch.shard.member || "见逐条原件定位" },
@@ -245,7 +250,8 @@ function StreamIntake() {
       <Card title="逐条对账" size="small">
         <Space wrap><label htmlFor="intake-status">处理状态</label><Select id="intake-status" allowClear virtual={false}
           placeholder="全部状态" value={status}
-          options={Object.entries(dispositions).map(([value, label]) => ({ value, label }))}
+          options={[...Object.entries(dispositions).map(([value, label]) => ({ value, label })),
+            ...(batch.identifier ? [{ value: "review", label: "标识待复核" }] : [])]}
           onChange={value => { setStatus(value); setCursors([0]); }} /></Space>
         <Table<IntakeListRow> size="small" rowKey="ordinal" pagination={false} scroll={{ x: 760 }}
           loading={!page.data && !error} dataSource={page.data?.rows} columns={[
