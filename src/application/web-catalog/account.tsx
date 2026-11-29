@@ -3,6 +3,7 @@ import locale from "antd/locale/zh_CN";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { PolicyFavoritePage, WebAccount, WebSession } from "../../../contracts/web-account-v1.d.ts";
+import { accountReturnPath } from "../account-return-path.ts";
 import { catalogTheme } from "../../web-ant-theme.ts";
 import { AccountRequestError, accountJson, accountRequest, revalidateRestoredPage, sessionExpired } from "./web-account-client.ts";
 
@@ -10,13 +11,8 @@ type SessionView = { phase: "loading" | "error" | "expired" } | { phase: "ready"
 const noSession: WebSession = { enabled: true, account: null };
 const root = document.getElementById("catalog-web")!;
 
-function policyReturnPath() {
-  const next = new URLSearchParams(location.search).get("next");
-  if (!next?.startsWith("/policies/")) return null;
-  const target = new URL(next, location.origin);
-  const policyPath = /^\/policies\/[0-9a-f-]{36}(?:\/versions\/[0-9a-f-]{36})?\/?$/;
-  return target.origin === location.origin && policyPath.test(target.pathname)
-    ? target.pathname + target.search + target.hash : null;
+function requestedReturnPath() {
+  return accountReturnPath(new URLSearchParams(location.search).get("next"));
 }
 
 function SignIn({ onLogin }: { onLogin: (session: WebSession) => void }) {
@@ -30,7 +26,7 @@ function SignIn({ onLogin }: { onLogin: (session: WebSession) => void }) {
     try {
       const session = await accountRequest<WebSession>("/session", accountJson("POST", { key: key.trim() }));
       form.resetFields();
-      const next = policyReturnPath();
+      const next = requestedReturnPath();
       if (next) location.assign(next);
       else onLogin(session);
     } catch (failure) {
@@ -196,7 +192,8 @@ function AccountCenter() {
   }, [retry]);
 
   const account = view.phase === "ready" ? view.session.account : null;
-  const returnPath = policyReturnPath();
+  const returnPath = requestedReturnPath();
+  const authLinks = "?" + new URLSearchParams({ next: returnPath ?? "/account" });
   return <div className="account-center">
     <header className="catalog-query-hero"><h1 ref={heading} tabIndex={-1}>用户中心</h1></header>
     {view.phase === "loading" && <p role="status"><Spin size="small" /> 正在检查登录状态…</p>}
@@ -213,12 +210,20 @@ function AccountCenter() {
       <Favorites key={"favorites-" + account.id} onExpired={expired} />
     </>}
     {(view.phase === "expired" || (view.phase === "ready" && view.session.enabled && !account)) &&
-      <SignIn onLogin={session => {
-        setView({ phase: "ready", session });
-        heading.current?.focus();
-      }} />}
+      <>
+        <div className="account-return">
+          <Button href={"/login" + authLinks} type="primary">邮箱登录</Button>
+          <Button href={"/register" + authLinks}>邮箱注册</Button>
+        </div>
+        <SignIn onLogin={session => {
+          setView({ phase: "ready", session });
+          heading.current?.focus();
+        }} />
+      </>}
     {!account && <div className="account-return">
-      {returnPath && <Button href={returnPath}>返回政策正文</Button>}
+      {returnPath && returnPath !== "/account" && <Button href={returnPath}>
+        {returnPath.startsWith("/policies/") ? "返回政策正文" : "返回原页面"}
+      </Button>}
       <Button href="/catalog/search">继续查询耗材</Button>
     </div>}
   </div>;

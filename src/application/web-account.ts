@@ -5,10 +5,16 @@ import type { WebAccount } from "../../contracts/web-account-v1.d.ts";
 import { accountTokenDigest, displayName, newAccountToken, sessionTokenDigest, validWebKey } from "./account-key.ts";
 import { createPolicyFavoritesRouter } from "./policy-favorites.ts";
 import { webShell } from "./catalog-web.ts";
+import { normalizeAccountEmail } from "./account-email-address.ts";
+import { accountAuthPage } from "./account-auth-page.ts";
+import { accountReturnPath } from "./account-return-path.ts";
+import { pageCsp } from "./page.ts";
+import { createWebEmailAuth, type WebEmailAuthOptions } from "./web-email-auth.ts";
 
 export interface WebAccountOptions {
   origin?: string;
   sessionSeconds?: number;
+  emailAuth?: WebEmailAuthOptions;
 }
 
 const sessionPath = "/api/v1/account";
@@ -29,10 +35,21 @@ export function createWebAccountRouter(pool: Pool, options: WebAccountOptions) {
 
   const cookieName = secure ? "__Host-orth_web_session" : "orth_web_session";
   const cookie: CookieOptions = { path: secure ? "/" : sessionPath, httpOnly: true, secure, sameSite: "lax" };
+  if (options.emailAuth && !origin) {
+    throw new Error("ORTH_WEB_ACCOUNT_ORIGIN is required when Web email verification is configured");
+  }
+  const emailAuth = options.emailAuth ? createWebEmailAuth(pool, options.emailAuth) : undefined;
   const router = express.Router();
   const api = express.Router();
 
   router.get("/account", (_req, res) => { webShell(res, "用户中心", "account"); });
+  for (const intent of ["register", "login"] as const) {
+    router.get("/" + intent, (req, res) => {
+      const next = accountReturnPath(req.query.next) ?? "/account";
+      res.set({ "Content-Security-Policy": pageCsp, "Referrer-Policy": "no-referrer" });
+      res.send(accountAuthPage(intent, next, emailAuth !== undefined));
+    });
+  }
   router.use(sessionPath, api);
   api.use((req, res, next) => {
     if (readMethods.has(req.method)) next();
@@ -82,6 +99,62 @@ export function createWebAccountRouter(pool: Pool, options: WebAccountOptions) {
     `, [accountTokenDigest(key), previous ?? null, accountTokenDigest(token), seconds]);
     if (account) res.cookie(cookieName, token, cookie).json({ enabled: true, account });
     else res.status(401).json({ error: "invalid_key" });
+  });
+
+  const email = express.Router();
+  api.use("/email", email);
+  email.use((_req, res, next) => {
+    res.set("Referrer-Policy", "no-referrer");
+    if (emailAuth) next();
+    else res.status(503).json({ error: "email_auth_disabled" });
+  });
+  email.post(["/request", "/verify"], parseJson, (req, res, next) => {
+    const address = normalizeAccountEmail(req.body?.email);
+    const intent: unknown = req.body?.intent;
+    if (!address) res.status(400).json({ error: "invalid_email" });
+    else if (intent !== "register" && intent !== "login") res.status(400).json({ error: "invalid_intent" });
+    else {
+      res.locals.email = address;
+      res.locals.intent = intent;
+      next();
+    }
+  });
+  email.post("/request", async (req, res) => {
+    const outcome = await emailAuth!.requestCode(res.locals.email, res.locals.intent, req.ip ?? "unknown");
+    if (outcome.result === "sent") res.status(202).json({ sent: true });
+    else if (outcome.result === "rate_limited") {
+      res.set("Retry-After", String(outcome.retrySeconds)).status(429).json({ error: outcome.result });
+    } else res.status(503).json({ error: outcome.result });
+  });
+  email.post("/verify", async (req, res) => {
+    const code: unknown = req.body?.code;
+    if (typeof code !== "string" || !/^[0-9]{6}$/.test(code)) {
+      res.status(400).json({ error: "invalid_code" });
+      return;
+    }
+    const next = req.body.next === undefined ? "/account" : accountReturnPath(req.body.next);
+    if (!next) {
+      res.status(400).json({ error: "invalid_return_path" });
+      return;
+    }
+    const token = newAccountToken();
+    const previous = sessionTokenDigest(req.get("Cookie"), cookieName) ?? null;
+    const outcome = await emailAuth!.verifyCode(res.locals.email, res.locals.intent, code, { token, previous, seconds });
+    switch (outcome.result) {
+      case "verified":
+        res.cookie(cookieName, token, cookie).json({ enabled: true, account: outcome.account, next });
+        break;
+      case "email_not_registered":
+      case "email_already_registered":
+      case "code_used":
+        res.status(409).json({ error: outcome.result });
+        break;
+      case "attempt_limit":
+        res.status(429).json({ error: outcome.result });
+        break;
+      default:
+        res.status(401).json({ error: outcome.result });
+    }
   });
 
   api.delete("/session", async (req, res) => {

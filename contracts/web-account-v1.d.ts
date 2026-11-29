@@ -17,3 +17,10 @@ export interface PolicyFavoritePage {
   total: number;
   page_size: number;
 }
+
+export type EmailAuthIntent = "register" | "login";
+
+export interface EmailAuthSession extends WebSession {
+  account: WebAccount;
+  next: string;
+}
