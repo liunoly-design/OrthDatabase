@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import express from "express";
 import type { Pool, PoolClient } from "pg";
-import type { PolicyDraft, PolicyMetadata } from "../contracts/policy-library-v1.d.ts";
+import type { PolicyAssessment, PolicyDraft, PolicyEvidence, PolicyIssuerLevel, PolicyMetadata, PolicyReference, PolicyReview } from "../contracts/policy-library-v1.d.ts";
 import { dossierId, sendDossierFile } from "./dossier-file.ts";
-import { policyDates } from "./policy-display.ts";
+import { policyDates, policyIssuerLabels } from "./policy-display.ts";
 import { convertPolicy, PolicyConversionError, policyOriginalFormat, validPolicySelector } from "./policy-extract.ts";
 
 type Queryable = Pool | PoolClient;
@@ -131,11 +131,79 @@ function reviewNote(value: unknown) {
     !/[\u0000-\u001f\u007f\uD800-\uDFFF]/u.test(value) ? value.trim() : "";
 }
 
+function assessmentEvidence(value: unknown, label: string): PolicyEvidence | null {
+  if (value == null) return null;
+  const input = object(value);
+  if (!input.text && !input.source_url) return null;
+  return {
+    text: field(input.text, label, 500, true),
+    source_url: officialUrl(input.source_url, label + "链接", true)
+  };
+}
+
+function assessmentReference(value: unknown, label: string): PolicyReference | null {
+  if (value == null) return null;
+  const input = object(value);
+  if (!input.title && !input.source_url && !input.version_id) return null;
+  const version_id = field(input.version_id, label + "版本 ID", 36);
+  if (version_id && !dossierId.test(version_id)) invalid(label + "版本 ID 无效。");
+  return {
+    title: field(input.title, label + "标题", 240, true),
+    source_url: officialUrl(input.source_url, label + "链接", true),
+    version_id
+  };
+}
+
+function parseAssessment(value: unknown): PolicyAssessment {
+  const input = object(value);
+  const level = field(input.issuer_level, "发文层级", 20);
+  const issuer = field(input.issuer, "发文机关", 240);
+  if ((level && !Object.hasOwn(policyIssuerLabels, level)) || !!level !== !!issuer) {
+    invalid("请同时填写发文层级和发文机关。");
+  }
+  const forwarded_from = assessmentReference(input.forwarded_from, "转发原文");
+  if (forwarded_from && level !== "provincial") invalid("请选择省级发文层级后登记转发原文。");
+  const effective_from = date(input.effective_from, "首次生效日期");
+  const expires_on = date(input.expires_on, "整份失效日期");
+  if (input.open_ended !== undefined && typeof input.open_ended !== "boolean") invalid("请核对开放效力期限。");
+  const open_ended = input.open_ended === true;
+  const effective_basis = assessmentEvidence(input.effective_basis, "生效依据");
+  const expiry_basis = assessmentEvidence(input.expiry_basis, "整份失效依据");
+  if (!!effective_from !== !!effective_basis || open_ended && (!effective_from || expires_on)) {
+    invalid("生效日期与依据需同时填写。开放期限须有生效日期和依据，且没有整份失效日期。");
+  }
+  if (!!expires_on !== !!expiry_basis || (effective_from && expires_on && expires_on <= effective_from)) {
+    invalid("整份失效日期与依据需同时填写；如有生效日期，失效日期须在其之后。");
+  }
+  const entries = input.partial_expiries ?? [];
+  if (!Array.isArray(entries) || entries.length > 30) invalid("每个政策版本最多登记 30 项部分失效条款。");
+  const partial_expiries = entries.map(entry => {
+    const item = object(entry);
+    const paragraph_id = field(item.paragraph_id, "原段落编号", 16);
+    if (paragraph_id && !/^p-[1-9]\d*$/.test(paragraph_id)) invalid("原段落编号须与正文预览一致。");
+    const expiry = date(item.expires_on, "部分失效日期", true)!;
+    if ((effective_from && expiry < effective_from) || (expires_on && expiry >= expires_on)) {
+      invalid("部分失效日期须在文件的生效期间内。");
+    }
+    const basis = assessmentEvidence(item.basis, "部分失效依据");
+    const subsequent = assessmentReference(item.subsequent, "后续文件");
+    if (!basis || !subsequent) invalid("请填写部分失效依据和后续文件。");
+    return {
+      clause: field(item.clause, "失效条款或适用范围", 500, true), paragraph_id,
+      region: field(item.region, "部分失效地区", 120, true), expires_on: expiry, basis, subsequent
+    };
+  });
+  return {
+    issuer_level: level as PolicyIssuerLevel | null, issuer, forwarded_from,
+    effective_from, open_ended, effective_basis, expires_on, expiry_basis, partial_expiries
+  };
+}
+
 function sha(content: Buffer) {
   return createHash("sha256").update(content).digest("hex");
 }
 
-async function getDraft(db: Queryable, id: string) {
+async function getDraft(db: Queryable, id: string, includeReview = false): Promise<PolicyDraft | null> {
   const { rows: [draft] } = await db.query<StoredDraft>(`
     SELECT id,policy_id,version_label,state,attempt,error,selector,converter,
       original_name,original_sha256,paragraphs,metadata,withdrawal_note
@@ -145,7 +213,12 @@ async function getDraft(db: Queryable, id: string) {
   const { rows } = await db.query<PolicyDraft["attachments"][number]>(`
     SELECT id,name,url,sha256,approved_for_public AS public,content IS NOT NULL AS downloadable
       FROM orth_governance.policy_attachment WHERE version_id = $1 ORDER BY position`, [id]);
-  return { ...metadata, ...version, attachments: rows };
+  const result = { ...metadata, ...version, attachments: rows };
+  if (!includeReview || result.state !== "published") return result;
+  const { rows: [review] } = await db.query<PolicyReview>(`
+    SELECT revision,facts,note FROM orth_governance.policy_assessment WHERE version_id = $1 ORDER BY revision DESC LIMIT 1
+  `, [id]);
+  return { ...result, review: review ?? null };
 }
 
 async function register(pool: Pool, input: ReturnType<typeof parseRegistration>, operator: string) {
@@ -220,7 +293,7 @@ export function createPolicyIntakeRouter(pool: Pool, publisher: Pool, operator: 
     });
   });
   router.get("/versions/:id", async (req, res) => {
-    const result = await getDraft(pool, req.params.id);
+    const result = await getDraft(pool, req.params.id, true);
     if (result) res.json(result);
     else res.sendStatus(404);
   });
@@ -283,6 +356,25 @@ export function createPolicyIntakeRouter(pool: Pool, publisher: Pool, operator: 
       "SELECT orth_catalog.publish_policy($1,$2,$3,$4) AS outcome", [req.params.id, attempt, operator, note]);
     if (outcome === "published") res.json(await getDraft(pool, req.params.id));
     else res.status(outcome === "missing" ? 404 : 409).json({ error: outcome });
+  });
+  router.post("/versions/:id/assessment", express.json({ limit: "512kb" }), async (req, res) => {
+    try {
+      const { facts, revision, note } = object(req.body);
+      const reviewed = reviewNote(note);
+      if (typeof revision !== "number" || !Number.isInteger(revision) || revision < 0 || revision >= 2147483647 || !reviewed) {
+        invalid("请核对效力审核版本并填写审核记录。");
+      }
+      const { rows: [{ outcome }] } = await publisher.query<{ outcome: string }>(
+        "SELECT orth_catalog.save_policy_assessment($1,$2,$3,$4,$5) AS outcome",
+        [req.params.id, revision, parseAssessment(facts), operator, reviewed]);
+      if (outcome === "saved") res.json(await getDraft(pool, req.params.id, true));
+      else if (outcome === "assessment_paragraph") invalid("原段落编号须对应当前公开版本的正文。");
+      else if (outcome === "assessment_reference") invalid("请核对转发原文或后续文件。关联的归档版本须已公开，且官网链接须与该版本一致。");
+      else res.status(outcome === "missing" ? 404 : 409).json({ error: outcome });
+    } catch (error) {
+      if (!(error instanceof InvalidPolicy)) throw error;
+      res.status(400).json({ error: "invalid_policy", message: error.message });
+    }
   });
   router.post("/versions/:id/withdraw", json, async (req, res) => {
     const { id } = req.params;

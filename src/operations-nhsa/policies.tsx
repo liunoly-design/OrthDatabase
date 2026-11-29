@@ -5,8 +5,9 @@ import {
 import locale from "antd/locale/zh_CN";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { PolicyDraft, PolicyMetadata } from "../../contracts/policy-library-v1.d.ts";
+import type { PolicyDraft, PolicyMetadata, PolicyReview } from "../../contracts/policy-library-v1.d.ts";
 import { policyDates, policyVersionUrl } from "../policy-display.ts";
+import { PolicyAssessmentForm } from "./policy-assessment.tsx";
 
 const root = document.getElementById("policy-intake-root")!;
 const base = "/ops/policies";
@@ -20,6 +21,7 @@ const errors: Record<string, string> = {
   state: "当前状态无法执行此操作，请重新读取版本。",
   conversion_changed: "转换结果已更新，请重新查看并核对正文。",
   newer_published: "同一政策已有更新版本公开，请按最新原件重新核对。",
+  assessment_changed: "审核记录已有更新，请从版本清单重新打开后核对。",
   confirmation_required: "请勾选公开确认并填写审核记录。",
   review_note_required: "请填写作废原因。"
 };
@@ -153,9 +155,10 @@ function RegisterForm({ policyId, busy, perform, created }: {
   </Form>;
 }
 
-function Review({ draft, busy, convert, publish, withdraw, usePolicy }: {
+function Review({ draft, busy, convert, publish, withdraw, usePolicy, saveAssessment }: {
   draft: PolicyDraft; busy: boolean; convert: (selector: string) => void;
   publish: (note: string) => void; withdraw: (note: string) => void; usePolicy: (draft: PolicyDraft) => void;
+  saveAssessment: (review: PolicyReview) => void;
 }) {
   const [selector, setSelector] = useState(draft.selector);
   const [note, setNote] = useState("");
@@ -177,6 +180,7 @@ function Review({ draft, busy, convert, publish, withdraw, usePolicy }: {
     <Descriptions size="small" column={1} items={[
       { key: "id", label: "政策 ID", children: <code>{draft.policy_id}</code> },
       { key: "version", label: "原件版本", children: draft.version_label },
+      { key: "version-id", label: "版本 ID", children: <code>{draft.id}</code> },
       { key: "area", label: "地区与分类", children: draft.region + " · " + draft.category },
       { key: "document", label: "发文字号", children: draft.document_number ?? "—" },
       { key: "round", label: "采购轮次", children: draft.round },
@@ -210,6 +214,8 @@ function Review({ draft, busy, convert, publish, withdraw, usePolicy }: {
         {part.heading ? <h5>{part.text}</h5> : <p>{part.text}</p>}
       </div>)}
     </section>}
+    {draft.state === "published" && <PolicyAssessmentForm key={draft.review?.revision ?? 0}
+      review={draft.review ?? null} busy={busy} save={saveAssessment} />}
     {editable && <div className="policy-ops-convert">
       {draft.state === "ready" && <Checkbox checked={confirmed} onChange={event => setConfirmed(event.target.checked)}>
         我已核对全文、日期和附件公开范围
@@ -315,6 +321,10 @@ function App() {
             publish={note => perform(async () => {
               select(await request<PolicyDraft>("/versions/" + draft.id + "/publish", { note, confirmed: true, attempt: draft.attempt }));
               reload(); setNotice({ type: "success", text: "已公开到客户政策库。" });
+            })}
+            saveAssessment={review => perform(async () => {
+              select(await request<PolicyDraft>("/versions/" + draft.id + "/assessment", review));
+              setNotice({ type: "success", text: "发文层级与效力审核已保存。" });
             })} /> : <Empty description="请选择一个版本" />}
         </Card>
       </div>}

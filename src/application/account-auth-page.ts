@@ -18,7 +18,7 @@ export function accountAuthPage(intent: EmailAuthIntent, next: string, enabled: 
   <link rel="icon" href="${assets}/english-short-light.svg">
   <link rel="stylesheet" href="${assets}/price.css">
   <link rel="stylesheet" href="${assets}/account-auth.css">
-  ${enabled ? `<script src="${assets}/account-auth.js" defer></script>` : ""}
+  <script src="${assets}/account-auth.js" defer></script>
 </head>
 <body>
   ${siteHeaderWithAccountReturn(undefined, permissions)}

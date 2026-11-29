@@ -23,6 +23,7 @@ const assets = fileURLToPath(new URL("./public", import.meta.url));
 interface ApplicationOptions extends WebAccountOptions {
   feedbackTrustProxy?: string;
   catalogNow?: () => Date;
+  policyNow?: () => Date;
 }
 
 export function createApplicationApp(pool: Pool, options: ApplicationOptions = {}) {
@@ -41,7 +42,7 @@ export function createApplicationApp(pool: Pool, options: ApplicationOptions = {
       '<h1>提交反馈</h1><p role="alert">反馈入口无效，请从查询结果或价格详情打开。</p><p><a href="/">返回查价首页</a></p>'));
   });
   app.use(createWebCatalogRouter(pool, options.catalogNow));
-  app.use(createPolicyLibraryRouter(pool));
+  app.use(createPolicyLibraryRouter(pool, options.policyNow));
   app.use(createPolicyAnalysisRouter(pool));
   app.use("/api/v1/specifications", createSpecificationQueryRouter(pool));
   app.use("/api/v1/prices", createPriceQueryRouter(pool));
