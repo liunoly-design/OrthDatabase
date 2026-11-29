@@ -19,7 +19,7 @@
     "build:governance": "npm run build:service -- --outDir dist/governance src/start-governance.ts",
     "build:operations": "npm run build:operations-web && npm run build:service -- --outDir dist/operations src/start-operations.ts && cp -R src/operations-public dist/operations/ && cp -R src/operations/public dist/operations/operations/",
     "build:worker": "npm run build:service -- --outDir dist/worker src/start-worker.ts",
-    "build:application": "npm run build:catalog-web && npm run build:service -- --outDir dist/application src/application/start.ts src/application/issue-web-key.ts && cp -R src/application/public dist/application/application/",
+    "build:application": "npm run build:catalog-web && npm run build:service -- --outDir dist/application src/application/start.ts src/application/issue-web-key.ts src/application/link-verified-email.ts && cp -R src/application/public dist/application/application/",
     "build:catalog-worker": "npm run build:service -- --outDir dist/catalog-worker/src src/start-catalog-worker.ts && mkdir -p dist/catalog-worker/samples && cp samples/national-joint-results.html.gz samples/joint-specification-trace.official.json dist/catalog-worker/samples/",
     "test:governance-api": "node --test --test-name-pattern='独立治理 API' test/governance.test.ts",
     "test:worker": "node --test --test-name-pattern='独立 Worker' test/governance.test.ts",

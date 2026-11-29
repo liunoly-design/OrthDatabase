@@ -44,5 +44,5 @@ export async function testDatabase(t: TestContext) {
     return exec(process.execPath, ["src/migrate.ts"], { env: { ...process.env, DATABASE_URL: url.href } });
   }
 
-  return { owner, login, migrate };
+  return { owner, ownerUrl: url.href, login, migrate };
 }

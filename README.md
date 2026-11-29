@@ -131,9 +131,24 @@ ORTH_APPLICATION_DATABASE_URL='postgresql://orth_application_login:PASSWORD@loca
 
 #### Web 用户中心
 
-客户从顶部「用户中心」登录，使用单独签发的 Web 访问密钥。启用前先执行数据库迁移，再为应用服务设置 `ORTH_WEB_ACCOUNT_ORIGIN`。本机可使用 `http://127.0.0.1:3000`。HTTPS 环境填写完整公开 origin，使用独立于运营 Web 的主机名，省略末尾斜杠。未设置时访客入口仍可用，用户中心显示该环境尚未启用登录。
+客户通过 `/register` 和 `/login` 使用邮箱验证码，成功后回到指定的站内查询或档案。先执行数据库迁移，再设置应用服务的 `ORTH_WEB_ACCOUNT_ORIGIN`。HTTPS 环境填完整公开 origin，省略末尾斜杠，并使用独立于运营 Web 的主机名。本机演练可用 `http://127.0.0.1:3000`。生产会话使用 Secure、HttpOnly Cookie，默认有效期 8 小时，可通过 `ORTH_WEB_SESSION_SECONDS` 配置为 60 至 86400 秒。
 
-在本机使用应用数据库登录签发演练密钥。每次运行创建一个独立应用用户，显示名称可以相同。密钥仅在签发时输出，请存入权限受限的文件并通过受控渠道交给对应读者。
+邮箱启用时同时配置以下环境变量，并通过服务密钥配置传递令牌和验证码密钥。
+
+| 变量 | 用法 |
+| --- | --- |
+| `ORTH_WEB_EMAIL_DELIVERY_URL` | 邮件服务的 HTTPS POST 端点。请求使用 `Authorization: Bearer …` 和 JSON `{from,to:[email],subject,text}`，2xx 视为接受发信。 |
+| `ORTH_WEB_EMAIL_DELIVERY_TOKEN` | 生产发信令牌。 |
+| `ORTH_WEB_EMAIL_FROM` | 发信服务已验证的发件邮箱。 |
+| `ORTH_WEB_EMAIL_CODE_SECRET` | 同一环境各应用实例共用的独立随机密钥，至少 32 字节。轮换会使未使用的验证码失效。 |
+| `ORTH_WEB_EMAIL_CODE_SECONDS` | 验证码有效期，默认 600 秒。 |
+| `ORTH_WEB_EMAIL_RESEND_SECONDS` | 同一邮箱两次请求的最短间隔，默认 60 秒。 |
+| `ORTH_WEB_EMAIL_WINDOW_SECONDS` | 请求限流窗口，默认 3600 秒。 |
+| `ORTH_WEB_EMAIL_MAX_EMAIL_REQUESTS` | 每个邮箱在窗口内的请求上限，默认 5 次。 |
+| `ORTH_WEB_EMAIL_MAX_SOURCE_REQUESTS` | 每个来源地址在窗口内的请求上限，默认 30 次。通过反向代理部署时用 `ORTH_FEEDBACK_TRUST_PROXY` 指定受信任代理地址范围。 |
+| `ORTH_WEB_EMAIL_MAX_ATTEMPTS` | 单个验证码的错误尝试上限，默认 5 次。 |
+
+没有配置发信服务时，已有访问密钥仍可通过 `/account` 使用。每次签发创建独立应用账号。密钥仅在签发时输出，请保存在权限受限的文件并通过受控渠道交给对应读者。
 
 ```sh
 mkdir -p .orth-data
@@ -141,7 +156,20 @@ mkdir -p .orth-data
 ORTH_WEB_ACCOUNT_ORIGIN=http://127.0.0.1:3000 npm run start:application
 ```
 
-发布构建也包含签发命令 `node dist/application/application/issue-web-key.js DISPLAY_NAME`，使用同一个 `ORTH_APPLICATION_DATABASE_URL`。服务端默认会话有效期为 8 小时，可通过 `ORTH_WEB_SESSION_SECONDS` 配置为 60 至 86400 秒。当前交付是 #21 的 Web 子范围，验收使用本机访问密钥。 [#36 产品与工程验收](docs/issue-36-acceptance.md)
+旧账号在核验邮箱确属该账号持有人后，使用数据库迁移角色执行下列命令。逐个输入包含 `account_id`、`email` 和 `verification_reference` 的 JSON，证据引用填内部核验记录编号。命令保留原账号、显示名称、密钥和收藏，允许重跑同一关联。显示名称相同的账号仍保持独立。
+
+```sh
+node src/application/link-verified-email.ts < .orth-data/verified-account.json
+```
+
+执行前通过 `ORTH_ACCOUNT_MIGRATION_DATABASE_URL` 提供迁移数据库连接。发布构建在 `dist/application/application/` 下包含 `link-verified-email.js` 与 `issue-web-key.js`。
+
+本机验收使用隔离 PostgreSQL 和测试邮箱投递器。下列浏览器测试需要已安装 Chromium 的 Playwright，可通过 `ORTH_PLAYWRIGHT_MODULE` 和 `ORTH_PLAYWRIGHT_CHROMIUM` 指定现有安装。发布验收用预生产域名和发信服务复测真实收信。
+
+```sh
+npm run build:catalog-web
+TEST_DATABASE_URL='postgresql://localhost/postgres' node --test scripts/acceptance/web-email-account.mjs
+```
 
 ## 联调查价
 
