@@ -10,6 +10,8 @@ import type {
 import { validCatalogKeyPart } from "./catalog-system-query.ts";
 import { catalogAwards, catalogPrices, catalogQuoteDetail, emptyRegionalPrices } from "./catalog-web-prices.ts";
 import { findOfficialCompanyProducts, findOfficialInsuranceCode, historicalInsuranceSource, officialArchiveRecords, officialInsuranceBindings } from "./catalog-web-authority.ts";
+import { loadCatalogApplicability } from "./catalog-applicability.ts";
+import { catalogProvinces } from "./catalog-search-regions.ts";
 
 type Db = Pick<PoolClient, "query">;
 const pageSize = 20;
@@ -29,6 +31,8 @@ interface WebFilters extends WebPage {
   fields: WebSearchFields;
   keyword: string;
   kind: "all" | "system" | "products";
+  current: boolean;
+  region: string | null;
 }
 
 const cursorFor = (position: Position) => Buffer.from(JSON.stringify(position)).toString("base64url");
@@ -55,11 +59,13 @@ export function parseWebFilters(query: Request["query"]): WebFilters | null {
     if (typeof value !== "string" || value.length > 200 || /[\u0000-\u001f]/.test(value)) return null;
     if (value.trim()) fields[key] = value.trim();
   }
-  const { kind = "all", q = "" } = query;
+  const { kind = "all", q = "", view, region } = query;
   if (typeof q !== "string" || q.length > 200 || /[\u0000-\u001f]/.test(q)) return null;
   if (kind !== "all" && kind !== "system" && kind !== "products") return null;
+  if (view !== undefined && view !== "current") return null;
+  if (region !== undefined && (typeof region !== "string" || !catalogProvinces.includes(region))) return null;
   const page = parseEntityPage(query);
-  return page && { fields, kind, keyword: q.trim().normalize("NFKC"), ...page };
+  return page && { fields, kind, keyword: q.trim().normalize("NFKC"), current: view === "current" || !!region, region: region ?? null, ...page };
 }
 
 export function parseEntityPage({ after, before }: Request["query"]): WebPage | null {
@@ -318,8 +324,9 @@ const searchJoin = `
   ) keywords
 `;
 
-export async function searchWebCatalog(db: Db, filters: WebFilters): Promise<WebCatalogSearch> {
+export async function searchWebCatalog(db: Db, filters: WebFilters, date: string | null = null): Promise<WebCatalogSearch> {
   const { fields, kind, keyword } = filters;
+  const applicability = date ? await loadCatalogApplicability(db, date, filters.region) : null;
   const parameters: unknown[] = [JSON.stringify(officialInsuranceBindings), kind, keyword, keyword.split(/\s+/u).filter(Boolean)];
   const fieldSql: Record<keyof WebSearchFields, (parameter: string) => string> = {
     system_id: p => `(object.system_id = ${p} OR object.alias_id = ${p})`,
@@ -341,6 +348,20 @@ export async function searchWebCatalog(db: Db, filters: WebFilters): Promise<Web
   const constraints = [`($2::text = 'all' OR CASE WHEN $2 = 'system' THEN object.kind = 'system' ELSE object.kind <> 'system' END)`,
     `NOT EXISTS (SELECT 1 FROM unnest($4::text[]) term
       WHERE NOT EXISTS (SELECT 1 FROM unnest(keywords.fields) field WHERE strpos(${normalized("field")}, lower(term)) > 0))`];
+  if (applicability) {
+    const rounds = [...new Set(applicability.active.map(({ event }) => event.round_id))];
+    const roundParam = "$" + parameters.push(rounds) + "::text[]";
+    const dayParam = "$" + parameters.push(applicability.date) + "::text";
+    constraints.push(`object.kind <> 'udi' AND object.snapshot#>>'{status,kind}' <> 'revoked' AND (
+      (object.snapshot#>>'{status,kind}' = 'awarded' AND object.snapshot#>>'{scope,round_id}' = ANY(${roundParam}))
+      OR (object.kind = 'product_spec' AND EXISTS (
+        SELECT 1 FROM jsonb_array_elements(object.reviewed) entry
+        WHERE entry->>'kind' = 'registration' AND entry#>>'{business,status}' = 'current'
+          AND entry#>>'{source,url}' LIKE 'https://%' AND entry#>>'{source,location}' <> ''
+          AND entry#>>'{business,valid_from}' <= ${dayParam} AND entry#>>'{business,valid_to}' >= ${dayParam}
+      ))
+    )`);
+  }
   const fieldParameters = new Map<string, string>();
   for (const key of webFilterNames) {
     const value = fields[key];
@@ -381,7 +402,7 @@ export async function searchWebCatalog(db: Db, filters: WebFilters): Promise<Web
     { join: searchJoin, priority });
   const legacy = selected.filter(row => row.kind !== "udi");
   const awards = await catalogAwards(db, [...new Set(legacy.map(row => row.snapshot.scope.round_id))]);
-  const prices = await catalogPrices(db, legacy, awards);
+  const prices = await catalogPrices(db, legacy, awards, applicability);
   const pricesById = new Map(legacy.map((row, index) => [row.system_id, prices[index]]));
   const { rows: categories } = await db.query<{ category: string }>(`
     SELECT DISTINCT category FROM (
@@ -396,7 +417,7 @@ export async function searchWebCatalog(db: Db, filters: WebFilters): Promise<Web
   return {
     items: selected.map(row => webRow(row, pricesById.get(row.system_id) ?? missingPrices, undefined, fields.enterprise)),
     categories: categories.map(({ category }) => category),
-    previous, next
+    previous, next, ...(applicability && { as_of: applicability.date, region: applicability.region })
   };
 }
 

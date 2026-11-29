@@ -20,13 +20,16 @@ import type { DossierCertificate, DossierHospital } from "../../../contracts/pro
 import { hospitalAmounts, hospitalEvents } from "../../product-materials-labels.ts";
 
 import { MaterialSlots } from "../../web-material-slots.tsx";
+import type { WebSession } from "../../../contracts/web-account-v1.d.ts";
+import { catalogProvinces } from "../catalog-search-regions.ts";
 
 const searchPath = "/catalog/search";
+type SearchField = WebSearchField | "region";
 const searchFields = [
-  ["system_id", "系统唯一 ID"], ["insurance", "耗材医保编码"], ["di", "UDI-DI"], ["specification", "品规"],
-  ["manufacturer", "厂家编码"], ["name", "产品名称"], ["category", "产品分类"], ["registration", "注册证号"],
-  ["certificate", "注册证产品名称"], ["enterprise", "企业名称"]
-] as const satisfies readonly [WebSearchField, string][];
+  ["name", "产品名称"], ["enterprise", "企业名称"], ["insurance", "耗材医保编码"],
+  ["di", "UDI-DI"], ["registration", "注册证号"], ["category", "产品分类"], ["region", "地区"],
+  ["specification", "品规"], ["manufacturer", "厂家编码"], ["certificate", "注册证产品名称"], ["system_id", "系统唯一 ID"]
+] as const satisfies readonly [SearchField, string][];
 const labels = { system: "系统", component: "部件", product_spec: "品规", udi: "独立 UDI" };
 const statusLabels = { awarded: "中选", not_awarded: "未中选", not_bid: "未投标", outside_scope: "非招标范围",
   revoked: "取消资格" };
@@ -39,7 +42,8 @@ const pathWith = (path: string, params: URLSearchParams) => path + (params.size 
 const pageNumber = (value: string | null) => value && /^(?:[1-9]\d{0,6})$/.test(value) ? Number(value) : 1;
 const searchUrl = pathWith(searchPath, searchState);
 const currentPage = pageNumber(searchState.get("page"));
-type SearchInput = WebSearchFields & { q?: string };
+const isSearch = location.pathname === searchPath || location.pathname === "/";
+type SearchInput = WebSearchFields & { q?: string; region?: string };
 const initialFilters: SearchInput = { ...Object.fromEntries(searchFields.map(([field]) => [field, searchState.get(field) ?? undefined])),
   q: searchState.get("q") ?? undefined };
 const kind = searchState.get("kind") ?? "all";
@@ -142,15 +146,50 @@ function dateLabel({ date_basis, date }: WebQuote) {
   return (date_basis === "effective" ? "执行日 " : "公布日 ") + date;
 }
 
-function quoteUrl(quoteId: string, object: WebObjectKey, column: PriceColumn) {
+function quoteUrl(quoteId: string, object: WebObjectKey, column: PriceColumn | "national" | "regional") {
   const url = new URL(recordUrl(quotePath + encodeURIComponent(quoteId)), location.origin);
   url.searchParams.set("object_namespace", object.key.namespace);
   url.searchParams.set("object_value", object.key.value);
-  if (location.pathname === searchPath) {
+  if (isSearch) {
     url.searchParams.set("price_column", column);
     url.searchParams.set("return_price", quoteId);
   }
   return url.pathname + url.search;
+}
+
+function CurrentPriceCell({ row, scope }: { row: WebCatalogRow; scope: "national" | "regional" }) {
+  const prices = row.current_prices;
+  const quotes = prices?.[scope];
+  if (!quotes?.length) {
+    if ((prices?.regional.length || prices?.national.length) || scope === "regional") return fieldValue(null);
+    return <div className="catalog-price-cell">
+      <span>暂无可确认的当前价格</span>
+      {prices?.kind === "unverified" && <span className="catalog-price-context">效力待核</span>}
+    </div>;
+  }
+  return <ul className="catalog-current-prices">
+    {quotes.map(quote => <li key={quote.price_id} className="catalog-price-cell">
+      <a href={quoteUrl(quote.price_id, row, scope)} data-price-id={quote.price_id}
+        data-price-column={scope} data-price-object={rowKey(row)} onClick={rememberPricePosition}>{money(quote)}</a>
+      <span className="catalog-price-context">{quote.region}{quote.category_price && " · 系统类别价"}</span>
+      {scope === "national" && quote.applications.every(application => application.region !== "全国") &&
+        <span className="catalog-price-context">已核验执行：{[...new Set(quote.applications.map(application => application.region))].join("、")}</span>}
+      <details className="catalog-price-context">
+        <summary>适用期和来源</summary>
+        {quote.coverage && <p>{quote.coverage}</p>}
+        {quote.service_fee_basis && <p>{quote.service_fee_basis}</p>}
+        {quote.pack_quantity != null && <p>包装数量 {quote.pack_quantity}</p>}
+        <p><a href={quote.source.url}>{quote.source.title}</a> · {quote.source.location}</p>
+        <ul>
+          {quote.applications.map(application => <li key={JSON.stringify([application.region, application.source.url, application.effective_from])}>
+            {application.region} · 自 {application.effective_from} 起
+            {application.effective_to_exclusive ? `，截至 ${application.effective_to_exclusive}（不含当日）` : "，执行至另行通知"}
+            <div><a href={application.source.url}>{application.source.title}</a> · {application.source.location}</div>
+          </li>)}
+        </ul>
+      </details>
+    </li>)}
+  </ul>;
 }
 
 function rememberPricePosition(event: MouseEvent<HTMLAnchorElement>) {
@@ -216,14 +255,14 @@ const identifierColumns = {
 };
 
 const columns: TableColumnsType<WebCatalogRow> = [
-  { title: "系统唯一 ID", key: "system_id", width: 152, fixed: "left", render: (_, row) =>
-    <a className="catalog-mono catalog-field-link" href={archiveUrl(row)}>{row.system_id}</a> },
-  identifierColumns.insurance,
-  identifierColumns.udi,
   { title: "产品名称", key: "name", width: 208, render: (_, row) => <div className="catalog-result-name">
     <a href={archiveUrl(row)}>{row.name}</a>
     <div><Tag>{labels[row.kind]}</Tag></div>
   </div> },
+  { title: "系统唯一 ID", key: "system_id", width: 152, render: (_, row) =>
+    <a className="catalog-mono catalog-field-link" href={archiveUrl(row)}>{row.system_id}</a> },
+  identifierColumns.insurance,
+  identifierColumns.udi,
   { title: "品规", dataIndex: "specification", width: 144, render: fallback },
   { title: "分类名称", dataIndex: "category", width: 127, render: fallback },
   identifierColumns.registration,
@@ -231,17 +270,20 @@ const columns: TableColumnsType<WebCatalogRow> = [
   { title: "企业名称", dataIndex: "enterprise", width: 185, render: (value: string | null) =>
     value ? <EntityLink kind="enterprise" value={value} /> : "—" },
   { title: "厂家编码", dataIndex: "manufacturer_reference", width: 140, render: fallback },
-  ...priceColumns.map(([column, title]) => ({
-    title, key: column, width: 156, render: (_: unknown, row: WebCatalogRow) => <PriceCell row={row} column={column} />
-  }))
+  { title: "全国价", key: "national", width: 172, render: (_, row) => <CurrentPriceCell row={row} scope="national" /> },
+  { title: initialFilters.region ? `${initialFilters.region}执行价` : "地区执行价", key: "regional", width: 172,
+    render: (_, row) => <CurrentPriceCell row={row} scope="regional" /> }
 ];
 
 function SearchPage() {
-  const result = usePublicData<WebCatalogSearch>("/api/v1" + searchUrl);
+  const apiParams = new URLSearchParams(searchState);
+  apiParams.set("view", "current");
+  const result = usePublicData<WebCatalogSearch>(pathWith("/api/v1" + searchPath, apiParams));
+  const showResults = location.pathname === searchPath || !!searchState.size;
   const [form] = Form.useForm<SearchInput>();
   const table = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState({ overflow: false, atPrices: false });
-  const hasRows = !!result.data?.items.length;
+  const hasRows = showResults && !!result.data?.items.length;
   useEffect(() => {
     const viewport = table.current?.querySelector<HTMLElement>(".ant-table-content");
     if (!hasRows || !viewport) return;
@@ -289,10 +331,10 @@ function SearchPage() {
       <h1>骨科耗材查询</h1>
     </section>
     <section className="catalog-panel catalog-search-panel" aria-label="查询条件">
-      <Form form={form} layout="vertical" initialValues={initialFilters} onFinish={values => submit(values)}>
+      <Form aria-label="耗材查询" role="search" form={form} layout="vertical" initialValues={initialFilters} onFinish={values => submit(values)}>
         <div className="catalog-keyword-line">
           <Form.Item name="q" label="搜索关键词" rules={[{ max: 200, message: "最多输入 200 个字符。" }]}>
-            <Input allowClear maxLength={200} placeholder="输入编码、型号规格、证号或企业名称" />
+            <Input allowClear maxLength={200} placeholder="输入产品名称、企业、编码或注册证号" />
           </Form.Item>
           <Button type="primary" htmlType="submit">查询</Button>
         </div>
@@ -302,8 +344,10 @@ function SearchPage() {
             <div className="catalog-filters">
               {searchFields.map(([field, label]) => <Form.Item key={field} name={field} label={label}
                 rules={[{ max: 200, message: "最多输入 200 个字符。" }]}>
-                {field === "category" ? <Select allowClear showSearch options={options.map(item => ({ value: item, label: item }))}
-                  placeholder="全部分类" /> : <Input allowClear maxLength={200} placeholder={`填写${label}`} />}
+                {field === "category" || field === "region" ? <Select allowClear showSearch virtual={field === "category"}
+                  options={(field === "category" ? options : catalogProvinces).map(item => ({ value: item, label: item }))}
+                  placeholder={field === "category" ? "全部品类" : "全部地区"} />
+                  : <Input allowClear maxLength={200} placeholder={`填写${label}`} />}
               </Form.Item>)}
             </div>
           }]} />
@@ -313,17 +357,19 @@ function SearchPage() {
               <Button key={value} type={kind === value ? "primary" : "default"} ghost={kind === value}
                 aria-pressed={kind === value} onClick={() => void form.validateFields().then(fields => submit(fields, value)).catch(() => {})}>{label}</Button>)}
           </div>
-          <div className="catalog-actions">
+          {showResults && <div className="catalog-actions">
             <Button onClick={() => submit({}, kind === "system" || kind === "products" ? kind : "all")}>清空</Button>
-          </div>
+          </div>}
         </div>
       </Form>
     </section>
-    <section className="catalog-results" aria-labelledby="catalog-results-title">
+    {showResults && <section className="catalog-results" aria-labelledby="catalog-results-title">
       <header className="catalog-section-head">
         <h2 id="catalog-results-title">查询结果</h2>
         <div className="catalog-results-actions">
-          {result.data && <p className="catalog-muted" role="status">本页 {result.data.items.length} 条</p>}
+          {result.data && <p className="catalog-muted" role="status">
+            {result.data.as_of}（北京时间） · {result.data.region ?? "全部地区"} · 本页 {result.data.items.length} 条
+          </p>}
           {hasRows && scroll.overflow && <Button onClick={jumpPrices} aria-controls="catalog-results-table"
             aria-pressed={scroll.atPrices}>{scroll.atPrices ? "返回产品字段" : "定位价格列"}</Button>}
         </div>
@@ -336,13 +382,12 @@ function SearchPage() {
         : <div ref={table} id="catalog-results-table" className="catalog-panel catalog-table" aria-label="耗材查询结果表" role="region">
           <Table<WebCatalogRow> rowKey={rowKey}
             columns={columns} dataSource={result.data?.items ?? []} loading={!result.data}
-            pagination={false} scroll={{ x: "max-content" }} locale={{ emptyText: result.data ? <Empty description="没有匹配的产品">
+            pagination={false} scroll={{ x: "max-content" }} locale={{ emptyText: result.data ? <Empty description="暂无匹配的当前耗材">
               <div className="catalog-actions catalog-empty-actions">
                 <Button onClick={() => submit({})}>清空条件</Button>
                 <FeedbackButton context={{ page: "catalog", filters: Object.fromEntries(searchState) }} />
               </div>
             </Empty> : <span role="status">正在查询目录…</span> }} />
-          {hasRows && <p className="catalog-price-note">省级最高价按已收录的同对象、同口径价格计算。</p>}
           {result.data && (result.data.previous || result.data.next || currentPage > 1) &&
             <div className="catalog-pager">
               {(searchState.has("page") || !result.data.previous) && <span className="catalog-muted">第 {currentPage} 页</span>}
@@ -351,7 +396,22 @@ function SearchPage() {
                 key !== "after" && key !== "before" && key !== "page")))}>回到第一页</a>}
             </div>}
         </div>}
-    </section>
+    </section>}
+  </>;
+}
+
+function SearchHeader() {
+  const { data } = usePublicData<WebSession>("/api/v1/account/session");
+  const next = searchState.size ? "?next=" + encodeURIComponent(searchUrl) : "";
+  return data?.account ? <>
+    <nav className="site-primary-nav" aria-label="主要导航">
+      <a href={searchUrl}>耗材查询</a><a href="/topics">集采专题</a><a href="/policies">政策文件</a><a href="/analysis">AI 分析</a>
+    </nav>
+    <a className="site-account-link" href="/account">用户中心</a>
+  </> : <>
+    <a className="site-account-link" href={"/register" + next}>注册</a>
+    <a className="site-account-link" href={"/login" + next}>登录</a>
+    <a className="site-account-link" href="/account">用户中心</a>
   </>;
 }
 
@@ -977,6 +1037,8 @@ function ProcurementTopicsPage() {
 }
 
 const mount = document.getElementById("catalog-web");
+const searchHeader = document.getElementById("catalog-search-header");
+if (searchHeader) createRoot(searchHeader).render(<SearchHeader />);
 if (mount) createRoot(mount).render(
   <ConfigProvider locale={zhCN} button={{ autoInsertSpace: false }} theme={catalogTheme} csp={{ nonce: mount.dataset.styleNonce }}>
     {mount.dataset.feedbackContext ? <FeedbackPage context={JSON.parse(mount.dataset.feedbackContext) as FeedbackContext} /> :

@@ -28,6 +28,9 @@ export interface ProcurementEvent {
   evidence: {
     execution_date_location?: string;
     execution_end_basis?: string;
+    execution_end_kind?: "until_further_notice";
+    continues_execution_event_id?: string;
+    replaces_execution_event_id?: string;
     price_rule_location?: string;
     applicable_price_basis?: string;
     pricing_unit_source?: ProcurementSource;

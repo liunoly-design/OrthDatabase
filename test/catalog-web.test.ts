@@ -23,12 +23,12 @@ const code = "C03440110714145018840000015";
 const oldSupplyCode = "C03440210701011018840000657";
 const cert = "国械注准20173130995";
 
-async function start(t: TestContext, skipPrices: string[] = []) {
+async function start(t: TestContext, skipPrices: string[] = [], catalogNow?: () => Date) {
   const database = await testDatabase(t);
   await database.migrate();
   await seedWebCatalog(database.owner, undefined, skipPrices);
   const application = await database.login("orth_application");
-  const base = await httpBase(t, createApplicationApp(application.pool));
+  const base = await httpBase(t, createApplicationApp(application.pool, { catalogNow }));
   async function search(filters: Record<string, string> = {}) {
     const res = await fetch(base + "/api/v1/catalog/search?" + new URLSearchParams(filters));
     assert.equal(res.status, 200);
@@ -41,6 +41,95 @@ async function start(t: TestContext, skipPrices: string[] = []) {
   }
   return { ...database, base, search, archive, appRole: application.pool };
 }
+
+test("当前耗材首屏按北京时间和正式执行范围分别显示全国价与湖南省价", async (t) => {
+  let now = new Date("2024-10-14T15:59:59Z");
+  const { search } = await start(t, [], () => now);
+  const searchGlory = (region?: string) => search({ view: "current", kind: "system",
+    q: systemId, ...(region && { region }) });
+  const previous = await searchGlory("湖南省");
+  assert.equal(previous.as_of, "2024-10-14");
+  assert.equal(previous.items.length, 0);
+  now = new Date("2024-10-14T16:00:00Z");
+  const first = await searchGlory("湖南省");
+  assert.equal(first.as_of, "2024-10-15");
+  assert.equal(first.region, "湖南省");
+  const [row] = first.items;
+  assert.equal(row.key.value, systemId);
+  assert.deepEqual(row.current_prices?.national.map(price => [price.amount, price.unit]), [["5896.00", "元/套"]]);
+  assert.deepEqual(row.current_prices?.regional.map(price => [price.region, price.amount, price.unit]),
+    [["湖南省", "5896.00", "元/套"]]);
+  assert.equal(row.current_prices?.regional[0].applications[0].effective_to_exclusive, "2027-10-15");
+  assert.match(row.current_prices?.regional[0].applications[0].source.url ?? "", /ybj\.hunan\.gov\.cn/);
+  assert.ok((await searchGlory()).items[0].current_prices?.regional.some(price => price.region === "湖南省"));
+  assert.ok(!(await searchGlory("福建省")).items[0].current_prices?.regional.some(price => price.region === "湖南省"));
+  const product = await search({ view: "current", name: "股骨柄-2", kind: "products" });
+  assert.deepEqual(product.items.map(row => [row.kind, row.key.value, row.current_prices?.kind]),
+    [["component", productCode, "unverified"]]);
+  const specification = await search({ view: "current", insurance: code, kind: "products" });
+  assert.deepEqual(specification.items.map(row => [row.kind, row.current_prices?.kind]), [["product_spec", "none"]]);
+  now = new Date("2027-10-14T15:59:59Z");
+  assert.equal((await searchGlory("湖南省")).items.length, 1);
+  now = new Date("2027-10-14T16:00:00Z");
+  assert.equal((await searchGlory("湖南省")).items.length, 0);
+});
+
+test("有独立的全国执行依据时选省仍保留全国价", async (t) => {
+  const { search, owner } = await start(t, [], () => new Date("2026-11-29T02:00:00Z"));
+  const conditions = { view: "current", kind: "system", q: systemId, region: "云南省" };
+  assert.deepEqual((await search(conditions)).items, []);
+  await owner.query(`
+    UPDATE orth_catalog.procurement_event
+    SET effective_from = '2024-10-01', effective_to = '2027-10-01',
+        evidence = evidence || '{"execution_date_location":"合成边界样本规定全国执行期"}'
+    WHERE event_id = 'gh-hd2024-1-award'
+  `);
+  const { items: [row] } = await search(conditions);
+  assert.equal(row.key.value, systemId);
+  assert.equal(row.current_prices?.national[0].amount, "5896.00");
+  assert.deepEqual(row.current_prices?.national[0].applications.map(item => item.region), ["全国"]);
+  assert.deepEqual(row.current_prices?.regional, []);
+});
+
+test("续期有原执行关联才沿用报价，明确执行至另行通知可由核验替代终止", async (t) => {
+  let now = new Date("2027-11-01T02:00:00Z");
+  const { search, owner } = await start(t, [], () => now);
+  const searchHunan = async () => (await search({ view: "current", q: systemId, kind: "system", region: "湖南省" }))
+    .items[0]?.current_prices;
+  const renewal = "sample-execution-renewal";
+  async function publishEvent(id: string, type: string, announced: string, from: string, to: string | null, proof: object) {
+    await owner.query(`
+      INSERT INTO orth_catalog.procurement_event
+      (event_id, round_id, region, event_type, announced_on, effective_from, effective_to, summary,
+       price_disclosure, publisher, notice_title, notice_url, notice_location, evidence)
+      VALUES ($1,'GH-HD2024-1','湖南省',$2,$3,$4,$5,'合成执行边界样本','not_stated','测试发布者',
+        '执行边界样本','https://example.org/' || $1,'正文第 1 节',$6)
+    `, [id, type, announced, from, to, proof]);
+  }
+  await publishEvent(renewal, "annual_renewal", "2027-10-10", "2027-10-15", "2028-01-01", {});
+  assert.deepEqual((await searchHunan())?.regional, []);
+  const predecessor = { continues_execution_event_id: "gh-hd2024-1-hunan-execution" };
+  await owner.query("UPDATE orth_catalog.procurement_event SET evidence = $2 WHERE event_id = $1", [renewal, predecessor]);
+  const price = (await searchHunan())?.regional[0];
+  assert.equal(price?.amount, "5896.00");
+  assert.deepEqual(price?.applications.map(({ effective_from, effective_to_exclusive, source }) =>
+    [effective_from, effective_to_exclusive, source.url]), [["2027-10-15", "2028-01-01", "https://example.org/" + renewal]]);
+  now = new Date("2028-02-01T02:00:00Z");
+  assert.equal(await searchHunan(), undefined);
+  await owner.query("UPDATE orth_catalog.procurement_event SET effective_to = NULL WHERE event_id = $1", [renewal]);
+  assert.equal(await searchHunan(), undefined);
+  await owner.query("UPDATE orth_catalog.procurement_event SET evidence = $2 WHERE event_id = $1", [renewal,
+    { ...predecessor, execution_end_kind: "until_further_notice" }]);
+  assert.equal(await searchHunan(), undefined);
+  await owner.query("UPDATE orth_catalog.procurement_event SET evidence = $2 WHERE event_id = $1", [renewal,
+    { ...predecessor, execution_end_kind: "until_further_notice", execution_end_basis: "续期原文明确执行至另行通知" }]);
+  assert.equal((await searchHunan())?.regional[0].applications[0].effective_to_exclusive, null);
+  await publishEvent("sample-execution-replacement", "local_execution", "2028-01-15", "2028-05-01", "2029-05-01",
+    { replaces_execution_event_id: renewal });
+  assert.equal((await searchHunan())?.regional[0].amount, "5896.00");
+  now = new Date("2028-05-01T02:00:00Z");
+  assert.deepEqual((await searchHunan())?.regional, []);
+});
 
 test("国采与湖南、湖北报价各守计价对象，公开详情和运营回查沿用精确编号", async (t) => {
   const legacyId = "aj_8ccf6bc8657afcaaa14a3a3e901056fc";
@@ -217,9 +306,13 @@ test("合成审批：联盟报价独立、最新省级区分日期、最高省�
   assert.equal(row.highest_provincial_price, null);
 });
 
-test("公开 Web 首页可进入河南字段查询，系统类别价带原单位与独立档案", async (t) => {
+test("公开 Web 首页载入统一耗材查询并提供访客注册登录入口", async (t) => {
   const { base, search, archive } = await start(t);
-  assert.match(await (await fetch(base)).text(), /href="\/catalog\/search"/);
+  const html = await (await fetch(base)).text();
+  assert.match(html, /href="\/catalog\/search"/);
+  assert.match(html, /catalog-web\/catalog\.js/);
+  assert.match(html, /href="\/register"/);
+  assert.match(html, /href="\/login"/);
   const [first, second] = await Promise.all([fetch(base + "/catalog/search"), fetch(base + "/catalog/archive" + systemPath)]);
   for (const response of [first, second]) {
     assert.equal(response.status, 200);
@@ -364,7 +457,8 @@ test("独立品规从正式追溯视图读取本身报价并保留原对象入�
 });
 
 test("已复核的正式国采更正替代列表摘要并保留原始价格入口", async (t) => {
-  const { archive, owner, base } = await start(t);
+  let now = new Date("2025-04-30T15:59:59Z");
+  const { archive, owner, base, search } = await start(t, [], () => now);
   const original = sample.prices[0];
   assert.ok(original.subject_kind === "kit_category");
   const correctedId = "aj_" + "c".repeat(32);
@@ -374,10 +468,15 @@ test("已复核的正式国采更正替代列表摘要并保留原始价格入�
     INSERT INTO orth_governance.import_candidate
       (price_id, source_price_id, amount, product_system, applicant, region, effective_from, service_fee_basis, source,
        original_rows, change_request, reviewed_by, reviewed_at)
-    VALUES ($1,$1,5940,$2,$3,'全国',null,$4,$5,'[]',$6,'test',now())
+    VALUES ($1,$1,5940,$2,$3,'全国','2025-05-01',$4,$5,'[]',$6,'test',now())
   `, [correctedId, original.product_system, original.applicant, original.service_fee_basis, correction,
     { operation: "official_correction", target_price_id: original.price_id, target_record_version: 1, reason: "复核演练" }]);
   assert.equal((await owner.query("SELECT orth_catalog.publish_price($1, 'test') AS published", [correctedId])).rows[0].published, true);
+  const currentNational = async () => (await search({ view: "current", q: systemId, kind: "system", region: "福建省" }))
+    .items[0].current_prices?.national.map(({ price_id, amount, source }) => [price_id, amount, source.url]);
+  assert.deepEqual(await currentNational(), [[original.price_id, "5896.00", original.source.attachment_url]]);
+  now = new Date("2025-04-30T16:00:00Z");
+  assert.deepEqual(await currentNational(), [[correctedId, "5940.00", correction.attachment_url]]);
   const detail = await archive(systemPath);
   assert.equal(detail.object.national_price.kind, "verified");
   assert.deepEqual(detail.object.national_price.candidates.map(quote => [quote.price_id, quote.amount, quote.tier]),

@@ -11,7 +11,7 @@ import { systemFilters } from "./catalog-system-query.ts";
 import { quoteSearchConditions } from "./price-query.ts";
 
 const searchContext = {
-  catalog: { fields: ["q", "kind", "after", "before", "page", ...webFilterNames], parse: parseWebFilters },
+  catalog: { fields: ["q", "kind", "region", "after", "before", "page", ...webFilterNames], parse: parseWebFilters },
   systems: { fields: ["q", "namespace", "status", "after"], parse: systemFilters },
   products: { fields: ["q", "namespace", "kind", "after"], parse: productFilters },
   quotes: { fields: ["q", "round_id", "object", "region", "sports_basis", "after"], parse: quoteSearchConditions }
