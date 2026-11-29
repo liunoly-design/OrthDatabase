@@ -7,6 +7,21 @@ const sendButton = document.querySelector("#send-code");
 const verifyButton = document.querySelector("#verify-submit");
 const statusText = document.querySelector("#auth-status");
 const errorText = document.querySelector("#auth-error");
+const next = page.dataset.next;
+if (/^#p-[1-9]\d*$/.test(location.hash) &&
+    /^\/policies\/[a-f0-9-]{36}\/versions\/[a-f0-9-]{36}\/?(?:\?[^#]*)?$/i.test(next)) {
+  const citation = next + location.hash;
+  page.dataset.next = citation;
+  for (const link of document.querySelectorAll(".account-auth-links a")) {
+    const destination = new URL(link.href);
+    if (destination.searchParams.get("next") === next) {
+      destination.searchParams.set("next", citation);
+      link.href = destination.href;
+    } else if (link.getAttribute("href") === next) {
+      link.href = citation;
+    }
+  }
+}
 const errors = {
   invalid_email: "请输入有效的邮箱地址。",
   invalid_code: "验证码无效，请检查后重试。",
@@ -48,14 +63,14 @@ function setBusy(value) {
   code.readOnly = value;
 }
 
-email.addEventListener("input", () => {
+email?.addEventListener("input", () => {
   verifyForm.hidden = true;
   sendButton.textContent = "发送验证码";
   statusText.textContent = "";
   errorText.textContent = "";
   code.value = "";
 });
-requestForm.addEventListener("submit", async event => {
+requestForm?.addEventListener("submit", async event => {
   event.preventDefault();
   if (busy) return;
   setBusy(true);
@@ -73,7 +88,7 @@ requestForm.addEventListener("submit", async event => {
     setBusy(false);
   }
 });
-verifyForm.addEventListener("submit", async event => {
+verifyForm?.addEventListener("submit", async event => {
   event.preventDefault();
   if (busy) return;
   setBusy(true);
@@ -87,7 +102,9 @@ verifyForm.addEventListener("submit", async event => {
     setBusy(false);
   }
 });
-window.addEventListener("pageshow", event => {
-  if (event.persisted) window.location.reload();
-});
-requestForm.hidden = false;
+if (requestForm) {
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) window.location.reload();
+  });
+  requestForm.hidden = false;
+}

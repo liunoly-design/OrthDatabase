@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
+import type { PolicyDetail, PolicyDraft, PolicySearch } from "../contracts/policy-library-v1.d.ts";
+import { accountTokenDigest, issueWebKey } from "../src/application/account-key.ts";
 import { createApplicationApp } from "../src/application/app.ts";
 import { createGovernanceApi, governanceApiPath } from "../src/governance-api.ts";
 import { createOperationsWeb } from "../src/operations-web.ts";
 import { httpBase } from "./catalog-integration.ts";
 import { testDatabase } from "./postgres.ts";
 
-async function start(t: TestContext) {
+async function start(t: TestContext, options?: Parameters<typeof createApplicationApp>[1]) {
   const db = await testDatabase(t);
   await db.migrate();
   const [operator, publisher, reader] = await Promise.all([
@@ -16,14 +18,14 @@ async function start(t: TestContext) {
     pool: operator.pool, publisherPool: publisher.pool, dataDir: ".orth-data",
     operator: { user: "reviewer", password: "test-policy" }
   })) + governanceApiPath;
-  const customer = await httpBase(t, createApplicationApp(reader.pool));
+  const customer = await httpBase(t, createApplicationApp(reader.pool, options));
   const operations = await httpBase(t, createOperationsWeb(new URL(governance + "/"), new URL(customer)));
   const authorization = "Basic " + Buffer.from("reviewer:test-policy").toString("base64");
   const get = (path: string) => fetch(operations + "/ops/policies" + path, { headers: { authorization } });
   const post = (path: string, body: object) => fetch(operations + "/ops/policies/data" + path, {
     method: "POST", headers: { authorization, "content-type": "application/json" }, body: JSON.stringify(body)
   });
-  return { customer, operations, governance, get, post, reader };
+  return { customer, operations, governance, get, post, reader, db };
 }
 
 const html = '<html><body><nav>网站导航</nav><div hidden><article id="body">PRIVATE_DUPLICATE</article></div><div style="display: none;"><article id="body"><h2>二、采购周期</h2>' +
@@ -58,7 +60,7 @@ test("运营登记、转换并核对公开后，访客可组合检索全文和�
     attempt: version.attempt, confirmed: true, note: "复核正文、公开附件和日期"
   });
   assert.equal(approval.status, 200, await approval.clone().text());
-  const params = new URLSearchParams({ q: "起执行 ghhd2024 湘医保函2024", region: "湖南省", category: "人工关节" });
+  const params = new URLSearchParams({ q: "起执行 ghhd2024 湘医保函2024", region: "湖南省", category: "人工关节", effect: "unverified" });
   const result = await (await fetch(customer + "/api/v1/policies?" + params)).json();
   assert.deepEqual(result.items.map((item: { policy_id: string }) => item.policy_id), [policy_id]);
   params.set("region", "福建省");
@@ -226,7 +228,7 @@ test("同一接续公告可按各适用品类找到同一已发布版本", async
   assert.equal(shared.status, 201);
   const { id, policy_id } = await shared.json();
   const read = async (category: string) => {
-    const response = await fetch(customer + "/api/v1/policies?" + new URLSearchParams({ category }));
+    const response = await fetch(customer + "/api/v1/policies?" + new URLSearchParams({ category, effect: "unverified" }));
     return response.json();
   };
   assert.deepEqual((await read("运动医学")).items, []);
@@ -244,4 +246,132 @@ test("同一接续公告可按各适用品类找到同一已发布版本", async
     assert.ok(result.categories.includes(category));
   }
   assert.deepEqual((await read("骨科创伤")).items, []);
+});
+
+test("层级、转发和效力沿已审核证据判定，原版本、收藏和下载沿用政策权限", async t => {
+  const origin = "https://orth.example.test";
+  let now = new Date("2026-11-28T16:00:00Z");
+  const { customer, operations, post, db, reader } = await start(t, { origin, policyNow: () => now });
+  const api = "/api/v1/policies";
+  const ops = "/versions/";
+  const proof = { text: "验收用日期与范围依据", source_url: "https://example.test/evidence" };
+
+  async function publish(slug: string, extra: object = {}): Promise<PolicyDraft> {
+    const registered = await post("/versions", { ...draft, title: slug,
+      source_url: "https://example.test/" + slug, ...extra });
+    assert.equal(registered.status, 201, await registered.clone().text());
+    const { id } = await registered.json();
+    const converted = await post(ops + id + "/convert", {});
+    assert.equal(converted.status, 200, await converted.clone().text());
+    const { attempt } = await converted.json();
+    const approved = await post(ops + id + "/publish", { attempt, confirmed: true, note: "复核原件" });
+    assert.equal(approved.status, 200, await approved.clone().text());
+    return approved.json();
+  }
+  const path = (policy: PolicyDraft) => "/" + policy.policy_id + "/versions/" + policy.id;
+  const ref = (policy: PolicyDraft) => ({ title: policy.title, source_url: policy.source_url, version_id: policy.id });
+  const review = (policy: PolicyDraft, facts: object, revision = 0) =>
+    post(ops + policy.id + "/assessment", { revision, facts, note: "逐项核对验收证据" });
+  const started = { effective_from: "2024-10-15", effective_basis: proof };
+  const active = { ...started, open_ended: true };
+  const attachment = { name: "附件.txt", public: true, content: Buffer.from("原件附件").toString("base64") };
+  const national = await publish("national", { region: "全国", attachments: [attachment] });
+  const alliance = await publish("alliance", { region: "全国" });
+  const provincial = await publish("provincial");
+  const local = await publish("local", { region: "湖南省" });
+  const legacy = await publish("legacy");
+  const openOnly = await publish("start-only");
+  const province = { ...active, issuer_level: "provincial", issuer: "湖南省发文机关", forwarded_from: ref(national) };
+  const clause = { clause: "第二条中的执行范围", paragraph_id: "p-2", region: "验收地区", expires_on: "2026-11-29",
+    basis: proof, subsequent: ref(alliance) };
+  assert.equal((await review(national, { ...active, issuer_level: "national", issuer: "国家发文机关" })).status, 200);
+  assert.equal((await review(alliance, { effective_from: "2026-11-30", effective_basis: proof, open_ended: true,
+    issuer_level: "alliance", issuer: "联盟发文机关" })).status, 200);
+  assert.equal((await review(local, { ...started, expires_on: "2026-11-29", expiry_basis: proof,
+    issuer_level: "local", issuer: "市级发文机关" })).status, 200);
+  assert.equal((await review(openOnly, started)).status, 200);
+  assert.equal((await review(provincial, { ...province, expires_on: "2026-11-29" })).status, 400);
+  assert.equal((await review(provincial, { ...province, forwarded_from: ref(provincial) })).status, 400);
+  assert.equal((await review(provincial, { ...province, partial_expiries: [{ ...clause, paragraph_id: "p-999" }] })).status, 400);
+  assert.equal((await review(provincial, { ...province, partial_expiries: [{ ...clause, subsequent: null }] })).status, 400);
+  const facts = { ...province, partial_expiries: [clause, { ...clause, region: "另一地区", expires_on: "2026-12-01" }] };
+  const saves = await Promise.all([review(provincial, facts), review(provincial, facts)]);
+  assert.deepEqual(saves.map(reply => reply.status).sort(), [200, 409]);
+  assert.equal((await saves.find(reply => reply.ok)!.json()).review.revision, 1);
+  assert.equal((await fetch(operations + "/ops/policies/data" + ops + provincial.id + "/assessment", {
+    method: "POST", headers: { "content-type": "application/json" }, body: "{}"
+  })).status, 401);
+  await assert.rejects(reader.pool.query("SELECT * FROM orth_governance.policy_assessment"), { code: "42501" });
+
+  const key = issueWebKey();
+  const { rows: [account] } = await db.owner.query("INSERT INTO orth_app.account DEFAULT VALUES RETURNING account_id");
+  await db.owner.query("INSERT INTO orth_app.web_key(account_id,key_digest) VALUES ($1,$2)", [account.account_id, accountTokenDigest(key)]);
+  // A saved ID from the original account continues to open the current version.
+  await db.owner.query("INSERT INTO orth_app.policy_favorite(account_id,policy_id) VALUES ($1,$2)", [account.account_id, national.policy_id]);
+  const login = await fetch(customer + "/api/v1/account/session", { method: "POST",
+    headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ key }) });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get("set-cookie")!.split(";")[0];
+  const request = (url: string, session = cookie) => fetch(customer + url, { redirect: "manual", headers: { cookie: session } });
+  const result = async (query = ""): Promise<PolicySearch> => {
+    const response = await request(api + query);
+    assert.equal(response.status, 200, await response.clone().text());
+    return response.json();
+  };
+  const ids = async (query = "") => (await result(query)).items.map(item => item.policy_id).sort();
+  assert.deepEqual(await ids(), [national.policy_id, provincial.policy_id].sort());
+  assert.deepEqual(await ids("?level=national"), [national.policy_id]);
+  assert.deepEqual(await ids("?level=provincial"), [provincial.policy_id]);
+  assert.deepEqual(await ids("?level=alliance&effect=pending"), [alliance.policy_id]);
+  assert.deepEqual(await ids("?level=local&effect=expired&region=" + encodeURIComponent("湖南省")), [local.policy_id]);
+  assert.deepEqual(await ids("?effect=unverified"), [legacy.policy_id, openOnly.policy_id].sort());
+  assert.equal((await request(api + "?effect=active&effect=expired")).status, 400);
+  assert.equal((await request(api + "?level=toString")).status, 400);
+
+  const forwarded: PolicyDetail = await (await request(api + path(provincial))).json();
+  assert.equal(forwarded.as_of, "2026-11-29");
+  assert.equal(forwarded.effect, "active");
+  assert.equal(forwarded.provincial_forwarding, true);
+  assert.equal(forwarded.partially_expired, true);
+  assert.equal(forwarded.assessment?.issuer, province.issuer);
+  assert.deepEqual(forwarded.assessment?.forwarded_from, { ...ref(national), path: "/policies" + path(national) });
+  const partial = forwarded.assessment?.partial_expiries[0];
+  assert.deepEqual(partial, { ...clause, subsequent: { ...ref(alliance), path: "/policies" + path(alliance) } });
+  assert.ok(forwarded.paragraphs.some(part => part.id === partial?.paragraph_id));
+  assert.equal((await (await request(api + path(legacy))).json()).assessment, null);
+
+  now = new Date("2026-11-28T15:59:59Z");
+  assert.deepEqual(await ids("?level=local"), [local.policy_id]);
+  assert.equal((await result("?level=provincial")).items[0].partially_expired, false);
+  now = new Date("2026-11-29T16:00:00Z");
+  assert.deepEqual(await ids("?level=alliance"), [alliance.policy_id]);
+
+  const correction = await publish("national-revision", { policy_id: national.policy_id, version_label: "更正版",
+    published_date: "2026-11-29", selector: "",
+    original: { name: "更正.md", content: Buffer.from("## 更新条款\n\n更正后的正文。").toString("base64") } });
+  assert.equal((await (await request(api + "/" + national.policy_id)).json()).id, correction.id);
+  const oldCitation = "/policies" + path(national) + "#p-2";
+  assert.equal((await request(oldCitation)).status, 200);
+  const old: PolicyDetail = await (await request(api + path(national))).json();
+  assert.match(old.paragraphs.find(part => part.id === "p-2")!.text, /2024年10月15日/);
+  assert.equal((await (await request("/api/v1/account/favorites")).json()).items[0].title, correction.title);
+  const pinned: PolicyDetail = await (await request(api + path(provincial))).json();
+  assert.equal(pinned.assessment?.forwarded_from?.path, "/policies" + path(national));
+
+  const endpoints = [api, api + path(national), api + path(national) + "/markdown",
+    api + path(national) + "/attachments/" + national.attachments[0].id, "/api/v1/account/favorites"];
+  for (const endpoint of endpoints) {
+    assert.equal((await request(endpoint)).status, 200, endpoint);
+    assert.equal((await request(endpoint, "")).status, 401, endpoint);
+  }
+  assert.equal((await request(oldCitation, "")).status, 303);
+  await db.owner.query(`
+    UPDATE orth_app.web_access_group SET permissions = permissions || '{"policies":false}'::jsonb WHERE is_default
+  `);
+  for (const endpoint of endpoints) {
+    const forbidden = await request(endpoint);
+    assert.equal(forbidden.status, 403, endpoint);
+    assert.equal(forbidden.headers.get("cache-control"), "private, no-store");
+  }
+  assert.equal((await request(oldCitation)).status, 403);
 });

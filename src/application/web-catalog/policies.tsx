@@ -3,8 +3,8 @@ import { Alert, Button, Card, ConfigProvider, Descriptions, Empty, Form, Input, 
 import locale from "antd/locale/zh_CN";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { PolicyDetail, PolicyListItem, PolicySearch } from "../../../contracts/policy-library-v1.d.ts";
-import { policyDates, policyVersionUrl } from "../../policy-display.ts";
+import type { PolicyArchiveReference, PolicyDetail, PolicyListItem, PolicySearch } from "../../../contracts/policy-library-v1.d.ts";
+import { policyDates, policyEffectLabels, policyIssuerLabels, policyVersionUrl } from "../../policy-display.ts";
 import { AccountRequestError, accountRequest, revalidateRestoredPage } from "./web-account-client.ts";
 
 const root = document.getElementById("catalog-web")!;
@@ -12,25 +12,28 @@ const api = "/api/v1";
 const listPath = "/policies";
 const readingVersion = location.pathname !== listPath && location.pathname !== listPath + "/";
 const params = new URLSearchParams(location.search);
-const keys = ["q", "region", "category", "page"];
+const keys = ["q", "region", "category", "level", "effect", "page"];
 const filters = new URLSearchParams([...params].filter(([key]) => keys.includes(key)));
 const filterSuffix = filters.size ? "?" + filters : "";
 
 function PolicyFilters({ result }: { result: PolicySearch }) {
   const region = filters.get("region") ?? "";
   const category = filters.get("category") ?? "";
-  type Fields = { q: string; region: string; category: string };
+  type Fields = { q: string; region: string; category: string; level: string; effect: string };
   const options = (values: string[], selected: string, all: string) => [
     { value: "", label: all },
     ...[...new Set([...values, selected].filter(Boolean))].map(value => ({ value, label: value }))
   ];
   function submit(values: Fields) {
     const next = new URLSearchParams(Object.entries(values).filter(([, value]) => value.trim()));
+    if (next.get("effect") === "active") next.delete("effect");
     location.assign(listPath + (next.size ? "?" + next : ""));
   }
   return <Card className="policy-search-card">
     <Form<Fields> className="policy-search" layout="vertical" aria-label="搜索政策文件"
-      initialValues={{ q: filters.get("q") ?? "", region, category }} onFinish={submit}>
+      initialValues={{
+        q: filters.get("q") ?? "", region, category, level: filters.get("level") ?? "", effect: filters.get("effect") ?? "active"
+      }} onFinish={submit}>
       <Form.Item label="政策关键词" name="q">
         <Input maxLength={200} placeholder="搜标题、正文、文号或轮次" allowClear />
       </Form.Item>
@@ -39,6 +42,13 @@ function PolicyFilters({ result }: { result: PolicySearch }) {
       </Form.Item>
       <Form.Item label="产品分类" name="category">
         <Select options={options(result.categories, category, "全部分类")} virtual={false} />
+      </Form.Item>
+      <Form.Item label="发文层级" name="level">
+        <Select options={[{ value: "", label: "全部层级" }, ...Object.entries(policyIssuerLabels).map(([value, label]) => ({ value, label }))]}
+          virtual={false} />
+      </Form.Item>
+      <Form.Item label="效力" name="effect">
+        <Select options={Object.entries(policyEffectLabels).map(([value, label]) => ({ value, label }))} virtual={false} />
       </Form.Item>
       <div className="policy-actions"><Button type="primary" htmlType="submit">搜索</Button>
         <Button href={listPath}>重置</Button></div>
@@ -89,7 +99,16 @@ function PolicyList({ result }: { result: PolicySearch }) {
 }
 
 function PolicyTags({ item }: { item: PolicyListItem }) {
-  return <div className="policy-tags"><Tag color="blue">{item.region}</Tag>{(item.applicable_categories ?? [item.category]).map(category => <Tag key={category}>{category}</Tag>)}</div>;
+  const partial = item.effect === "active" && item.partially_expired;
+  return <div className="policy-tags">
+    <Tag color="blue">{item.region}</Tag>
+    {item.issuer_level && <Tag>{policyIssuerLabels[item.issuer_level]}</Tag>}
+    {item.provincial_forwarding && <Tag color="geekblue">省级转发</Tag>}
+    <Tag color={partial ? "gold" : item.effect === "active" ? "green" : undefined}>
+      {partial ? "部分失效" : policyEffectLabels[item.effect]}
+    </Tag>
+    {(item.applicable_categories ?? [item.category]).map(category => <Tag key={category}>{category}</Tag>)}
+  </div>;
 }
 
 type FavoriteStatus = "loading" | "guest" | "expired" | "saved" | "unsaved" | "disabled" | "unavailable" | "error";
@@ -150,15 +169,55 @@ function PolicyFavorite({ policyId }: { policyId: string }) {
   </div>;
 }
 
+function PolicyReferenceLinks({ reference }: { reference: PolicyArchiveReference }) {
+  return <span className="policy-actions">
+    <a href={reference.source_url} target="_blank" rel="noopener noreferrer">{reference.title}（官网 ↗）</a>
+    {reference.path && <a href={reference.path}>查看归档版本</a>}
+  </span>;
+}
+
+function PolicyValidity({ assessment, as_of }: Pick<PolicyDetail, "assessment" | "as_of">) {
+  if (!assessment || (!assessment.effective_basis && !assessment.expiry_basis && !assessment.partial_expiries.length)) return null;
+  return <section className="policy-transcript" aria-labelledby="policy-validity">
+    <h2 id="policy-validity">效力依据</h2>
+    {assessment.effective_from && assessment.effective_basis && <p>生效 <time dateTime={assessment.effective_from}>{assessment.effective_from}</time>
+      {assessment.open_ended && " · 开放期限"} · <a href={assessment.effective_basis.source_url} target="_blank" rel="noopener noreferrer">
+        {assessment.effective_basis.text}</a></p>}
+    {assessment.expires_on && assessment.expiry_basis && <p>整份失效 <time dateTime={assessment.expires_on}>{assessment.expires_on}</time>
+      {" · "}<a href={assessment.expiry_basis.source_url} target="_blank" rel="noopener noreferrer">{assessment.expiry_basis.text}</a></p>}
+    {assessment.partial_expiries.length > 0 && <>
+      <h3>部分失效条款与地区</h3>
+      <ul className="policy-expiries">{assessment.partial_expiries.map((entry, index) => <li key={index}>
+        <strong>{entry.clause}</strong>
+        {entry.paragraph_id && <> · <a href={"#" + entry.paragraph_id}>定位原段落</a></>}
+        <div>{entry.region} · {entry.expires_on > as_of ? "将于 " : ""}
+          <time dateTime={entry.expires_on}>{entry.expires_on}</time> 起失效</div>
+        <div>依据 <a href={entry.basis.source_url} target="_blank" rel="noopener noreferrer">{entry.basis.text}</a></div>
+        <div>后续文件 <PolicyReferenceLinks reference={entry.subsequent} /></div>
+      </li>)}</ul>
+    </>}
+  </section>;
+}
+
 function PolicyArticle({ item }: { item: PolicyDetail }) {
   const versionPath = policyVersionUrl(item);
   const headings = item.paragraphs.filter(part => part.heading);
+  const [citedParagraph, setCitedParagraph] = useState("");
   useEffect(() => {
-    const hash = location.hash.slice(1);
-    if (/^p-\d+$/.test(hash)) document.getElementById(hash)?.scrollIntoView();
+    function locateParagraph() {
+      const id = location.hash.slice(1);
+      const paragraph = /^p-\d+$/.test(id) ? document.getElementById(id) : null;
+      setCitedParagraph(paragraph?.id ?? "");
+      paragraph?.scrollIntoView();
+    }
+    locateParagraph();
+    window.addEventListener("hashchange", locateParagraph);
+    return () => window.removeEventListener("hashchange", locateParagraph);
   }, [item.id]);
   const facts = [
+    { key: "issuer", label: "发文机关", children: item.assessment?.issuer ?? "待核" },
     { key: "doc", label: "发文字号", children: item.document_number ?? "—" },
+    { key: "region", label: "适用地区", children: item.region },
     { key: "round", label: "采购轮次", children: item.round },
     { key: "version", label: "原件版本", children: item.version_label },
     ...policyDates.filter(([key]) => !!item[key]).map(([key, label]) => ({
@@ -174,6 +233,7 @@ function PolicyArticle({ item }: { item: PolicyDetail }) {
         <PolicyTags item={item} />
         <h1 id="policy-title">{item.title}</h1>
         <Descriptions size="small" column={{ xs: 1, sm: 2 }} items={facts} />
+        {item.assessment?.forwarded_from && <div><strong>转发原文</strong><PolicyReferenceLinks reference={item.assessment.forwarded_from} /></div>}
         <p className="policy-summary">{item.summary}</p>
         <div className="policy-actions">
           <Button type="primary" href={item.source_url} target="_blank" rel="noopener noreferrer">查看官方原文 ↗</Button>
@@ -182,11 +242,13 @@ function PolicyArticle({ item }: { item: PolicyDetail }) {
           {item.attachments.length > 0 && <Button href="#policy-attachments">查看原附件</Button>}
         </div>
         <PolicyFavorite policyId={item.policy_id} />
+        <PolicyValidity assessment={item.assessment} as_of={item.as_of} />
         <section className="policy-transcript" aria-labelledby="policy-body">
           <h2 id="policy-body">政策正文</h2>
-          {item.paragraphs.map(part => part.heading
-            ? <h3 key={part.id} id={part.id}>{part.text}</h3>
-            : <p key={part.id} id={part.id}>{part.text}</p>)}
+          {item.paragraphs.map(part => {
+            const Element = part.heading ? "h3" : "p";
+            return <Element key={part.id} id={part.id} data-cited={part.id === citedParagraph || undefined}>{part.text}</Element>;
+          })}
         </section>
         <section id="policy-attachments" className="policy-transcript" aria-labelledby="policy-attachment-heading">
           <h2 id="policy-attachment-heading">原附件</h2>
@@ -215,11 +277,17 @@ function PolicyArticle({ item }: { item: PolicyDetail }) {
 function App() {
   const [data, setData] = useState<PolicyDetail | PolicySearch>();
   const [error, setError] = useState("");
+  const [needsLogin, setNeedsLogin] = useState(false);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     fetch(api + (readingVersion ? location.pathname : listPath + filterSuffix), { signal: controller.signal })
       .then(async response => {
+        if (response.status === 401) {
+          if (!controller.signal.aborted) setNeedsLogin(true);
+          throw new Error("请登录后查看政策文件。");
+        }
+        if (response.status === 403) throw new Error("当前账号暂无政策文件访问权限。");
         if (response.status === 404) throw new Error("政策已撤回或暂不可读。");
         if (response.status === 400) throw new Error("请核对政策搜索条件。");
         if (!response.ok) throw new Error("政策文件暂不可读取，请稍后重试。");
@@ -230,7 +298,9 @@ function App() {
     return () => controller.abort();
   }, [retry]);
   if (error) return <div className="policy-status"><Alert type="error" showIcon title={error} action={
-    <div className="policy-actions"><Button onClick={() => { setError(""); setRetry(retry + 1); }}>重试</Button>
+    <div className="policy-actions">{needsLogin
+      ? <Button href={"/login?" + new URLSearchParams({ next: location.pathname + location.search + location.hash })}>登录</Button>
+      : <Button onClick={() => { setError(""); setRetry(retry + 1); }}>重试</Button>}
       <Button href={listPath}>政策列表</Button></div>} /></div>;
   if (!data) return <p className="policy-status" role="status"><Spin size="small" /> 正在读取政策文件…</p>;
   return "paragraphs" in data ? <PolicyArticle item={data} /> : <PolicyList result={data} />;

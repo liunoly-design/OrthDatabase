@@ -299,13 +299,13 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
       : source === "master" ? /^(?:products|summaries|matches\/hc_[a-f0-9]{32}(?:\/publish)?)$/
       : source === "options" ? /^(?:products|specifications\/hc_[a-f0-9]{32}(?:\/(?:publish|original|governed))?)$/
       : source === "file-index" ? /^(?:policy(?:\/[a-f0-9-]{36}(?:\/run)?)?|collected(?:\/[a-f0-9-]{36}(?:\/(?:run|original))?)?)$/
-      : source === "policies" ? /^versions(?:\/[a-f0-9-]{36}(?:\/(?:convert|publish|withdraw|original|attachments\/[a-f0-9-]{36}))?)?$/
+      : source === "policies" ? /^versions(?:\/[a-f0-9-]{36}(?:\/(?:convert|publish|assessment|withdraw|original|attachments\/[a-f0-9-]{36}))?)?$/
       : source === "materials" ? /^(?:targets(?:\/(?:hc|udi)_[a-f0-9]{32})?|submissions(?:\/[a-f0-9-]{36}\/(?:publish|reject|file))?)$/
       : source === "associations" ? /^matters(?:\/(?:hc|raw|udi)_[a-f0-9]{32}(?:\/decision)?)?$/
       : /^(batches(?:\/[a-f0-9-]{36}(?:\/(?:original|archive))?)?|records(?:\/[a-f0-9-]{36}\.\d{1,6}(?:\/confirm)?)?|facets|preflight|originals\/[a-f0-9]{64})$/;
     if (!allowed.test(path)) { res.sendStatus(404); return; }
     const policyPost = source === "policies" && (path === "versions"
-      ? req.method === "POST" : /\/(?:convert|withdraw)$/.test(path));
+      ? req.method === "POST" : /\/(?:convert|assessment|withdraw)$/.test(path));
     const indexPost = source === "file-index" && (path.endsWith("/run") || (path === "collected" && req.method === "POST"));
     const feedbackPost = source === "feedback" && path.endsWith("/status");
     const post = feedbackPost || indexPost || policyPost || path === "submissions" || path.endsWith("/reject") || path === "preflight" || path.endsWith("/confirm") || path.endsWith("/decision") || path.endsWith("/publish");
