@@ -33,6 +33,25 @@ export interface WebNationalPrices {
   kind: "verified" | "multiple" | "unverified";
   candidates: WebNationalPrice[];
 }
+export interface WebPriceApplication {
+  region: string;
+  effective_from: string;
+  effective_to_exclusive: string | null;
+  source: WebSource;
+}
+export interface WebCurrentQuote extends WebQuote {
+  unit: string;
+  source: WebSource;
+  coverage: string | null;
+  service_fee_basis: string;
+  pack_quantity: number | null;
+  applications: WebPriceApplication[];
+}
+export interface WebCurrentPrices {
+  kind: "verified" | "unverified" | "none";
+  national: WebCurrentQuote[];
+  regional: WebCurrentQuote[];
+}
 export interface WebPublicIdentifiers {
   insurance: string[];
   historical_insurance: string[];
@@ -54,6 +73,7 @@ export interface WebCatalogRow extends WebObjectKey, WebPublicIdentifiers {
   latest_provincial_price: WebQuote | null;
   highest_provincial_price: WebQuote | null;
   price_notes: Partial<Record<"alliance_price" | "latest_provincial_price" | "highest_provincial_price", "multiple" | "not_comparable">>;
+  current_prices?: WebCurrentPrices;
 }
 
 export interface WebPriceDetail extends WebQuote {
@@ -99,6 +119,8 @@ export interface WebCatalogSearch {
   categories: string[];
   previous: string | null;
   next: string | null;
+  as_of?: string;
+  region?: string | null;
 }
 export interface WebCatalogArchive {
   object: WebCatalogRow;

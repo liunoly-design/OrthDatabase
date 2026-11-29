@@ -8,6 +8,8 @@
 .catalog-web .ant-btn:focus-visible,
 .catalog-web a:focus-visible { outline: 2px solid #286bcc; outline-offset: 3px; }
 
+.catalog-search-header-actions { margin-inline-start: auto; display: flex; align-items: center; gap: 14px; }
+.catalog-search-header-actions .site-primary-nav { margin-inline-start: 0; }
 .catalog-query-hero { padding: 28px 0 12px; }
 .catalog-muted { color: #5a6a7f; }
 .catalog-panel { background: #fff; border: 1px solid #ccd8e7; border-radius: 12px; }
@@ -19,7 +21,7 @@
 .catalog-modes, .catalog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .catalog-search-actions .ant-btn { min-width: 76px; }
 .catalog-results { margin-top: 24px; }
-.catalog-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
+.catalog-section-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 10px; }
 .catalog-section-head p { margin: 0; font-size: 13px; }
 .catalog-table .ant-table-wrapper { border-radius: inherit; overflow: hidden; }
 .catalog-table .ant-table-cell { overflow-wrap: anywhere; }
@@ -55,6 +57,14 @@
 @media(max-width: 615px) {
   .catalog-web .site-header-inner, .catalog-web main { padding-inline: 12px; }
   .catalog-search-panel, .catalog-identity, .catalog-archive-tabs .catalog-tab-body { padding-inline: 12px; }
+  .catalog-web .site-header-inner:has(.catalog-search-header-actions .site-primary-nav) .catalog-search-header-actions {
+    grid-column: 1 / -1; width: 100%; justify-content: space-between;
+  }
+}
+@media(max-width: 420px) {
+  .catalog-web .wordmark { padding-inline: 2px; }
+  .catalog-search-header-actions { gap: 8px; }
+  .catalog-search-header-actions .site-account-link { font-size: .8rem; }
 }
 
 .catalog-role-tags { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -76,6 +86,10 @@
 .catalog-results-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
 .catalog-price-cell > a { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .catalog-price-context, .catalog-price-note { color: #5a6a7f; font-size: 13px; }
+.catalog-current-prices { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.catalog-current-prices details { max-width: 172px; white-space: normal; }
+.catalog-current-prices summary { cursor: pointer; }
+.catalog-current-prices details ul { padding-inline-start: 16px; }
 .catalog-price-note { margin: 0; padding: 10px 14px; }
 .catalog-table .ant-table-content:focus-visible { outline: 2px solid #286bcc; outline-offset: -2px; }
 .catalog-quote-detail { overflow-wrap: anywhere; }

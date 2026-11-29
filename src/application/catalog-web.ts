@@ -6,11 +6,12 @@ import express from "express";
 import type { Response } from "express";
 import type { Pool } from "pg";
 import type { WebEntityKind } from "../../contracts/catalog-web-v1.d.ts";
-import { pageCsp, siteHeader } from "./page.ts";
+import { catalogSearchHeader, pageCsp, siteHeader } from "./page.ts";
 import { validCatalogKeyPart } from "./catalog-system-query.ts";
 import { isWebObjectKind, parseEntityPage, parseWebFilters, searchWebCatalog, webCatalogArchive, webEntityArchive } from "./catalog-web-query.ts";
 import { readPriceSnapshot } from "./procurement-query.ts";
 import { catalogQuoteDetail } from "./catalog-web-prices.ts";
+import { beijingQueryDay } from "./catalog-applicability.ts";
 
 const entityTitles = {
   enterprise: "厂家档案", registration: "注册证档案", insurance: "医保编码详情"
@@ -25,7 +26,7 @@ function validEntityKey(kind: WebEntityKind, value: string) {
   return kind !== "insurance" || /^[A-Z0-9]{27}$/.test(value);
 }
 
-export function webShell(res: Response, title: string, bundle = "catalog", feedback?: FeedbackContext) {
+export function webShell(res: Response, title: string, bundle = "catalog", feedback?: FeedbackContext, header = siteHeader) {
   const nonce = randomBytes(18).toString("base64");
   res.set("Content-Security-Policy", pageCsp.replace("style-src 'self'", `style-src 'self' 'nonce-${nonce}'`));
   res.send(`<!doctype html>
@@ -39,7 +40,7 @@ export function webShell(res: Response, title: string, bundle = "catalog", feedb
   <script src="/assets/price-query/catalog-web/${bundle}.js" defer></script>
 </head>
 <body class="catalog-web">
-  ${siteHeader}
+  ${header}
   <main id="catalog-web" data-style-nonce="${nonce}"${feedback ? ` data-feedback-context="${h(JSON.stringify(feedback))}"` : ""}>
     <p role="status">正在加载${title}…</p>
     <noscript>需要启用 JavaScript 才能打开查询与档案。</noscript>
@@ -48,7 +49,7 @@ export function webShell(res: Response, title: string, bundle = "catalog", feedb
 </html>`);
 }
 
-export function createWebCatalogRouter(pool: Pool) {
+export function createWebCatalogRouter(pool: Pool, now = () => new Date()) {
   const router = express.Router();
   router.get("/topics", (req, res) => {
     if (req.path !== "/topics") {
@@ -57,7 +58,7 @@ export function createWebCatalogRouter(pool: Pool) {
     }
     webShell(res, "集采专题");
   });
-  router.get("/catalog/search", (_req, res) => { webShell(res, "骨科耗材查询"); });
+  router.get(["/", "/catalog/search"], (_req, res) => { webShell(res, "骨科耗材查询", "catalog", undefined, catalogSearchHeader); });
   router.get("/catalog/quotes/:priceId", (_req, res) => { webShell(res, "价格详情"); });
   router.get("/api/v1/catalog/quotes/:priceId", async (req, res) => {
     const { priceId } = req.params;
@@ -113,7 +114,8 @@ export function createWebCatalogRouter(pool: Pool) {
       res.status(400).json({ error: "invalid_catalog_search" });
       return;
     }
-    res.json(await readPriceSnapshot(pool, (db) => searchWebCatalog(db, filters)));
+    const date = filters.current ? beijingQueryDay(now()) : null;
+    res.json(await readPriceSnapshot(pool, (db) => searchWebCatalog(db, filters, date)));
   });
   router.get("/api/v1/catalog/archive/:kind/:namespace/:value/materials/:id", async (req, res) => {
     const { id, kind, namespace, value } = req.params;

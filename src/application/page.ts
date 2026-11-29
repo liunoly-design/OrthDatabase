@@ -14,6 +14,17 @@ export const siteHeader = `<header class="site-header">
   </div>
 </header>`;
 
+export const catalogSearchHeader = `<header class="site-header">
+  <div class="site-header-inner">
+    <a class="wordmark" href="/"><img src="${assets}/english-short-light.svg" width="84" height="38" alt="Jie Lab"></a>
+    <a class="site-name" href="/catalog/search">骨科集采查价</a>
+    <div id="catalog-search-header" class="catalog-search-header-actions">
+      <a class="site-account-link" href="/register">注册</a><a class="site-account-link" href="/login">登录</a>
+      <a class="site-account-link" href="/account">用户中心</a>
+    </div>
+  </div>
+</header>`;
+
 export function publicPage(title: string, content: string, script = "catalog-navigation.js") {
   return `<!doctype html>
 <html lang="zh-CN">
@@ -40,21 +51,5 @@ export function priceCodeForm() {
     </div>
   </form>`;
 }
-
-export const homePage = publicPage("公开价格查询", `
-  <h1>查公开价格</h1>
-  <a class="card entry-path" href="/catalog/search">
-    <strong>骨科耗材查询</strong><span>查询目录、国采中选价和耗材档案</span>
-  </a>
-  <nav class="entry-paths" aria-label="选择查询方式">
-    <a class="card entry-path" href="/catalog/systems">
-      <strong>按系统查</strong><span>查套价、具体系统和组成部件</span>
-    </a>
-    <a class="card entry-path" href="/catalog/products">
-      <strong>按产品查</strong><span>按名称或编码查部件、品规与报价</span>
-    </a>
-  </nav>
-  <section class="card">${priceCodeForm()}</section>
-  <p><a href="/procurement">按地区和日期查询政策与执行价</a></p>`);
 
 export const searchStatus = '<p class="state state-info" role="status" data-search-status hidden></p>';

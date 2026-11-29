@@ -10,7 +10,7 @@ import { createCatalogSystemQueryRouter } from "./catalog-system-query.ts";
 import { createCatalogProductRouter } from "./catalog-product-query.ts";
 import { createWebCatalogRouter, webShell } from "./catalog-web.ts";
 import { createFeedbackIntake, parseFeedbackContext } from "./feedback.ts";
-import { homePage, pageCsp, publicPage } from "./page.ts";
+import { pageCsp, publicPage } from "./page.ts";
 import { pricePage } from "./price-page.ts";
 import { createPriceQueryRouter } from "./price-query.ts";
 import { procurementPage } from "./procurement-page.ts";
@@ -21,6 +21,7 @@ const assets = fileURLToPath(new URL("./public", import.meta.url));
 
 interface ApplicationOptions extends WebAccountOptions {
   feedbackTrustProxy?: string;
+  catalogNow?: () => Date;
 }
 
 export function createApplicationApp(pool: Pool, options: ApplicationOptions = {}) {
@@ -38,7 +39,7 @@ export function createApplicationApp(pool: Pool, options: ApplicationOptions = {
     else res.set("Content-Security-Policy", pageCsp).status(400).send(publicPage("提交反馈",
       '<h1>提交反馈</h1><p role="alert">反馈入口无效，请从查询结果或价格详情打开。</p><p><a href="/">返回查价首页</a></p>'));
   });
-  app.use(createWebCatalogRouter(pool));
+  app.use(createWebCatalogRouter(pool, options.catalogNow));
   app.use(createPolicyLibraryRouter(pool));
   app.use(createPolicyAnalysisRouter(pool));
   app.use("/api/v1/specifications", createSpecificationQueryRouter(pool));
@@ -51,7 +52,6 @@ export function createApplicationApp(pool: Pool, options: ApplicationOptions = {
     res.redirect(303, priceId ? `/prices/${encodeURIComponent(priceId)}` : "/");
   });
 
-  app.get("/", (_req, res) => res.set("Content-Security-Policy", pageCsp).send(homePage));
   app.get("/prices/:priceId", (_req, res) => res.set("Content-Security-Policy", pageCsp).send(pricePage));
   app.get("/procurement", async (req, res) => {
     const filters = procurementFilters(req.query);
