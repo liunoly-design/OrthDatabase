@@ -277,7 +277,7 @@ function Replay() {
     <img src="/ops/nhsa/assets/english-short-light.svg" width="95" height="30" alt="Jie Lab" /></a><span>采集治理</span>
     <nav aria-label="治理导航"><a href="/ops">价格复核</a><a href="/ops/nhsa">医保采集</a><a href="/ops/udi">药监 UDI</a>
     <a href="/ops/file-index">LLM 文件处理</a><a href="/ops/replay" aria-current={streaming ? undefined : "page"}>混合来源回放</a>
-    <a href="/ops/replay?mode=stream" aria-current={streaming ? "page" : undefined}>流式批次</a></nav></header>
+    <a href="/ops/replay?mode=stream" aria-current={streaming ? "page" : undefined}>流式批次</a><a href="/ops/provincial-prices">省级价格</a></nav></header>
     <main className="nhsa-main"><div className="nhsa-heading">
       <Typography.Title level={1}>{streaming ? "流式批次" : "混合来源回放"}</Typography.Title></div>
       {streaming ? <StreamIntake /> : <MixedReplay />}

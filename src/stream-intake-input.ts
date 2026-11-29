@@ -1,3 +1,4 @@
+import { provincialScope } from "./provincial-price-scope.ts";
 import { constants, createReadStream } from "node:fs";
 import { open } from "node:fs/promises";
 import { basename } from "node:path";
@@ -87,6 +88,7 @@ export async function readStreamManifest(path: string) {
     official_md5: original.officialMd5 == null ? null : digest(original.officialMd5, 32),
     official_sha256: original.officialSha256 == null ? null : digest(original.officialSha256, 64)
   };
+  const provincial = input.provincialPrice == null ? null : provincialScope(input.provincialPrice, !!source.notice);
   const parserVersion = string(input.parserVersion, 120);
   const range = object(input.shard);
   const shard = { id: string(range.id, 100), first: ordinal(range.first), last: ordinal(range.last),
@@ -100,8 +102,8 @@ export async function readStreamManifest(path: string) {
   return {
     id: sha256(JSON.stringify([release, shard.id])),
     scope: sha256(JSON.stringify([release, source.sha256])),
-    binding: sha256(JSON.stringify([source, parserVersion, shard, derived])),
-    source, parserVersion, shard, records, derived: derived !== null,
+    binding: sha256(JSON.stringify(provincial ? [source, parserVersion, shard, derived, provincial] : [source, parserVersion, shard, derived])),
+    source, parserVersion, shard, records, derived: derived !== null, provincial,
     manifest: { name, sha256: sha256(bytes) }
   };
 }

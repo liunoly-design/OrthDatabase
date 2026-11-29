@@ -1,3 +1,5 @@
+import { provincialBatchId, provincialOrdinal, reviewFilters } from "./provincial-price-operations.ts";
+import { provincialReviewDetail, provincialReviewPage } from "./operations/provincial-price-page.ts";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
@@ -210,6 +212,26 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
       <link rel="stylesheet" href="/ops/nhsa/assets/nhsa.css"><script src="/ops/nhsa/assets/replay.js" defer></script>
       </head><body><div id="replay-root" data-application-origin="${applicationOrigin?.origin ?? ""}">
         <p role="status">正在读取混合来源回放…</p></div></body></html>`);
+  });
+
+  router.get("/provincial-prices", async (req, res) => {
+    const filters = reviewFilters(req.query);
+    if (!filters) { res.sendStatus(400); return; }
+    const response = await requestApi(req, res, "provincial-prices?" + new URLSearchParams(filters));
+    if (response) res.type("html").send(provincialReviewPage(await response.json(), filters));
+  });
+  router.get("/provincial-prices/batches/:batch/rows/:ordinal", async (req, res) => {
+    const { batch, ordinal } = req.params;
+    if (!provincialBatchId.test(batch) || !provincialOrdinal.test(ordinal)) { res.sendStatus(404); return; }
+    const response = await requestApi(req, res, `provincial-prices/batches/${batch}/rows/${ordinal}`);
+    if (response) res.type("html").send(provincialReviewDetail(await response.json(), applicationOrigin));
+  });
+  router.post("/provincial-prices/batches/:batch/rows/:ordinal/publish", async (req, res) => {
+    const { batch, ordinal } = req.params;
+    if (!provincialBatchId.test(batch) || !provincialOrdinal.test(ordinal)) { res.sendStatus(404); return; }
+    const response = await requestApi(req, res, `provincial-prices/batches/${batch}/rows/${ordinal}/publish`,
+      { includeClientErrors: true });
+    if (response) res.status(response.status).json(await response.json());
   });
 
   router.get("/udi", async (req, res) => {

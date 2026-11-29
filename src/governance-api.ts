@@ -1,3 +1,4 @@
+import { createProvincialOperations } from "./provincial-price-operations.ts";
 import { createFeedbackGovernance } from "./feedback-governance.ts";
 import { createMixedReplayRouter } from "./mixed-replay-api.ts";
 import { createFileIndexRouter } from "./file-index.ts";
@@ -63,6 +64,7 @@ export function createGovernanceApi({ pool, publisherPool, dataDir, operator }: 
   router.use("/catalog-fields", createCatalogFieldRouter(pool, publisherPool, operator.user));
   router.use("/associations", createCodeAssociationRouter(pool, publisherPool, operator.user));
   router.use("/replay", createMixedReplayRouter(pool, dataDir));
+  router.use("/provincial-prices", createProvincialOperations(pool, publisherPool, operator.user));
   router.use("/nhsa", createNhsaRouter(pool, dataDir, operator.user));
   router.use("/udi", createUdiRouter(pool, publisherPool, dataDir, operator.user));
   router.use("/catalog-replays", createCatalogGovernanceRouter(pool, publisherPool, operator.user, dataDir));

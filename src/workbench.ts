@@ -32,7 +32,7 @@ ${sports ? '<header class="sports-brand"><a href="/ops"><img src="/ops/monitor/w
 }
 
 function operationsNav(current: string) {
-  const links = [["/ops", "价格复核"], ["/ops/sources", "官方信源"], ["/ops/tasks", "采集任务"], ["/ops/feedback", "用户反馈"], ["/ops/replay", "混合来源回放"], ["/ops/nhsa", "医保采集数据"], ["/ops/udi", "药监 UDI"], ["/ops/associations", "编码关联审核"], ["/ops/master", "分类主数据"], ["/ops/options", "品规选项"], ["/ops/materials", "产品资料"], ["/ops/policies", "政策采集"], ["/ops/file-index", "LLM 文件处理"]];
+  const links = [["/ops", "价格复核"], ["/ops/sources", "官方信源"], ["/ops/tasks", "采集任务"], ["/ops/feedback", "用户反馈"], ["/ops/replay", "混合来源回放"], ["/ops/provincial-prices", "省级价格"], ["/ops/nhsa", "医保采集数据"], ["/ops/udi", "药监 UDI"], ["/ops/associations", "编码关联审核"], ["/ops/master", "分类主数据"], ["/ops/options", "品规选项"], ["/ops/materials", "产品资料"], ["/ops/policies", "政策采集"], ["/ops/file-index", "LLM 文件处理"]];
   return `<nav aria-label="运营导航"><ul>${links.map(([href, label]) =>
     `<li><a href="${href}"${current === href ? ' aria-current="page"' : ""}>${label}</a></li>`).join("")}</ul></nav>`;
 }

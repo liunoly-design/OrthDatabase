@@ -43,7 +43,7 @@ try {
     "044-policy-effect.sql",
     "045-procurement-execution-evidence.sql",
     "046-nhsa-monthly-preflight.sql",
-    "047-stream-intake.sql"]) {
+    "047-stream-intake.sql", "050-provincial-prices.sql"]) {
     if (applied.has(filename)) continue;
     const sql = await readFile(new URL(`../db/${filename}`, import.meta.url), "utf8");
     await client.query(sql);

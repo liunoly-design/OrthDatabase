@@ -1,10 +1,11 @@
 const continuationPages = new Set([
   "/", "/account", "/account/access", "/analysis", "/catalog/search", "/catalog/systems", "/catalog/products",
-  "/catalog/quotes", "/policies", "/prices", "/procurement", "/topics"
+  "/catalog/quotes", "/catalog/provincial-prices", "/catalog/provincial-prices/compare", "/policies", "/prices", "/procurement", "/topics"
 ]);
 const continuationDetails = [
   /^\/catalog\/archive\/(?:system|component|product_spec|udi)\/[^/]+\/[^/]+\/?$/,
   /^\/catalog\/entities\/(?:enterprise|registration|insurance)\/[^/]+\/?$/,
+  /^\/catalog\/provincial-prices\/pp_[a-f0-9]{64}\/?$/,
   /^\/catalog\/quotes\/[^/]+\/?$/,
   /^\/catalog\/systems\/[^/]+\/[^/]+\/?$/,
   /^\/catalog\/products\/(?:component|product_spec)\/[^/]+\/[^/]+\/?$/,
