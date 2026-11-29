@@ -1186,7 +1186,7 @@ function ProcurementTopicsPage() {
   return <>
     <header className="catalog-query-hero">
       <h1>集采专题</h1>
-      <p className="catalog-muted">按轮次显示已发布历史价格的适用地区和计价对象。地方执行日期以各地公告为准。</p>
+      <p className="catalog-muted">选择专题和轮次，查阅招采时间线、地区执行依据及已发布价格。</p>
     </header>
     {result.data ? <div className="catalog-topic-grid">
       {result.data.topics.map(({ category, rounds }) => <Card key={category} className="catalog-topic"
@@ -1195,7 +1195,7 @@ function ProcurementTopicsPage() {
         {rounds.map(({ round_id, title, coverage }) => <section className="catalog-topic-round" key={round_id}>
           <h3>{title}</h3>
           <div className="catalog-actions">
-            <a href={pathWith("/procurement", new URLSearchParams({ category, round_id }))}>政策与执行</a>
+            <a href={pathWith("/procurement", new URLSearchParams({ category, round_id }))}>时间线与地区执行</a>
             {!!coverage.length && <a href={pathWith("/catalog/quotes", new URLSearchParams({ round_id }))}>查已发布价格</a>}
           </div>
           {coverage.length > 0 ? <ul>
