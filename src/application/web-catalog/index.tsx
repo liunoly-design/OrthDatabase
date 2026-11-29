@@ -453,6 +453,9 @@ function SearchPage() {
             aria-pressed={scroll.atPrices}>{scroll.atPrices ? "返回产品字段" : "定位价格列"}</Button>}
         </div>
       </header>
+      {result.data?.insurance_archive_code && <p>
+        医保编码档案 · <EntityLink kind="insurance" value={result.data.insurance_archive_code} />
+      </p>}
       {result.error ? <StateMessage><Alert showIcon type={result.error === 400 ? "warning" : "error"}
         title={result.error === 400 ? "查询条件无效" : "查询暂未完成"}
         description={result.error === 400 ? "清空后可重新提交查询。" : "暂时无法读取目录，请重试。"}
@@ -684,7 +687,9 @@ function UdiDossier({ records, object }: { records?: WebNmpaRecord[]; object: We
         confirmed={record?.registrations == null ? list(object.registration) : undefined} />,
       registrant: <EntityLink kind="enterprise" value={record?.registrant} />, credit: record?.registrant_credit_code,
       publication: record?.di_publication_date, version: record?.version, versionDate: record?.version_date,
-      tradeName: record?.trade_name, versionStatus: record?.version_status, source: <DossierSource source={record?.source} />
+      tradeName: record?.trade_name, versionStatus: record?.version_status, correction: record?.correction,
+      correctionDate: record?.correction_date, retirement: record?.retirement_date,
+      source: <DossierSource source={record?.source} />
     }} />
     <section className="catalog-dossier-group" aria-label="上级包装"><h3>上级包装</h3>
       <Table<WebUdiPackage> className="catalog-dossier-data-table" rowKey="di" columns={udiPackageColumns}
@@ -698,9 +703,11 @@ function InsuranceCurrent({ record, object, entity, classification }: {
   record?: WebNhsaRecord; object?: WebObjectKey; entity?: boolean; classification?: WebCatalogArchive["insurance_classification"];
 }) {
   const verifiedClassification = classification && record?.classification === classification.path ? classification : undefined;
-  return <DossierFields labels={dossierFields.insurance} values={{
+  const observed = record?.status === "observed";
+  const labels = { ...dossierFields.insurance, ...(observed ? { code: "耗材医保编码" } : {}) };
+  return <><DossierFields labels={labels} values={{
     code: entity ? record?.code : <IdentifierValues link="insurance" values={record?.code ? [record.code] : []} />,
-    status: record?.code ? "现行" : null, name: record?.insurance_name, classification: record?.classification,
+    status: record?.code ? (observed ? "来源已证实" : "现行") : null, name: record?.insurance_name, classification: record?.classification,
     categoryCode: record?.category_code ?? verifiedClassification?.category_code, genericCode: record?.generic_code ?? verifiedClassification?.generic_code,
     aggregate: record?.aggregate_code ?? verifiedClassification?.aggregate_code ??
       (/^C[0-9]{19}$/.test(record?.classification_code ?? "") ? record?.classification_code : null), product: record?.product_name,
@@ -708,7 +715,7 @@ function InsuranceCurrent({ record, object, entity, classification }: {
     registration: <EntityLink kind="registration" value={record?.registration} object={object} />,
     model: record?.model, specification: record?.specification, version: record?.release_version,
     source: <DossierSource source={record?.source} />
-  }} />;
+  }} />{record?.scope && <p>发文范围 · {record.scope}</p>}</>;
 }
 
 function InsuranceHistory({ record, linkCode }: { record?: WebHistoricalInsurance; linkCode?: boolean }) {
@@ -721,10 +728,11 @@ function InsuranceHistory({ record, linkCode }: { record?: WebHistoricalInsuranc
 
 function InsuranceDossier({ data }: { data: WebCatalogArchive }) {
   const { insurance_classification: classification, object } = data;
+  const heading = list(data.authority_records?.nhsa).some(record => record.status === "observed") ? "医保品规记录" : "现行医保记录";
   const histories = list(object.historical_insurance).map(code =>
     list(data.historical_insurance_details).find(record => record.code === code) ?? { code, status: "historical" as const, current_codes: [] });
   return <>
-    <section className="catalog-dossier-group" aria-label="现行医保记录"><h3>现行医保记录</h3>
+    <section className="catalog-dossier-group" aria-label={heading}><h3>{heading}</h3>
       <DossierRecords records={data.authority_records?.nhsa} recordKey={record => record.code}
         render={record => <InsuranceCurrent record={record} classification={classification} object={object} />} />
     </section>
@@ -816,6 +824,7 @@ function IdentifierDossiers({ data }: { data: WebCatalogArchive }) {
           return { code, version: detail?.ended_on, related: detail?.current_codes };
         }) : list(object.insurance).map(code => ({
           code, version: insurance.find(record => record.code === code)?.release_version,
+          status: insurance.some(record => record.code === code && record.status === "observed") ? "来源已证实" : undefined,
           related: history.filter(record => list(record.current_codes).includes(code)).map(record => record.code)
         }))
         : scheme === "udi" ? historical ? [] : list(object.udi_di).map(code => ({ code, version: udi.find(record => record.di === code)?.version }))
@@ -983,7 +992,7 @@ function EntityArchiveContent({ data }: { data: WebEntityArchive }) {
   const title = (data.kind === "enterprise" ? data.name : data.kind === "registration" ? data.number : data.record?.code) ?? entityLabels[data.kind];
   const fields = data.kind === "registration" ? <CertificateFields record={data.certificate ?? {
     number: data.number, product_name: data.product_name, registrant: data.registrant
-  }} /> : data.kind === "insurance" ? data.record && "status" in data.record
+  }} /> : data.kind === "insurance" ? data.record.status === "historical"
     ? <InsuranceHistory record={data.record} /> : <InsuranceCurrent record={data.record} entity />
     : <EnterpriseFields record={data.enterprise ?? { name: data.name }} entity />;
   const columns = data.kind === "enterprise" ? [...entityColumns, {
@@ -999,6 +1008,13 @@ function EntityArchiveContent({ data }: { data: WebEntityArchive }) {
       <h1>{title}</h1>
       {fields}
     </section>
+    {data.kind === "insurance" && list(data.observations).length > 0 &&
+      <section className="catalog-panel catalog-dossier-group" aria-label="品规来源">
+        <h2>品规来源</h2>
+        <ul>{list(data.observations).map((record, index) => <li key={index}>
+          {record.release_version} · {record.scope} · <DossierSource source={record.source} />
+        </li>)}</ul>
+      </section>}
     <section className="catalog-results" aria-labelledby="catalog-entity-products">
       <header className="catalog-section-head">
         <h2 id="catalog-entity-products">{section}</h2>

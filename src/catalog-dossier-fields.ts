@@ -21,7 +21,8 @@ export const dossierFields = {
     di: "UDI-DI", issuer: "编码体系", name: "产品名称", model: "型号规格", level: "包装层级",
     quantity: "包装数量", uses: "最小销售单元中使用数", reference: "企业货号或编号", classification: "药监分类编码",
     registration: "注册证号", registrant: "注册人", credit: "注册人统一社会信用代码", publication: "产品标识发布日期",
-    version: "公开版本", versionDate: "版本发布日期", tradeName: "商品名称", versionStatus: "版本状态", source: "公开登记"
+    version: "公开版本", versionDate: "版本发布日期", tradeName: "商品名称", versionStatus: "版本状态",
+    correction: "纠错次数", correctionDate: "纠错日期", retirement: "退市日期", source: "公开登记"
   },
   package: { di: "包装产品标识", level: "产品包装级别", quantity: "下一级包装数量", child_di: "下一级包装产品标识" },
   insurance: {

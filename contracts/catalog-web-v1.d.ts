@@ -140,6 +140,7 @@ export interface WebPriceDetail extends WebQuote {
 export interface WebCatalogSearch {
   items: WebCatalogRow[];
   categories: string[];
+  insurance_archive_code?: string;
   previous: string | null;
   next: string | null;
   guest_limited?: true;
@@ -205,6 +206,8 @@ export interface WebNhsaRecord {
   aggregate_code?: string | null;
   category_code?: string | null;
   generic_code?: string | null;
+  status?: "observed";
+  scope?: string;
 }
 
 export interface WebUdiPackage {
@@ -234,6 +237,10 @@ export interface WebNmpaRecord {
   version: string;
   version_date: string | null;
   version_status: string | null;
+  correction?: string | null;
+  correction_date?: string | null;
+  retirement_date?: string | null;
+  device_key?: string;
   source: WebSource;
 }
 
@@ -260,5 +267,5 @@ export interface WebEntityProducts {
 export type WebEntityArchive = WebEntityProducts & (
   | { kind: "enterprise"; name: string; enterprise?: WebEnterpriseRecord }
   | { kind: "registration"; number: string; product_name: string | null; registrant: string | null; source: WebSource | null; certificate?: DossierCertificate }
-  | { kind: "insurance"; record: WebNhsaRecord | WebHistoricalInsurance }
+  | { kind: "insurance"; record: WebNhsaRecord | WebHistoricalInsurance; observations?: WebNhsaRecord[] }
 );

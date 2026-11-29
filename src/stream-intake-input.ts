@@ -46,7 +46,7 @@ function digest(input: unknown, length: number) {
 function localFile(input: unknown) {
   const file = object(input);
   const name = string(file.name, 180);
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*\.(?:zip|pdf|html|xlsx|xls|xml|json|ndjson|txt|md|docx|csv)$/.test(name)) {
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*\.(?:zip|pdf|html|xlsx|xls|xml|json|ndjson|txt|md|docx|csv|sqlite3)$/.test(name)) {
     throw new Error("请提供受控目录下的本地文件名");
   }
   return { name, sha256: digest(file.sha256, 64) };
@@ -86,7 +86,8 @@ export async function readStreamManifest(path: string) {
     ...localFile(original), publisher: string(original.publisher, 200), version: string(original.version, 120),
     url: https(original.url), notice: original.notice == null ? null : https(original.notice),
     official_md5: original.officialMd5 == null ? null : digest(original.officialMd5, 32),
-    official_sha256: original.officialSha256 == null ? null : digest(original.officialSha256, 64)
+    official_sha256: original.officialSha256 == null ? null : digest(original.officialSha256, 64),
+    ...(original.scope == null ? {} : { scope: string(original.scope, 500) })
   };
   const provincial = input.provincialPrice == null ? null : provincialScope(input.provincialPrice, !!source.notice);
   const parserVersion = string(input.parserVersion, 120);
