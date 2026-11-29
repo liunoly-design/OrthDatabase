@@ -1,0 +1,613 @@
+[
+  {
+    "id": "qinghai-trauma",
+    "file": "national/qinghai-trauma-2024/raw/02.xlsx",
+    "url": "https://ybj.qinghai.gov.cn/download/202405030/02.xlsx",
+    "sha256": "f721521457b525db8921fbbb94ff827a7bb21da3da595e2679000baa80946c66",
+    "notice": {
+      "file": "national/qinghai-trauma-2024/raw/qinghai-notice.html",
+      "url": "https://ybj.qinghai.gov.cn/2024-05/30/c_1130154523.htm",
+      "sha256": "91b0cd814ebf987436a0b7ba46320924eac97528366df535fc2b6a009e0a7395"
+    },
+    "publisher": "青海省医疗保障局",
+    "version": "2024-05-30",
+    "round": "LH-HD2023-12",
+    "region": "青海省",
+    "event": "local_execution",
+    "effectiveOn": "2024-06-05",
+    "sheets": [
+      {
+        "name": "产品表",
+        "role": "trauma-product",
+        "rows": 17784
+      },
+      {
+        "name": "规格型号表1",
+        "role": "trauma-specification",
+        "rows": 1048575
+      },
+      {
+        "name": "规格型号表2",
+        "role": "trauma-specification",
+        "rows": 1048575
+      },
+      {
+        "name": "规格型号表3",
+        "role": "trauma-specification",
+        "rows": 132912
+      },
+      {
+        "name": "骨科创伤类耗材协议量明细",
+        "role": "allocation",
+        "rows": 361
+      }
+    ],
+    "effectiveEvidence": "青医保局函〔2024〕83 号正文第一节第（一）项第 2 款及第二节"
+  },
+  {
+    "id": "joint-20241115",
+    "file": "national/raw/joint-2024-hubei-20241115-supply.xlsx",
+    "url": "https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx",
+    "sha256": "b07e64d985de3b0e4436c3cad9cccaf56ba6adf71a45ffb5a4ab76c98baa3d5a",
+    "notice": {
+      "file": "national/joint-supply-2024-2025/raw/20241115-notice.html",
+      "url": "https://hbyxjzcg.cn/work/show25003.html",
+      "sha256": "d15a7a61883b5d3fe7fc0b23aea194d9d8ff5b0b6f93f2ac1bea617d77b8325d"
+    },
+    "publisher": "湖北省药械集中采购服务平台",
+    "version": "20241115",
+    "round": "GH-HD2024-1",
+    "region": null,
+    "event": "supply_update",
+    "sheets": [
+      {
+        "name": "系统表",
+        "role": "joint-system",
+        "rows": 27757
+      },
+      {
+        "name": "产品表",
+        "role": "joint-product",
+        "rows": 7814
+      },
+      {
+        "name": "规格型号表",
+        "role": "joint-specification",
+        "rows": 233369
+      }
+    ]
+  },
+  {
+    "id": "joint-20250325",
+    "file": "provinces/黑龙江/procurement/members/3d533f4b84118fb20e2a82d5f2d02205d2c99af0176537bbf664a52458742021.xlsx",
+    "url": "https://ggzyjyw.hlj.gov.cn/hljggzy/76df914d-0c5c-4ed6-b118-461d41879116/ee88d978-b611-46f3-bc57-f794d4c13fe0/附件：关于部分医用耗材集中带量采购更新产品清单的通知.rar",
+    "sha256": "3d533f4b84118fb20e2a82d5f2d02205d2c99af0176537bbf664a52458742021",
+    "notice": {
+      "file": "national/joint-supply-2024-2025/raw/20250325-notice.html",
+      "url": "https://ggzyjyw.hlj.gov.cn/jyfwdt/003002/003002005/003002005003/003002005003001/20250401/76df914d-0c5c-4ed6-b118-461d41879116.html",
+      "sha256": "51b0185ad7756a5e8a6ec334180e5d877ad3763c090cf0fde95072a64233cb47"
+    },
+    "publisher": "黑龙江省公共资源交易中心",
+    "version": "20250325",
+    "round": "GH-HD2024-1",
+    "region": null,
+    "event": "supply_update",
+    "package": {
+      "file": "provinces/黑龙江/procurement/attachments/49dfd5267f5ea6931cecb530.rar",
+      "member": "附件：关于部分医用耗材集中带量采购更新产品清单的通知/附件2：人工关节集中带量采购协议期满接续采购供应清单(20250325版).xlsx",
+      "sha256": "d288f53f5656bf986b7bb88de8b0363a35487a506157cfe8f1e34e3a76d86c3e"
+    },
+    "sheets": [
+      {
+        "name": "系统",
+        "role": "joint-system",
+        "rows": 28758
+      },
+      {
+        "name": "产品",
+        "role": "joint-product",
+        "rows": 7883
+      },
+      {
+        "name": "规格型号",
+        "role": "joint-specification",
+        "rows": 235887
+      }
+    ]
+  },
+  {
+    "id": "joint-20250520",
+    "file": "provinces/黑龙江/procurement/members/0d04ca32ebe863c37ebbb5e204f215565edad51c7e871fe1e6689dcf92da8b29.xlsx",
+    "url": "https://ggzyjyw.hlj.gov.cn/hljggzy/3adf4962-1438-4f43-ac34-adf1efe34682/fde7b967-d99e-40b3-83c3-f085cea40b01/附件.rar",
+    "sha256": "0d04ca32ebe863c37ebbb5e204f215565edad51c7e871fe1e6689dcf92da8b29",
+    "notice": {
+      "file": "national/joint-supply-2024-2025/raw/20250520-notice.html",
+      "url": "https://ggzyjyw.hlj.gov.cn/jyfwdt/003002/003002005/003002005003/003002005003001/20250527/3adf4962-1438-4f43-ac34-adf1efe34682.html",
+      "sha256": "9c62925fee2970a37c08baa8f36982caadb7ac0a63117222e44b095963b47f8b"
+    },
+    "publisher": "黑龙江省公共资源交易中心",
+    "version": "20250520",
+    "round": "GH-HD2024-1",
+    "region": null,
+    "event": "supply_update",
+    "package": {
+      "file": "provinces/黑龙江/procurement/attachments/2ffca284bb3dc6e251d0e4bb.rar",
+      "member": "附件1：人工关节集中带量采购协议期满接续采购供应清单（20250520版）.xlsx",
+      "sha256": "957ad65588f239574610acf0473e1af7c08b984ba8387a892aab37dded8b0845"
+    },
+    "sheets": [
+      {
+        "name": "系统 ",
+        "role": "joint-system",
+        "rows": 29560
+      },
+      {
+        "name": "产品",
+        "role": "joint-product",
+        "rows": 8000
+      },
+      {
+        "name": "规格型号",
+        "role": "joint-specification",
+        "rows": 239622
+      }
+    ]
+  },
+  {
+    "id": "spine-20250107-other",
+    "file": "provinces/黑龙江/procurement/members/238650d1e4f874312e81f80d79cf60fc7ea18a841e8d930573e86ecadf45f5bc.xlsx",
+    "url": "https://ggzyjyw.hlj.gov.cn/hljggzy/2b2b29ad-10e0-48ef-a1ec-089fc071a9e7/7afcc68c-010b-4427-a4eb-c9f7637f7d6c/附件5：国家组织骨科脊柱类医用耗材集中带量采购非中选及相关产品清单（20250107版）.rar",
+    "sha256": "238650d1e4f874312e81f80d79cf60fc7ea18a841e8d930573e86ecadf45f5bc",
+    "notice": {
+      "file": "national/spine-supply-2025/raw/2025-02-19.html",
+      "url": "https://ggzyjyw.hlj.gov.cn/jyfwdt/003002/003002005/003002005003/003002005003001/20250219/2b2b29ad-10e0-48ef-a1ec-089fc071a9e7.html",
+      "sha256": "8a7292ccbb1e990f655b7bf9c11ac827c9d09f8efb0e006adad25a32368061da"
+    },
+    "publisher": "黑龙江省公共资源交易中心",
+    "version": "20250107",
+    "round": "GH-HD2022-1",
+    "region": "黑龙江省",
+    "event": "supply_update",
+    "package": {
+      "file": "provinces/黑龙江/procurement/attachments/1f210045f5c668d6e5f42b78.rar",
+      "member": "附件5：国家组织骨科脊柱类医用耗材集中带量采购非中选及相关产品清单（20250107版）.xlsx",
+      "sha256": "95e166002982449af719bb00a808d93d93492709dbb14a37c962a16ee65ec7de"
+    },
+    "sheets": [
+      {
+        "name": "产品",
+        "role": "spine-other",
+        "rows": 13927
+      },
+      {
+        "name": "规格型号",
+        "role": "spine-specification",
+        "rows": 735036
+      }
+    ],
+    "shardPrefix": "other-workbook-",
+    "effectiveOn": "2023-05-23",
+    "effectiveEvidence": "黑龙江通知正文第一节采购周期，载明脊柱原轮次执行起日，采购周期三年"
+  },
+  {
+    "id": "spine-20250107-selected-systems",
+    "file": "provinces/黑龙江/procurement/members/88d19bdfa41c1fc40ca8291f23a2669712c0dc3ac91462a0500eda2a997a4aa1.xlsx",
+    "url": "https://ggzyjyw.hlj.gov.cn/hljggzy/2b2b29ad-10e0-48ef-a1ec-089fc071a9e7/f83814bb-a160-46b0-9fcf-998ee7cb6a94/附件4：国家组织骨科脊柱类医用耗材集中带量采购中选产品清单（20250107版）.rar",
+    "sha256": "88d19bdfa41c1fc40ca8291f23a2669712c0dc3ac91462a0500eda2a997a4aa1",
+    "notice": {
+      "file": "national/spine-supply-2025/raw/2025-02-19.html",
+      "url": "https://ggzyjyw.hlj.gov.cn/jyfwdt/003002/003002005/003002005003/003002005003001/20250219/2b2b29ad-10e0-48ef-a1ec-089fc071a9e7.html",
+      "sha256": "8a7292ccbb1e990f655b7bf9c11ac827c9d09f8efb0e006adad25a32368061da"
+    },
+    "publisher": "黑龙江省公共资源交易中心",
+    "version": "20250107",
+    "round": "GH-HD2022-1",
+    "region": "黑龙江省",
+    "event": "supply_update",
+    "package": {
+      "file": "provinces/黑龙江/procurement/attachments/7d2f69a1ebdf180abdd4075c.rar",
+      "member": "附件4：国家组织骨科脊柱类医用耗材集中带量采购中选产品清单（20250107版）.xlsx",
+      "sha256": "c1d9c82f1263b20a680cf5cc0b9e58626d38d1c082fa9d2906de2bcb2c88175c"
+    },
+    "sheets": [
+      {
+        "name": "系统",
+        "role": "spine-system",
+        "rows": 8614
+      },
+      {
+        "name": "规格型号",
+        "role": "spine-specification",
+        "rows": 401705
+      }
+    ],
+    "effectiveOn": "2023-05-23",
+    "effectiveEvidence": "黑龙江通知正文第一节采购周期，载明脊柱原轮次执行起日，采购周期三年"
+  },
+  {
+    "id": "spine-20250523-other",
+    "file": "provinces/黑龙江/procurement/members/f5d418bb39753672b37d28fc2c5c31608d703d353c436105e78afb06d3c01006.xlsx",
+    "url": "https://ggzyjyw.hlj.gov.cn/hljggzy/513b9f3c-2dec-4b8c-85b4-d62536f05ff1/0fbc054e-487f-4479-863f-807f040080ac/附件.zip",
+    "sha256": "f5d418bb39753672b37d28fc2c5c31608d703d353c436105e78afb06d3c01006",
+    "notice": {
+      "file": "national/spine-supply-2025/raw/2025-05-29.html",
+      "url": "https://ggzyjyw.hlj.gov.cn/jyfwdt/003002/003002005/003002005003/003002005003001/20250529/513b9f3c-2dec-4b8c-85b4-d62536f05ff1.html",
+      "sha256": "e1728adc3e672cd86b6becd27d140944d45e440ef86abb1b5e5045aba917dcab"
+    },
+    "publisher": "黑龙江省公共资源交易中心",
+    "version": "20250523",
+    "round": "GH-HD2022-1",
+    "region": null,
+    "event": "supply_update",
+    "package": {
+      "file": "provinces/黑龙江/procurement/attachments/0597afa316d1d5d1d377b8cb.zip",
+      "member": "附件2：国家组织骨科脊柱类耗材集中带量采购未中选产品及相关产品清单（20250523版）.xlsx",
+      "sha256": "73bb38e918ba5145e63eea5392241665d07b5522288d6b5ee038a2e24a396cf2"
+    },
+    "sheets": [
+      {
+        "name": "产品",
+        "role": "spine-other",
+        "rows": 12501
+      },
+      {
+        "name": "规格型号",
+        "role": "spine-specification",
+        "rows": 650237
+      }
+    ],
+    "shardPrefix": "other-workbook-"
+  },
+  {
+    "id": "spine-20250523-selected-systems",
+    "file": "provinces/黑龙江/procurement/members/8cf6785b2f9dcfc4e3acbb8f9b77cca7b2c2a40e61278954c05ea93ec7888d1b.xlsx",
+    "url": "https://ggzyjyw.hlj.gov.cn/hljggzy/513b9f3c-2dec-4b8c-85b4-d62536f05ff1/0fbc054e-487f-4479-863f-807f040080ac/附件.zip",
+    "sha256": "8cf6785b2f9dcfc4e3acbb8f9b77cca7b2c2a40e61278954c05ea93ec7888d1b",
+    "notice": {
+      "file": "national/spine-supply-2025/raw/2025-05-29.html",
+      "url": "https://ggzyjyw.hlj.gov.cn/jyfwdt/003002/003002005/003002005003/003002005003001/20250529/513b9f3c-2dec-4b8c-85b4-d62536f05ff1.html",
+      "sha256": "e1728adc3e672cd86b6becd27d140944d45e440ef86abb1b5e5045aba917dcab"
+    },
+    "publisher": "黑龙江省公共资源交易中心",
+    "version": "20250523",
+    "round": "GH-HD2022-1",
+    "region": null,
+    "event": "supply_update",
+    "package": {
+      "file": "provinces/黑龙江/procurement/attachments/0597afa316d1d5d1d377b8cb.zip",
+      "member": "附件1：国家组织骨科脊柱类耗材集中带量采购中选产品系统及其他产品系统清单（20250523版）.xlsx",
+      "sha256": "73bb38e918ba5145e63eea5392241665d07b5522288d6b5ee038a2e24a396cf2"
+    },
+    "sheets": [
+      {
+        "name": "系统",
+        "role": "spine-system",
+        "rows": 8667
+      },
+      {
+        "name": "规格型号",
+        "role": "spine-specification",
+        "rows": 478756
+      }
+    ]
+  },
+  {
+    "id": "spine-20250618-other",
+    "file": "provinces/黑龙江/procurement/members/ca35bd1d1deea85ed1def463cae209b219e10591e19ae2101af69a4446902789.xlsx",
+    "url": "https://ggzyjyw.hlj.gov.cn/hljggzy/f783f81e-1db3-4e71-a8d7-f208cf2bd77b/2cf9dc12-a686-4472-ae7c-89d86dbf854d/附件.zip",
+    "sha256": "ca35bd1d1deea85ed1def463cae209b219e10591e19ae2101af69a4446902789",
+    "notice": {
+      "file": "national/spine-supply-2025/raw/2025-06-23.html",
+      "url": "https://ggzyjyw.hlj.gov.cn/jyfwdt/003002/003002005/003002005003/003002005003001/20250623/f783f81e-1db3-4e71-a8d7-f208cf2bd77b.html",
+      "sha256": "a966f1fe65bdd8fffd23ce35422b219d7b9c9a745e9d335d963326022ef0e48d"
+    },
+    "publisher": "黑龙江省公共资源交易中心",
+    "version": "20250618",
+    "round": "GH-HD2022-1",
+    "region": null,
+    "event": "supply_update",
+    "package": {
+      "file": "provinces/黑龙江/procurement/attachments/de9a8264e6a96ca1e82ae818.zip",
+      "member": "附件3：国家组织骨科脊柱类耗材集中带量采购未中选产品及相关产品清单（20250618版）.xlsx",
+      "sha256": "e6fc4ab47383254ca3eccc1d532d64c8f6ddd29039346f6c97169900d53e4636"
+    },
+    "sheets": [
+      {
+        "name": "产品",
+        "role": "spine-other",
+        "rows": 12522
+      },
+      {
+        "name": "规格型号",
+        "role": "spine-specification",
+        "rows": 653343
+      }
+    ],
+    "shardPrefix": "other-workbook-"
+  },
+  {
+    "id": "spine-20250618-selected-systems",
+    "file": "provinces/黑龙江/procurement/members/ad267f57c7cdb0d48e1517236b8768516501cabf9c6839c51496bc0f90f54387.xlsx",
+    "url": "https://ggzyjyw.hlj.gov.cn/hljggzy/f783f81e-1db3-4e71-a8d7-f208cf2bd77b/2cf9dc12-a686-4472-ae7c-89d86dbf854d/附件.zip",
+    "sha256": "ad267f57c7cdb0d48e1517236b8768516501cabf9c6839c51496bc0f90f54387",
+    "notice": {
+      "file": "national/spine-supply-2025/raw/2025-06-23.html",
+      "url": "https://ggzyjyw.hlj.gov.cn/jyfwdt/003002/003002005/003002005003/003002005003001/20250623/f783f81e-1db3-4e71-a8d7-f208cf2bd77b.html",
+      "sha256": "a966f1fe65bdd8fffd23ce35422b219d7b9c9a745e9d335d963326022ef0e48d"
+    },
+    "publisher": "黑龙江省公共资源交易中心",
+    "version": "20250618",
+    "round": "GH-HD2022-1",
+    "region": null,
+    "event": "supply_update",
+    "package": {
+      "file": "provinces/黑龙江/procurement/attachments/de9a8264e6a96ca1e82ae818.zip",
+      "member": "附件4：国家组织骨科脊柱类耗材集中带量采购中选产品系统及其他产品系统清单（20250618版）.xlsx",
+      "sha256": "e6fc4ab47383254ca3eccc1d532d64c8f6ddd29039346f6c97169900d53e4636"
+    },
+    "sheets": [
+      {
+        "name": "系统",
+        "role": "spine-system",
+        "rows": 8673
+      },
+      {
+        "name": "规格型号",
+        "role": "spine-specification",
+        "rows": 478892
+      }
+    ]
+  },
+  {
+    "id": "qinghai-sports-awards",
+    "file": "provinces/青海/1.国家组织人工晶体类及运动医学类医用耗材集中带量购中选结果.docx",
+    "url": "https://ybj.qinghai.gov.cn/1130137361_17144445100981n.docx",
+    "sha256": "970fe24e87b6fc3441bb45a4bde87cff2fd32ec51564f2ae839b668ecdf63afb",
+    "notice": {
+      "file": "national/qinghai-sports-2024/raw/notice.html",
+      "url": "https://ybj.qinghai.gov.cn/2024-04/30/c_1130137361.htm",
+      "sha256": "8e79470103a8e49590a6275f896b45f0d59455ee193f2a692accce1d144ff6ec"
+    },
+    "publisher": "青海省医疗保障局",
+    "version": "2024-04-30",
+    "round": "GH-HD2023-1",
+    "region": "青海省",
+    "event": "local_execution",
+    "effectiveOn": "2024-05-15",
+    "sheets": [
+      {
+        "name": "国家人工晶体及运动医学中选结果",
+        "role": "sports-award",
+        "rows": 451
+      }
+    ],
+    "effectiveEvidence": "青海医保局执行通知正文执行时间"
+  },
+  {
+    "id": "qinghai-sports-supply",
+    "file": "provinces/青海/2.国家组织人工晶体类及运动医学类医用耗材集中带量购中选结果供应清单.xlsx",
+    "url": "https://ybj.qinghai.gov.cn/download/20240506/rgjtyyhccgqd.xlsx",
+    "sha256": "20e1f12dcddf9083bcf5d666772d1c20ac66d9f8832b9cdf72060fc4f41f94cd",
+    "notice": {
+      "file": "national/qinghai-sports-2024/raw/notice.html",
+      "url": "https://ybj.qinghai.gov.cn/2024-04/30/c_1130137361.htm",
+      "sha256": "8e79470103a8e49590a6275f896b45f0d59455ee193f2a692accce1d144ff6ec"
+    },
+    "publisher": "青海省医疗保障局",
+    "version": "2024-04-30",
+    "round": "GH-HD2023-1",
+    "region": "青海省",
+    "event": "local_execution",
+    "effectiveOn": "2024-05-15",
+    "sheets": [
+      {
+        "name": "部件信息",
+        "role": "sports-product",
+        "rows": 2856
+      },
+      {
+        "name": "规格型号信息",
+        "role": "sports-specification",
+        "rows": 55849
+      }
+    ],
+    "effectiveEvidence": "青海医保局执行通知正文执行时间"
+  },
+  {
+    "id": "qinghai-sports-allocation",
+    "file": "provinces/青海/3.国家组织人工晶体类及运动医学类医用耗材集中带量采购中选结果首年协议量分配明细.xlsx",
+    "url": "https://ybj.qinghai.gov.cn/1130137361_17144445457351n.xlsx",
+    "sha256": "c40834c67a6fae0694fbcceda8c2c72594ed4d97093515857b787159844ec9cd",
+    "notice": {
+      "file": "national/qinghai-sports-2024/raw/notice.html",
+      "url": "https://ybj.qinghai.gov.cn/2024-04/30/c_1130137361.htm",
+      "sha256": "8e79470103a8e49590a6275f896b45f0d59455ee193f2a692accce1d144ff6ec"
+    },
+    "publisher": "青海省医疗保障局",
+    "version": "2024-04-30",
+    "round": "GH-HD2023-1",
+    "region": "青海省",
+    "event": "local_execution",
+    "effectiveOn": "2024-05-15",
+    "sheets": [
+      {
+        "name": "人工晶体耗材协议量明细",
+        "role": "allocation",
+        "rows": 166,
+        "headerRow": 3
+      },
+      {
+        "name": "运动医学类耗材协议量明细",
+        "role": "allocation",
+        "rows": 923,
+        "headerRow": 3
+      }
+    ],
+    "effectiveEvidence": "青海医保局执行通知正文执行时间"
+  },
+  {
+    "id": "qinghai-joint-awards",
+    "file": "national/qinghai-joint-renewal-2024/raw/awards.docx",
+    "url": "https://ybj.qinghai.gov.cn/1130202093_17262382340401n.docx",
+    "sha256": "2fbed480069d7d1a2fa5a257a158e052e387c2c38e6866101ad655e2652a82bd",
+    "notice": {
+      "file": "national/qinghai-joint-renewal-2024/raw/notice.html",
+      "url": "https://ybj.qinghai.gov.cn/2024-09/13/c_1130202093.htm",
+      "sha256": "7f0a51a063a4aaee0b8a342d1c0981491af24c1e28bd8f875da2674de4591f4a"
+    },
+    "publisher": "青海省医疗保障局",
+    "version": "2024-09-13",
+    "round": "GH-HD2024-1",
+    "region": "青海省",
+    "event": "local_execution",
+    "effectiveOn": "2024-09-20",
+    "sheets": [
+      {
+        "name": "国家人工关节接续中选结果",
+        "role": "joint-award",
+        "rows": 164
+      }
+    ]
+  },
+  {
+    "id": "joint-supplement-20260915",
+    "file": "national/raw/show14558-202609152219337249.docx",
+    "url": "https://hc.tjmpc.cn:10128/upload/202609/15/202609152219337249.docxn",
+    "sha256": "02683ba93be16ce11fefdfe5ad0d5236217edb2fc96d9279c68c940965e921dc",
+    "notice": {
+      "file": "national/raw/show14558.html",
+      "url": "https://hc.tjmpc.cn:10128/public/show14558.html",
+      "sha256": "a215704841957baaf3ac3c4f32b295f931ab36a84205f3fafa7d7ef0bb591a65"
+    },
+    "publisher": "国家组织高值医用耗材联合采购办公室",
+    "version": "2026-09-15",
+    "round": "GH-HD2024-1",
+    "region": null,
+    "event": "award_supplement",
+    "sheets": [
+      {
+        "name": "表 1",
+        "role": "joint-supplement",
+        "rows": 5
+      }
+    ]
+  },
+  {
+    "id": "sports-supplement-20260915",
+    "file": "national/raw/show14557-202609152011222307.docx",
+    "url": "https://hc.tjmpc.cn:10128/upload/202609/15/202609152011222307.docxn",
+    "sha256": "6a7fa72c49364ed893ab25be6aa8449aa48785e19a6461985e0534d84af4f125",
+    "notice": {
+      "file": "national/raw/show14557.html",
+      "url": "https://hc.tjmpc.cn:10128/public/show14557.html",
+      "sha256": "0a8138da8431ee7b8179edf686f5a03b8adb915484f5a02de7776200fc123c6d"
+    },
+    "publisher": "国家组织高值医用耗材联合采购办公室",
+    "version": "2026-09-15",
+    "round": "GH-HD2023-1",
+    "region": null,
+    "event": "award_supplement",
+    "sheets": [
+      {
+        "name": "表 1",
+        "role": "sports-supplement",
+        "rows": 2
+      }
+    ]
+  },
+  {
+    "id": "shenzhen-annual-2025",
+    "file": "national/shenzhen-year2/raw/notice.html",
+    "url": "https://hsa.sz.gov.cn/gkmlpt/content/12/12414/post_12414617.html?jump=true",
+    "sha256": "280db8b41b1375a0ebbdf6ef5768df4c3f4f0cfe318a5d81c8e59b9d0b3408d4",
+    "notice": {
+      "file": "national/shenzhen-year2/raw/notice.html",
+      "url": "https://hsa.sz.gov.cn/gkmlpt/content/12/12414/post_12414617.html?jump=true",
+      "sha256": "280db8b41b1375a0ebbdf6ef5768df4c3f4f0cfe318a5d81c8e59b9d0b3408d4"
+    },
+    "publisher": "深圳市医疗保险基金管理中心",
+    "version": "2025-09-28",
+    "rounds": [
+      "GH-HD2024-1",
+      "LH-HD2023-12"
+    ],
+    "region": "广东省深圳市",
+    "event": "annual_renewal",
+    "effectiveOn": "2025-09-20",
+    "effectiveTo": "2026-09-19",
+    "paragraphs": {
+      "selector": "//div[@class=\"article-content\"]/p",
+      "rows": [
+        [
+          2,
+          "第二年采购协议期"
+        ],
+        [
+          8,
+          "详见附件1、2"
+        ],
+        [
+          9,
+          "详见附件3、4"
+        ],
+        [
+          11,
+          "2025年9月20日至2026年9月19日"
+        ]
+      ]
+    },
+    "effectiveEvidence": "正文第三节采购协议期"
+  },
+  {
+    "id": "sports-cancellation-20260728",
+    "file": "national/hubei-2026-aug-oct/raw/national-14542.html",
+    "url": "https://hc.tjmpc.cn:10128/public/show14542.html",
+    "sha256": "d9eeb4efde4470127e3dfac9ec2f3356d600f7c87af2089d9ed56b89a8e22413",
+    "notice": {
+      "file": "national/hubei-2026-aug-oct/raw/national-14542.html",
+      "url": "https://hc.tjmpc.cn:10128/public/show14542.html",
+      "sha256": "d9eeb4efde4470127e3dfac9ec2f3356d600f7c87af2089d9ed56b89a8e22413"
+    },
+    "publisher": "国家组织高值医用耗材联合采购办公室",
+    "version": "2026-07-28",
+    "round": "GH-HD2023-1",
+    "region": null,
+    "event": "award_cancellation",
+    "paragraphs": {
+      "selector": "//div[@class=\"contentContainer\"]//p",
+      "rows": [
+        [
+          7,
+          "中选资格"
+        ],
+        [
+          8,
+          "不再重新分配"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "spine-cancellation-20260729",
+    "file": "national/hubei-2026-aug-oct/raw/national-14543-annex.docx",
+    "url": "https://hc.tjmpc.cn:10128/upload/202607/29/202607291840389072.docxn",
+    "sha256": "beb779346b8638696eab98ceaf01f0be053bd343bf3862c94a3e93bfb6dbdf0a",
+    "notice": {
+      "file": "national/hubei-2026-aug-oct/raw/national-14543.html",
+      "url": "https://hc.tjmpc.cn:10128/public/show14543.html",
+      "sha256": "53d42b303590a856f2163d0a5e4a38f4181b136b4f39807882448d8118444258"
+    },
+    "publisher": "国家组织高值医用耗材联合采购办公室",
+    "version": "2026-07-29",
+    "round": "GH-HD2022-1",
+    "region": null,
+    "event": "award_cancellation",
+    "sheets": [
+      {
+        "name": "表 1",
+        "role": "cancellation-qualification",
+        "rows": 6
+      }
+    ]
+  }
+]

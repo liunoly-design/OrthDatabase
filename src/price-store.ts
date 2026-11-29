@@ -104,7 +104,7 @@ export async function addCandidate(client: PoolClient, candidate: Candidate) {
     ORDER BY (price_id = $1) DESC, imported_at DESC, candidate_id
     LIMIT 1
   `, proposalValues);
-  if (existing?.replay) return;
+  if (existing?.replay) return "reused";
   if (existing) {
     const message = existing.amount !== amount ? "金额冲突，需核对官方来源"
       : existing.candidate_id === price_id ? "同一来源位置的导入内容有冲突"
@@ -121,6 +121,7 @@ export async function addCandidate(client: PoolClient, candidate: Candidate) {
        service_fee_basis, source, original_rows, governance, change_request, source_price_id)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
   `, [...proposalValues, source_price_id]);
+  return "created";
 }
 
 export async function listCandidates(pool: Pool) {
