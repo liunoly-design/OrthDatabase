@@ -79,7 +79,7 @@ function textEvidence(cell: CellObject | undefined) {
 }
 
 type Word = { x: number; end: number; y: number; center: number; text: string };
-// Boundaries of the published NHSA A4 landscape table's ten physical columns.
+// Boundaries of the published NHSA A4 table's ten physical columns.
 const boundaries = [108, 160, 210, 272, 300, 327, 367, 398, 454];
 const columnCount = boundaries.length + 1;
 
@@ -122,17 +122,16 @@ function pageRows(words: Word[], page: number) {
   for (const anchor of anchors) {
     if (!rows.length || anchor - rows.at(-1)![0].center > 8) rows.push([{ center: anchor, text: "", x: 0, end: 0, y: 0 }]);
   }
-  for (const word of data) {
-    let nearest: Word[] | undefined;
-    let distance = 10.01;
-    for (const row of rows) {
-      const offset = Math.abs(word.center - row[0].center);
-      if (offset < distance) {
-        distance = offset;
-        nearest = row;
-      }
+  if (rows.length) {
+    // Use the midpoint between code lines as the row boundary so wrapped cells stay intact.
+    const first = rows[0][0].center - 13.5;
+    const last = rows.at(-1)![0].center + 13.5;
+    const midpoints = rows.slice(1).map((row, index) => (rows[index][0].center + row[0].center) / 2);
+    for (const word of data) {
+      if (word.center < first || word.center > last) continue;
+      const index = midpoints.findIndex((midpoint) => word.center < midpoint);
+      (index === -1 ? rows.at(-1)! : rows[index]).push(word);
     }
-    nearest?.push(word);
   }
   return { headings: headers, rows: rows.map((row, i) => ({ location: { page, row: i + 1 }, raw: readColumns(row.slice(1)) })) };
 }

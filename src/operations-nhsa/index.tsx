@@ -107,6 +107,8 @@ function fileStatus(batch: NhsaBatch) {
   return batch.md5 === batch.expectedMd5 ? <Tag color="success">公告 MD5 一致</Tag> : <Tag color="warning">公告 MD5 不一致</Tag>;
 }
 
+const needsChecksumReview = (batch: NhsaBatch) => batch.kind === "summary" && batch.expectedMd5 !== batch.md5;
+
 function md5Notice(batch: NhsaBatch) {
   if (batch.expectedMd5 && batch.expectedMd5 !== batch.md5) {
     return <Alert type="warning" showIcon title="公告 MD5 与实收文件不一致。原件已保留，相关候选待核。" />;
@@ -198,6 +200,15 @@ function Intake({ kind, view, source }: { kind: NhsaKind; view: string; source: 
 
 interface MetadataForm { title: string; publisher: string; version: string; noticeUrl: string; originalUrl: string; expectedMd5?: string }
 
+function fileBytes(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",", 2)[1]);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
 function Import({ kind }: { kind: NhsaKind }) {
   const [files, setFiles] = useState<UploadFile[]>([]);
   const [file, setFile] = useState<File>();
@@ -213,12 +224,7 @@ function Import({ kind }: { kind: NhsaKind }) {
     }
     setBusy(true);
     try {
-      const reader = new FileReader();
-      const bytes = await new Promise<string>((resolve, reject) => {
-        reader.onload = () => resolve(String(reader.result).split(",", 2)[1]);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
+      const bytes = await fileBytes(file);
       const batch = await apiRequest<NhsaBatch>("/preflight", undefined, { ...values, kind, fileName: file.name, bytes });
       location.hash = anchor("batch", kind, { id: batch.id });
     } catch (cause) {
@@ -255,19 +261,72 @@ function Import({ kind }: { kind: NhsaKind }) {
   </>;
 }
 
+function ChecksumReview({ batch, busy, submit, onError }: {
+  batch: NhsaBatch; busy: boolean; submit: BatchSubmit; onError: (error: string) => void;
+}) {
+  const review = batch.checksumReview;
+  return <Card size="small" title="月报校验处置" extra={batch.status !== "failed" &&
+    <Upload accept=".pdf" disabled={busy} showUploadList={false} beforeUpload={(file) => {
+      if (!file.name.toLowerCase().endsWith(".pdf") || file.size > 32 * 1024 * 1024) {
+        onError("请选择不超过 32 MiB 的 PDF 原件。");
+      } else {
+        void submit("readback", async () => ({ bytes: await fileBytes(file) }));
+      }
+      return Upload.LIST_IGNORE;
+    }}><Button loading={busy}>登记原件回读</Button></Upload>}>
+    <Descriptions size="small" column={1} items={[
+      { key: "progress", label: "处置进度", children: review
+        ? (review.disposition === "archive_only" ? "已复核留档 · 分类候选待核" : "已按公告更正留档")
+        : batch.status === "confirmed" ? "历史已留档 · 校验待核"
+          : batch.readbacks.length < 2 ? "待回读原件" : "待复核处置" },
+      ...(review ? [
+        { key: "operator", label: "复核人", children: review.operator + " · " + new Date(review.at).toLocaleString("zh-CN") },
+        { key: "reason", label: "复核记录", children: review.reason }
+      ] : [])
+    ]} />
+    <Table size="small" rowKey="id" dataSource={batch.readbacks} scroll={{ x: 920 }}
+      pagination={{ pageSize: 5, hideOnSinglePage: true }} locale={{ emptyText: "暂无原件回读记录" }} columns={[
+        { title: "回读时间", render: (_, read) => new Date(read.at).toLocaleString("zh-CN") },
+        { title: "登记人", dataIndex: "operator" },
+        { title: "字节数", dataIndex: "bytes", render: (value: number) => n(value) },
+        { title: "回读 MD5", render: (_, read) => <code>{read.md5}</code> },
+        { title: "回读 SHA-256", render: (_, read) => <code>{read.sha256}</code> },
+        { title: "与留档原件比较", render: (_, read) => read.sha256 === batch.sha256
+          ? <Tag color="success">一致</Tag> : <Tag color="warning">不同</Tag> }
+      ]} />
+    {batch.status === "preview" && <>
+      {batch.officialCorrection && <Button disabled={busy} onClick={() => void submit("confirm", () => ({
+        checksumDisposition: "official_correction"
+      }))}>按已核公告更正留档</Button>}
+      {batch.readbacks.length < 2
+        ? <p className="nhsa-muted">请从官方原件入口重新下载 PDF，再登记回读结果。</p>
+        : <Form<{ reason: string }> layout="vertical" disabled={busy} onFinish={({ reason }) => {
+          void submit("confirm", () => ({ checksumDisposition: "archive_only", reason }));
+        }}>
+          <Form.Item name="reason" label="留档复核理由" rules={[{ required: true, whitespace: true }]}>
+            <Input.TextArea rows={2} maxLength={1000} />
+          </Form.Item>
+          <Button htmlType="submit" loading={busy}>复核并仅留档</Button>
+        </Form>}
+    </>}
+  </Card>;
+}
+
+type BatchSubmit = (action: "readback" | "confirm", body: () => object | Promise<object>) => Promise<void>;
+
 function Batch({ kind, id }: { kind: NhsaKind; id: string }) {
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const request = useData<NhsaBatch>(`/batches/${encodeURIComponent(id)}`, revision);
-  const confirm = async () => {
+  const submit: BatchSubmit = async (action, body) => {
     setBusy(true);
     setError("");
     try {
-      await apiRequest(`/batches/${id}/confirm`, undefined, {});
+      await apiRequest(`/batches/${id}/${action}`, undefined, await body());
       setRevision(revision + 1);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "留档失败，请重试。");
+      setError(cause instanceof Error ? cause.message : "操作失败，请重试。");
     } finally {
       setBusy(false);
     }
@@ -281,8 +340,8 @@ function Batch({ kind, id }: { kind: NhsaKind; id: string }) {
         {md5Notice(batch)}
         {batch.error && <Alert type="error" showIcon title={batch.error} />}
         {error && <Alert type="error" showIcon title={error} />}
-        <Card size="small" title="批次信息" extra={batch.status === "preview" &&
-          <Button type="primary" loading={busy} onClick={() => void confirm()}>确认留档</Button>}>
+        <Card size="small" title="批次信息" extra={batch.status === "preview" && !needsChecksumReview(batch) &&
+          <Button type="primary" loading={busy} onClick={() => void submit("confirm", () => ({}))}>确认留档</Button>}>
           <Descriptions column={{ xs: 1, sm: 2, lg: 3 }} size="small" items={[
             { key: "id", label: "批次 ID", children: <code>{batch.id}</code> },
             { key: "issuer", label: "发布机构", children: batch.publisher },
@@ -301,6 +360,7 @@ function Batch({ kind, id }: { kind: NhsaKind; id: string }) {
             <a href={anchor("sources", batch.kind, { source: batch.noticeUrl })}>返回信源</a>
           </Space>}
         </Card>
+        {needsChecksumReview(batch) && <ChecksumReview batch={batch} busy={busy} submit={submit} onError={setError} />}
         {!!batch.unknownColumns.length && <Alert type="warning" showIcon
           title={`未知列（保留原值）：${batch.unknownColumns.join("、")}`} />}
         {!!batch.columns.length && <Card size="small" title="字段落位">

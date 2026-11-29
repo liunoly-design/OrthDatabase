@@ -293,7 +293,7 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
     const [source, path] = [req.params[0], req.params[1]];
     const isNhsa = source === "nhsa";
     const allowed = isNhsa
-      ? /^(batches(?:\/[a-f0-9-]{36}(?:\/(?:original|confirm))?)?|records(?:\/[a-f0-9-]{36}\.\d{1,7})?|facets|preflight)$/
+      ? /^(batches(?:\/[a-f0-9-]{36}(?:\/(?:original|confirm|readback))?)?|records(?:\/[a-f0-9-]{36}\.\d{1,7})?|facets|preflight)$/
       : source === "feedback" ? /^items(?:\/[a-f0-9-]{36}(?:\/status)?)?$/
       : source === "replay" ? /^batches(?:\/[a-f0-9]{64}(?:\/(?:rows(?:\/\d{1,8})?|originals\/[a-z0-9_-]{1,64}))?)?$/
       : source === "master" ? /^(?:products|summaries|matches\/hc_[a-f0-9]{32}(?:\/publish)?)$/
@@ -308,7 +308,7 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
       ? req.method === "POST" : /\/(?:convert|assessment|withdraw)$/.test(path));
     const indexPost = source === "file-index" && (path.endsWith("/run") || (path === "collected" && req.method === "POST"));
     const feedbackPost = source === "feedback" && path.endsWith("/status");
-    const post = feedbackPost || indexPost || policyPost || path === "submissions" || path.endsWith("/reject") || path === "preflight" || path.endsWith("/confirm") || path.endsWith("/decision") || path.endsWith("/publish");
+    const post = feedbackPost || indexPost || policyPost || path === "submissions" || path.endsWith("/reject") || path === "preflight" || path.endsWith("/confirm") || path.endsWith("/readback") || path.endsWith("/decision") || path.endsWith("/publish");
     const put = path.startsWith("originals/");
     const method = req.method;
     if (post ? method !== "POST" : put ? method !== "PUT" : !["GET", "HEAD"].includes(method)) {
