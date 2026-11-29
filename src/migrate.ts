@@ -39,7 +39,8 @@ try {
     "015-catalog-field-governance.sql", "016-catalog-price-scope.sql", "017-product-materials.sql",
     "018-policy-library.sql", "019-policy-analysis.sql", "020-mixed-replay.sql", "021-web-account.sql",
     feedbackMigration, "023-collection-monitor.sql", "024-survey-ledger.sql",
-    "025-monitor-reconciliation.sql", "026-survey-notices.sql", "027-price-search-indexes.sql", "028-joint-history.sql", "029-system-award-supplements.sql", "030-public-price-version-evidence.sql", "031-spine-history.sql", "032-trauma-history.sql", "033-trauma-prices.sql", "034-sports-history.sql", "035-sports-prices.sql", "036-sports-search.sql", "037-sports-first-round-stages.sql", "038-sports-jiangsu-period.sql", "039-sports-supply-versions.sql", "040-web-email-account.sql", "041-official-price-correction-lineage.sql", "042-web-access-groups.sql", "043-web-guest-archives.sql"]) {
+    "025-monitor-reconciliation.sql", "026-survey-notices.sql", "027-price-search-indexes.sql", "028-joint-history.sql", "029-system-award-supplements.sql", "030-public-price-version-evidence.sql", "031-spine-history.sql", "032-trauma-history.sql", "033-trauma-prices.sql", "034-sports-history.sql", "035-sports-prices.sql", "036-sports-search.sql", "037-sports-first-round-stages.sql", "038-sports-jiangsu-period.sql", "039-sports-supply-versions.sql", "040-web-email-account.sql", "041-official-price-correction-lineage.sql", "042-web-access-groups.sql", "043-web-guest-archives.sql",
+    "046-nhsa-monthly-preflight.sql"]) {
     if (applied.has(filename)) continue;
     const sql = await readFile(new URL(`../db/${filename}`, import.meta.url), "utf8");
     await client.query(sql);

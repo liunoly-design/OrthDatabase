@@ -27,9 +27,10 @@ const categories = [
 
 export const nhsaMappings = {
   summary: {
-    namespace: "nhsa.public-classification", revision: "nhsa.public-classification/1", format: "pdf",
+    kind: "summary", namespace: "nhsa.public-classification", revision: "nhsa.public-classification/2", format: "pdf",
     supportedFrom: "20261120",
     length: 20, code: "summary_code", name: "generic_name", category: "category_1",
+    requiredColumns: ["summary_code", "category_1", "generic_name", "generic_code"],
     target: "医保分类汇总 · 20 位",
     rules: [
       field("summary_code", "医保 20 位汇总码", classificationField("aggregate"), "耗材代码", "耗材编码", "医保20位汇总编码"),
@@ -43,9 +44,10 @@ export const nhsaMappings = {
     ]
   },
   history: {
-    namespace: "hubei.supply-historical", revision: "hubei.supply-historical/1", format: "xlsx",
+    kind: "history", namespace: "hubei.supply-historical", revision: "hubei.supply-historical/1", format: "xlsx",
     supportedFrom: "20241115",
     length: 27, code: "historical_code", name: "product_name", category: "category_2",
+    requiredColumns: ["historical_code", "product_name", "category_2"],
     target: "历史品规 · 27 位 · 待关联",
     rules: [
       field("historical_code", "历史医保编码", historical, "国家医保编码（27位）", "医保编码（27位）", "历史医保码"),
@@ -70,6 +72,8 @@ export const nhsaMappings = {
     ]
   }
 } as const;
+
+type NhsaMapping = (typeof nhsaMappings)[NhsaKind];
 
 export function mappingForRelease(kind: NhsaKind, input: string) {
   if (!/^(?:\d{8}|\d{4}-\d{2}-\d{2})$/.test(input)) return null;
@@ -101,8 +105,7 @@ export type SourceRow = {
 const normalizeHeading = (value: string) => value.normalize("NFKC").replace(/\s+/gu, "").toLowerCase();
 export const normalizeSearch = (value: string) => value.normalize("NFKC").replace(/\s+/gu, "").toLowerCase();
 
-export function mapColumns(kind: NhsaKind, headings: { title: string; position: string }[]): NhsaColumn[] {
-  const rules = nhsaMappings[kind].rules;
+export function mapColumns({ rules }: NhsaMapping, headings: { title: string; position: string }[]): NhsaColumn[] {
   const columns = headings.map(({ title, position }) => {
     const rule = rules.find(({ headings }) => headings.some((alias) => normalizeHeading(alias) === normalizeHeading(title)));
     return { heading: title, position, target: rule?.field ?? null, label: rule?.label ?? null, placement: rule?.placement ?? null };
@@ -114,24 +117,34 @@ export function mapColumns(kind: NhsaKind, headings: { title: string; position: 
     : column);
 }
 
-export function rowProjection(kind: NhsaKind, columns: NhsaColumn[], row: SourceRow, checksumIssue: string | null) {
-  const rules = nhsaMappings[kind];
+export function rowProjection(mapping: NhsaMapping, columns: NhsaColumn[], row: SourceRow, checksumIssue: string | null) {
+  const { kind } = mapping;
   const values = new Map<string, string>();
+  const blanks = new Set<string>();
   const issues = [...(row.issues ?? []), ...columns.filter((column) => column.issue).map((column) => `${column.heading}：${column.issue}`)];
   for (const [index, column] of columns.entries()) {
-    const value = row.raw[index]?.trim();
-    if (!column.target || column.issue || !value) continue;
-    if (value.startsWith("=")) issues.push(`列「${column.heading}」为公式，请核验原格输入`);
+    if (!column.target || column.issue) continue;
+    const raw = row.raw[index];
+    if (raw === undefined) continue;
+    const value = raw?.trim();
+    if (!value) blanks.add(column.target);
+    else if (value.startsWith("=")) issues.push(`列「${column.heading}」为公式，请核验原格输入`);
     else values.set(column.target, value);
   }
   const codePattern = kind === "summary" ? /^C\d{19}$/ : /^C\d{26}$/;
-  const code = values.get(rules.code) ?? "";
+  const code = values.get(mapping.code) ?? "";
   const alternate = values.get("previous_code") ?? "";
-  if (!codePattern.test(code)) issues.push(`缺失或无效的 ${rules.length} 位医保编码`);
+  if (!codePattern.test(code)) issues.push(`缺失或无效的 ${mapping.length} 位医保编码`);
   if (alternate && !codePattern.test(alternate)) issues.push("原历史医保编码不是 27 位");
-  if (!values.get(rules.name)) issues.push("缺失名称");
-  if (!values.get(rules.category)) issues.push("缺失分类");
-  if (kind === "summary" && !/^\d{6}$/.test(values.get("generic_code") ?? "")) issues.push("医保通用名编号缺失或格式异常");
+  const name = values.get(mapping.name) ?? null;
+  const pairedBlank = kind === "summary" && blanks.has("generic_name") && blanks.has("generic_code");
+  if (!name && !pairedBlank) issues.push(kind === "summary" ? "医保通用名缺失" : "缺失名称");
+  if (!values.get(mapping.category)) issues.push("缺失分类");
+  if (kind === "summary" && !pairedBlank) {
+    const number = values.get("generic_code");
+    if (!number) issues.push("医保通用名编号缺失");
+    else if (!/^\d{6}$/.test(number)) issues.push("医保通用名编号格式异常");
+  }
   if (kind === "summary" && codePattern.test(code)) {
     const ranges = [[1, 3, "category_1"], [3, 5, "category_2"], [5, 7, "category_3"],
       [7, 10, "generic_category"], [10, 12, "material"], [12, 15, "characteristic"]] as const;
@@ -141,9 +154,8 @@ export function rowProjection(kind: NhsaKind, columns: NhsaColumn[], row: Source
   }
   const status: NhsaStatus = issues.length ? "failed" : checksumIssue ? "file_pending" : kind === "history" ? "unlinked" : "classification";
   if (checksumIssue) issues.push(checksumIssue);
-  const name = values.get(rules.name) ?? null;
   const company = values.get("insurance_company") ?? (row.product?.registrant || row.product?.applicant || null);
-  const category = values.get(rules.category) ?? null;
+  const category = values.get(mapping.category) ?? null;
   const model = [values.get("model"), values.get("specification"), kind === "summary" ? values.get("characteristic") : null].filter(Boolean).join(" ");
   const search = [...values.values(), row.product?.applicant ?? "", row.product?.registrant ?? ""].map(normalizeSearch).join(" ");
   return {

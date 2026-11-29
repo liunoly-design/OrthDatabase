@@ -13,6 +13,8 @@ const maxFileBytes = 32 * 1024 * 1024;
 const size = 20;
 const batchTable = "orth_governance.nhsa_batch";
 const recordTable = "orth_governance.nhsa_record";
+const readbackTable = "orth_governance.nhsa_checksum_readback";
+const reviewTable = "orth_governance.nhsa_checksum_review";
 
 export const nhsaRequestLimit = "44mb";
 
@@ -28,6 +30,11 @@ export interface NhsaBatch {
   sha256: string;
   md5: string;
   expectedMd5: string | null;
+  readbacks: { id: string; operator: string; at: string; bytes: number; md5: string; sha256: string }[];
+  checksumReview: {
+    disposition: "archive_only" | "official_correction"; reason: string; operator: string; at: string;
+  } | null;
+  officialCorrection: boolean;
   mapping: string;
   status: "preview" | "confirmed" | "failed";
   total: number;
@@ -68,7 +75,13 @@ export interface NhsaRecord extends NhsaListRow {
 
 const batchColumns = `id, kind, version, title, publisher, notice_url AS "noticeUrl",
   original_url AS "originalUrl", file_name AS "fileName", sha256, md5, expected_md5 AS "expectedMd5",
-  mapping, status, total, failed, error, columns`;
+  mapping, status, total, failed, error, columns,
+  COALESCE((SELECT jsonb_agg(jsonb_build_object('id', r.id::text, 'operator', r.operator_name,
+    'at', r.read_at, 'bytes', r.byte_size, 'md5', r.md5, 'sha256', r.sha256) ORDER BY r.id)
+    FROM ${readbackTable} r WHERE r.batch_id=${batchTable}.id), '[]') AS readbacks,
+  (SELECT jsonb_build_object('disposition', v.disposition, 'reason', v.reason, 'operator', v.operator_name, 'at', v.reviewed_at)
+    FROM ${reviewTable} v WHERE v.batch_id=${batchTable}.id) AS "checksumReview",
+  EXISTS (SELECT 1 FROM orth_governance.nhsa_notice_correction_v1 c WHERE c.id=${batchTable}.id) AS "officialCorrection"`;
 
 function viewBatch(batch: NhsaBatch) {
   return { ...batch, unknownColumns: batch.columns.filter((column) => !column.target)
@@ -123,15 +136,22 @@ function readMetadata(body: Record<string, unknown> | undefined) {
   if ((suppliedMd5 !== undefined && typeof suppliedMd5 !== "string") || (expectedMd5 && !/^[a-f0-9]{32}$/.test(expectedMd5))) {
     throw new RequestError(400, "公告 MD5 应为 32 位十六进制文本");
   }
-  if (typeof input.bytes !== "string" || input.bytes.length > Math.ceil(maxFileBytes / 3) * 4) {
+  return { kind, version, title, publisher, noticeUrl, originalUrl, fileName, expectedMd5, bytes: readBytes(input.bytes), format, mapping };
+}
+
+function readBytes(value: unknown) {
+  if (typeof value !== "string" || value.length > Math.ceil(maxFileBytes / 3) * 4) {
     throw new RequestError(400, "请选择不超过 32 MiB 的原件");
   }
-  const bytes = Buffer.from(input.bytes, "base64");
-  if (!bytes.length || bytes.length > maxFileBytes || bytes.toString("base64") !== input.bytes) {
+  const bytes = Buffer.from(value, "base64");
+  if (!bytes.length || bytes.length > maxFileBytes || bytes.toString("base64") !== value) {
     throw new RequestError(400, "原件编码无效或超过 32 MiB");
   }
-  return { kind, version, title, publisher, noticeUrl, originalUrl, fileName, expectedMd5, bytes, format, mapping };
+  return bytes;
 }
+
+const receivedMd5 = (bytes: Buffer) => createHash("md5").update(bytes).digest("hex");
+const summaryChecksumPending = (batch: NhsaBatch) => batch.kind === "summary" && batch.expectedMd5 !== batch.md5;
 
 async function transaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>) {
   const client = await pool.connect();
@@ -151,7 +171,7 @@ async function transaction<T>(pool: Pool, work: (client: PoolClient) => Promise<
 async function preflight(pool: Pool, dataDir: string, operator: string, input: ReturnType<typeof readMetadata>) {
   const { kind, version, title, publisher, noticeUrl, originalUrl, fileName, expectedMd5, bytes, format, mapping } = input;
   const digest = sha256(bytes);
-  const md5 = createHash("md5").update(bytes).digest("hex");
+  const md5 = receivedMd5(bytes);
   const match = [kind, noticeUrl, version, digest];
   const checksumIssue = expectedMd5 && expectedMd5 !== md5
     ? "公告 MD5 与实收文件不一致，候选待核"
@@ -172,6 +192,9 @@ async function preflight(pool: Pool, dataDir: string, operator: string, input: R
       (kind, notice_url, version, sha256, title, publisher, original_url, file_name, md5, expected_md5, mapping, operator_name, status)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'preview') RETURNING ${batchColumns}`,
       [...match, title, publisher, originalUrl, fileName, md5, expectedMd5, mapping.revision, operator])).rows[0];
+    if (!existing && summaryChecksumPending(batch)) {
+      await addReadback(client, batch.id, operator, bytes.length, md5, digest);
+    }
 
     await client.query("SAVEPOINT extracted_rows");
     let columns: NhsaColumn[] = [];
@@ -190,13 +213,13 @@ async function preflight(pool: Pool, dataDir: string, operator: string, input: R
       staged = [];
     };
     const selectColumns = (headings: { title: string; position: string }[]) => {
-      columns = mapColumns(kind, headings);
-      if (![mapping.code, mapping.name, mapping.category].every((target) => columns.some((column) => column.target === target))) {
-        throw new NhsaParseError("缺少适用于此来源和粒度的编码、名称或分类表头");
+      columns = mapColumns(mapping, headings);
+      if (!mapping.requiredColumns.every((target) => columns.some((column) => column.target === target))) {
+        throw new NhsaParseError("缺少适用于此来源和粒度的必需表头，请检查编码、分类与名称字段");
       }
     };
     const append = async (row: SourceRow) => {
-      const record = rowProjection(kind, columns, row, checksumIssue);
+      const record = rowProjection(mapping, columns, row, checksumIssue);
       staged.push({ ordinal: ++total, ...record });
       if (record.status === "failed") failed++;
       if (staged.length >= 500) await flush();
@@ -236,21 +259,61 @@ async function preflight(pool: Pool, dataDir: string, operator: string, input: R
     }
     await client.query("RELEASE SAVEPOINT extracted_rows");
     const stored = await client.query<NhsaBatch>(`UPDATE ${batchTable}
-      SET columns=$2, total=$3, failed=$4, error=$5, status=$6 WHERE id=$1 RETURNING ${batchColumns}`,
-    [batch.id, JSON.stringify(columns), total, failed, error, error ? "failed" : "preview"]);
+      SET columns=$2, total=$3, failed=$4, error=$5, status=$6, mapping=$7 WHERE id=$1 RETURNING ${batchColumns}`,
+    [batch.id, JSON.stringify(columns), total, failed, error, error ? "failed" : "preview", mapping.revision]);
     return viewBatch(stored.rows[0]);
   });
 }
 
-async function confirm(pool: Pool, id: string, operator: string) {
+async function lockBatch(client: PoolClient, id: string) {
+  const locked = await client.query(`SELECT id FROM ${batchTable} WHERE id=$1 FOR UPDATE`, [id]);
+  if (!locked.rowCount) throw new RequestError(404, "采集批次不存在");
+  const { rows } = await client.query<NhsaBatch>(`SELECT ${batchColumns} FROM ${batchTable} WHERE id=$1`, [id]);
+  return rows[0];
+}
+
+async function addReadback(client: PoolClient, id: string, operator: string, size: number, md5: string, digest: string) {
+  await client.query(`INSERT INTO ${readbackTable} (batch_id, operator_name, byte_size, md5, sha256)
+    VALUES ($1,$2,$3,$4,$5)`, [id, operator, size, md5, digest]);
+}
+
+async function readback(pool: Pool, id: string, operator: string, bytes: Buffer) {
+  if (!bytes.subarray(0, 1024).includes("%PDF-")) throw new RequestError(400, "原件回读须提供 PDF 文件");
+  const md5 = receivedMd5(bytes);
+  const digest = sha256(bytes);
+  return transaction(pool, async (client) => {
+    const batch = await lockBatch(client, id);
+    if (!summaryChecksumPending(batch)) throw new RequestError(409, "该批次没有待核的月报校验差异");
+    await addReadback(client, id, operator, bytes.length, md5, digest);
+    const { rows } = await client.query<NhsaBatch>(`SELECT ${batchColumns} FROM ${batchTable} WHERE id=$1`, [id]);
+    return viewBatch(rows[0]);
+  });
+}
+
+async function confirm(pool: Pool, id: string, operator: string, input: Record<string, unknown> | undefined) {
   return transaction(pool, async (client) => {
     // Serialize confirmation order through commit so later imports cannot enter an older cursor snapshot.
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended('nhsa:confirm', 0))");
-    const { rows } = await client.query<NhsaBatch>(`SELECT ${batchColumns} FROM ${batchTable} WHERE id=$1`, [id]);
-    const batch = rows[0];
-    if (!batch) throw new RequestError(404, "采集批次不存在");
+    const batch = await lockBatch(client, id);
     if (batch.status === "failed") throw new RequestError(409, "预检失败，原件已留档。修正后重新预检");
     if (batch.status === "confirmed") return viewBatch(batch);
+    if (summaryChecksumPending(batch)) {
+      const disposition = input?.checksumDisposition;
+      let reason: string;
+      if (disposition === "official_correction" && batch.officialCorrection) {
+        reason = "已登记的公告更正校验值与实收 MD5 一致";
+      } else if (disposition === "archive_only") {
+        if (batch.readbacks.length < 2) throw new RequestError(409, "请先登记两次原件回读");
+        reason = typeof input?.reason === "string" ? input.reason.trim() : "";
+        if (!reason || reason.length > 1000 || reason.includes("\0")) {
+          throw new RequestError(400, "请填写 1 至 1000 字的留档复核理由");
+        }
+      } else {
+        throw new RequestError(409, "月报校验待核，请登记已核公告更正或明确复核处置");
+      }
+      await client.query(`INSERT INTO ${reviewTable} (batch_id, disposition, reason, operator_name)
+        VALUES ($1,$2,$3,$4)`, [id, disposition, reason, operator]);
+    }
     const confirmed = await client.query<NhsaBatch>(`UPDATE ${batchTable}
       SET status='confirmed', confirmation_order=nextval('orth_governance.nhsa_confirmation_order'),
       confirmed_by=$2, confirmed_at=now() WHERE id=$1 RETURNING ${batchColumns}`, [id, operator]);
@@ -414,8 +477,11 @@ export function createNhsaRouter(pool: Pool, dataDir: string, operator: string) 
   router.post("/preflight", express.json({ limit: nhsaRequestLimit, inflate: false }), async (req, res) => {
     res.json(await preflight(pool, dataDir, operator, readMetadata(req.body)));
   });
-  router.post("/batches/:id/confirm", async (req, res) => {
-    res.json(await confirm(pool, uuid(req.params.id), operator));
+  router.post("/batches/:id/readback", express.json({ limit: nhsaRequestLimit, inflate: false }), async (req, res) => {
+    res.json(await readback(pool, uuid(req.params.id), operator, readBytes(req.body?.bytes)));
+  });
+  router.post("/batches/:id/confirm", express.json({ limit: "8kb", inflate: false }), async (req, res) => {
+    res.json(await confirm(pool, uuid(req.params.id), operator, req.body));
   });
   const errors: express.ErrorRequestHandler = (error, _req, res, next) => {
     if (error instanceof RequestError) res.status(error.status).json({ error: error.message });

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,6 +8,7 @@ import { test } from "node:test";
 import { utils, write } from "xlsx";
 import { createGovernanceApi } from "../src/governance-api.ts";
 import { createOperationsWeb } from "../src/operations-web.ts";
+import { mapColumns, mappingForRelease, nhsaMappings, rowProjection } from "../src/nhsa-mapping.ts";
 import { testDatabase } from "./postgres.ts";
 
 const authorization = "Basic " + Buffer.from("operator:test-secret").toString("base64");
@@ -131,4 +133,91 @@ test("表头失败保留原件与失败原因，重复预检复用批次并拒�
   assert.match(first.error, /表头/);
   assert.equal((await (await request("/preflight", input)).json()).id, first.id);
   assert.equal((await request(`/batches/${first.id}/confirm`, {})).status, 409);
+});
+
+test("月报仅豁免两列原始空值，单列缺失、格式异常和分类冲突继续报错", () => {
+  const release = mappingForRelease("summary", "2026-11-20")!;
+  assert.equal(release.mapping.revision, "nhsa.public-classification/2");
+  assert.equal(mappingForRelease("summary", "20261119"), null);
+  assert.equal(mappingForRelease("history", "20261120")!.mapping.revision, "hubei.supply-historical/1");
+  const columns = mapColumns(release.mapping, nhsaMappings.summary.rules.map(({ headings }, i) => ({
+    title: headings[0], position: "列 " + (i + 1)
+  })));
+  const location = { page: 12, row: 8 };
+  const fields = ["C0344011071414518840", "03-骨科", "44-髋", "01-部位", "107-通用", "14-材质", "145-特征"];
+  const raw = [...fields, null, null, "企业"];
+  const projection = rowProjection(release.mapping, columns, { location, raw }, "校验待核");
+  assert.equal(projection.status, "file_pending");
+  assert.deepEqual(projection.issues, ["校验待核"]);
+  assert.equal(projection.name, null);
+  assert.equal(projection.raw, raw);
+  assert.deepEqual(projection.location, location);
+  assert.equal(rowProjection(release.mapping, columns, { location, raw }, null).status, "classification");
+  const cases = [
+    [[...fields, null, "通用名"], "医保通用名编号缺失"],
+    [[...fields, "001234", null], "医保通用名缺失"],
+    [[...fields, "12X456", "通用名"], "医保通用名编号格式异常"],
+    [[...fields, "=1", null], "列「医保通用名编号」为公式，请核验原格输入"],
+    [[fields[0], "99-错误分类", ...raw.slice(2)], "列「一级分类」与汇总码不一致"]
+  ] as const;
+  for (const [cells, issue] of cases) {
+    const row = rowProjection(release.mapping, columns, { location, raw: [...cells] }, null);
+    assert.equal(row.status, "failed");
+    assert.ok(row.issues.includes(issue), row.issues.join("；"));
+  }
+});
+
+test("月报校验差异保留回读和明确处置，公告更正需独立登记", async (t) => {
+  const { request, db, governancePool } = await operations(t);
+  const bytes = Buffer.from("%PDF-1.7\nreadback fixture");
+  const md5 = createHash("md5").update(bytes).digest("hex");
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const expectedMd5 = "0123456789abcdef0123456789abcdef";
+  const noticeUrl = "https://example.org/summary-notice";
+  const originalUrl = "https://example.org/summary.pdf";
+  async function pendingBatch(version: string) {
+    const { rows: [batch] } = await db.owner.query<{ id: string }>(`INSERT INTO orth_governance.nhsa_batch
+      (kind, version, title, publisher, notice_url, original_url, file_name, sha256, md5,
+       expected_md5, mapping, status, operator_name)
+      VALUES ('summary', $1, '合成月报', '示例信源', $2, $3, 'summary.pdf', $4, $5, $6,
+        'nhsa.public-classification/2', 'preview', 'fixture') RETURNING id`,
+    [version, noticeUrl, originalUrl, sha256, md5, expectedMd5]);
+    return "/batches/" + batch.id;
+  }
+  const batchUrl = await pendingBatch("20261201");
+  const decision = { checksumDisposition: "archive_only", reason: "复核记录，两次读取供后续核查" };
+  assert.equal((await request(batchUrl + "/confirm", {})).status, 409);
+  assert.equal((await request(batchUrl + "/confirm", decision)).status, 409);
+  assert.equal((await request(batchUrl + "/readback", { bytes: bytes.toString("base64") }, false)).status, 401);
+  assert.equal((await request(batchUrl + "/readback", { bytes: "YmFk" })).status, 400);
+  for (const file of [bytes, Buffer.concat([bytes, Buffer.from(" other copy")])]) {
+    const response = await request(batchUrl + "/readback", { bytes: file.toString("base64") });
+    assert.equal(response.status, 200);
+  }
+  const pending = await (await request(batchUrl)).json();
+  assert.equal(pending.status, "preview");
+  assert.equal(pending.readbacks.length, 2);
+  assert.deepEqual([pending.readbacks[0].md5, pending.readbacks[0].sha256], [md5, sha256]);
+  assert.notEqual(pending.readbacks[1].sha256, sha256);
+  assert.equal((await request(batchUrl + "/confirm", { ...decision, reason: "" })).status, 400);
+  const accepted = await (await request(batchUrl + "/confirm", decision)).json();
+  assert.equal(accepted.status, "confirmed");
+  assert.equal(accepted.expectedMd5, expectedMd5);
+  assert.equal(accepted.checksumReview.disposition, "archive_only");
+  assert.equal(accepted.checksumReview.reason, decision.reason);
+  assert.equal(accepted.checksumReview.operator, "operator");
+  assert.deepEqual((await (await request(batchUrl + "/confirm", decision)).json()).checksumReview, accepted.checksumReview);
+  await assert.rejects(governancePool.query("UPDATE orth_governance.nhsa_checksum_review SET reason='edited'"), { code: "42501" });
+
+  const version = "20261202";
+  const correctedBatchUrl = await pendingBatch(version);
+  const correction = { checksumDisposition: "official_correction" };
+  assert.equal((await request(correctedBatchUrl + "/confirm", correction)).status, 409);
+  await db.owner.query(`INSERT INTO orth_catalog.catalog_field_pdf_source (version, notice_url, original_url, md5)
+    VALUES ($1,$2,$3,$4)`, [version, noticeUrl, originalUrl, md5]);
+  assert.equal((await (await request(correctedBatchUrl)).json()).officialCorrection, true);
+  const corrected = await (await request(correctedBatchUrl + "/confirm", correction)).json();
+  assert.equal(corrected.status, "confirmed");
+  assert.equal(corrected.expectedMd5, expectedMd5);
+  assert.equal(corrected.checksumReview.disposition, "official_correction");
 });
