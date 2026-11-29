@@ -234,6 +234,10 @@ npm run typecheck
 
 政策与执行价专项使用真实原件回放。设置 `ORTH_TEST_LIVE_FUJIAN=1` 可由 Worker 从国家联采办公告直采内嵌正式结果表。
 
+## 离线归档流式批次
+
+离线归档的有界分批、断点重跑和运营对账使用目录 Worker 的 `--stream-intake` 入口。参见[流式批次契约与隔离容量验收](docs/stream-intake.md)。
+
 ## 人工关节完整供应清单
 
 目录 Worker 回放[湖北 20241115 版原件](https://hbyxjzcg.cn/upload/202412/24/202412241015272073.xlsx)及仓库留档的[天津国采结果表](https://hc.tjmpc.cn:10128/public/show14438.html)。Worker 校验两份原件的 SHA-256，沿用 `ORTH_WORKER_DATABASE_URL` 和 `ORTH_DATA_DIR`，与治理 API 共用留档目录。同一原件和解析版本的重复回放会返回已有批次。运营可查看读取、入库、完成、中断及失败信息。
