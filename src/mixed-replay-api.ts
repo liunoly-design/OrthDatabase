@@ -1,14 +1,17 @@
-import { extname, resolve } from "node:path";
+import { resolve } from "node:path";
 import express from "express";
 import type { Pool } from "pg";
 import { officialArchiveRecords } from "./application/catalog-web-authority.ts";
 import type { CatalogSpecification } from "../contracts/catalog-v1.d.ts";
+import { replayArchiveName } from "./replay-archive.ts";
+import { createStreamIntakeRouter } from "./stream-intake-api.ts";
 import { replayMappings } from "./mixed-replay-mapping.ts";
 
 const captions = Object.fromEntries(Object.entries(replayMappings).map(([key, value]) => [key, value.caption]));
 
 export function createMixedReplayRouter(pool: Pool, dataDir: string) {
   const router = express.Router();
+  router.use("/stream", createStreamIntakeRouter(pool, dataDir));
   router.get("/", (_req, res) => { res.sendStatus(204); });
   router.get("/batches", async (_req, res) => {
     const { rows } = await pool.query(`
@@ -84,7 +87,7 @@ export function createMixedReplayRouter(pool: Pool, dataDir: string) {
       "Content-Type": "application/octet-stream", "Content-Security-Policy": "default-src 'none'; sandbox",
       "Cross-Origin-Resource-Policy": "same-origin"
     });
-    res.download(file.sha256 + extname(file.name), file.name, { root: resolve(dataDir, "mixed-replay") });
+    res.download(replayArchiveName(file), file.name, { root: resolve(dataDir, "mixed-replay") });
   });
   return router;
 }

@@ -1,8 +1,7 @@
-import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readFile, rename, rm, stat } from "node:fs/promises";
-import { extname, join } from "node:path";
+import { mkdir, readFile, realpath, stat } from "node:fs/promises";
+import { join } from "node:path";
 import type { Pool } from "pg";
+import { archiveReplayFile } from "./replay-archive.ts";
 import { sha256 } from "./attachments.ts";
 import { mixedMappingVersion, replayMappings, type ReplayGroup } from "./mixed-replay-mapping.ts";
 
@@ -75,29 +74,6 @@ function row(input: unknown, index: number, sources: Map<string, ReturnType<type
   };
 }
 
-async function archiveFile(inputDir: string, temporary: string, archive: string, entry: ReturnType<typeof source>) {
-  const input = join(inputDir, entry.name);
-  const original = await stat(input);
-  const maxBytes = 400 * 1024 * 1024;
-  if (!original.isFile() || !original.size || original.size > maxBytes) {
-    throw new Error("回放原件须为大于 0 且不超过 400 MiB 的文件");
-  }
-  const staged = join(temporary, entry.key);
-  await copyFile(input, staged);
-  const sha = createHash("sha256");
-  const md5 = createHash("md5");
-  let bytes = 0;
-  for await (const chunk of createReadStream(staged)) {
-    bytes += chunk.length;
-    if (bytes > maxBytes) throw new Error("回放原件超过 400 MiB");
-    sha.update(chunk);
-    md5.update(chunk);
-  }
-  if (sha.digest("hex") !== entry.sha256) throw new Error("回放原件 SHA-256 与清单不一致");
-  await rename(staged, join(archive, entry.sha256 + extname(entry.name)));
-  return { ...entry, md5: md5.digest("hex") };
-}
-
 export async function importMixedReplay(pool: Pool, dataDir: string, manifestPath: string, inputDir: string) {
   if ((await stat(manifestPath)).size > 32 * 1024 * 1024) throw new Error("回放清单超过 32 MiB");
   const manifest = object(JSON.parse(await readFile(manifestPath, "utf8")));
@@ -119,12 +95,10 @@ export async function importMixedReplay(pool: Pool, dataDir: string, manifestPat
   const id = sha256(JSON.stringify([mixedMappingVersion, sources, rows]));
   const archive = join(dataDir, "mixed-replay");
   await mkdir(archive, { recursive: true });
-  const temporary = await mkdtemp(join(archive, ".intake-"));
   const verified = [];
-  try {
-    for (const entry of sources) verified.push(await archiveFile(inputDir, temporary, archive, entry));
-  } finally {
-    await rm(temporary, { force: true, recursive: true });
+  for (const entry of sources) {
+    const { md5 } = await archiveReplayFile(await realpath(join(inputDir, entry.name)), archive, entry, 400 * 1024 * 1024);
+    verified.push({ ...entry, md5 });
   }
   const client = await pool.connect();
   try {

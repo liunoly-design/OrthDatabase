@@ -292,10 +292,11 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
   router.all(/^\/(nhsa|udi|associations|master|options|materials|policies|file-index|replay|feedback)\/data\/([a-z0-9._/-]{1,150})$/, async (req, res) => {
     const [source, path] = [req.params[0], req.params[1]];
     const isNhsa = source === "nhsa";
+    const replayFile = source === "replay" && path.startsWith("stream/") && path.includes("/files/");
     const allowed = isNhsa
       ? /^(batches(?:\/[a-f0-9-]{36}(?:\/(?:original|confirm|readback))?)?|records(?:\/[a-f0-9-]{36}\.\d{1,7})?|facets|preflight)$/
       : source === "feedback" ? /^items(?:\/[a-f0-9-]{36}(?:\/status)?)?$/
-      : source === "replay" ? /^batches(?:\/[a-f0-9]{64}(?:\/(?:rows(?:\/\d{1,8})?|originals\/[a-z0-9_-]{1,64}))?)?$/
+      : source === "replay" ? /^(?:batches(?:\/[a-f0-9]{64}(?:\/(?:rows(?:\/\d{1,8})?|originals\/[a-z0-9_-]{1,64}))?)?|stream\/batches(?:\/[a-f0-9]{64}(?:\/(?:rows(?:\/\d{1,10})?|files\/(?:source|manifest|records)))?)?)$/
       : source === "master" ? /^(?:products|summaries|matches\/hc_[a-f0-9]{32}(?:\/publish)?)$/
       : source === "options" ? /^(?:products|specifications\/hc_[a-f0-9]{32}(?:\/(?:publish|original|governed))?)$/
       : source === "file-index" ? /^(?:policy(?:\/[a-f0-9-]{36}(?:\/run)?)?|collected(?:\/[a-f0-9-]{36}(?:\/(?:run|original))?)?)$/
@@ -321,11 +322,19 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
     const authorization = req.get("authorization");
     if (authorization) headers.set("authorization", authorization);
     if (contentType) headers.set("content-type", contentType);
+    const download = new AbortController();
+    if (replayFile) {
+      res.once("close", () => download.abort());
+      for (const name of ["range", "if-range"]) {
+        const value = req.get(name);
+        if (value) headers.set(name, value);
+      }
+    }
     const upstream = source === "master" || source === "options" ? "catalog-fields" : source;
     const url = new URL(upstream + "/" + path, api);
     url.search = new URL(req.originalUrl, "http://operations.invalid").search;
     const request: RequestInit & { duplex?: "half" } = {
-      headers, method, redirect: "error", signal: AbortSignal.timeout(put || post ? 240_000 : 30_000)
+      headers, method, redirect: "error", signal: replayFile ? download.signal : AbortSignal.timeout(put || post ? 240_000 : 30_000)
     };
     if (contentType) {
       request.body = Readable.toWeb(req) as ReadableStream<Uint8Array>;
@@ -335,6 +344,12 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
     for (const name of ["content-type", "content-disposition", "www-authenticate"]) {
       const value = response.headers.get(name);
       if (value) res.set(name, value);
+    }
+    if (replayFile) {
+      for (const name of ["accept-ranges", "content-range", "content-length", "etag", "last-modified"]) {
+        const value = response.headers.get(name);
+        if (value) res.set(name, value);
+      }
     }
     if (source === "replay" || (source === "materials" && path.endsWith("/file")) ||
         (source === "file-index" && path.endsWith("/original")) ||

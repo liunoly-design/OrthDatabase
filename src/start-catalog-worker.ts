@@ -1,3 +1,4 @@
+import { importStreamIntake } from "./stream-intake-worker.ts";
 import { importMixedReplay } from "./mixed-replay-worker.ts";
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
@@ -122,16 +123,24 @@ async function replayCatalog(pool: Pool, workbookPath: string, attemptId: string
   }
 }
 
-const workbookPath = process.argv[2];
-const [manifest, originals] = process.argv.slice(3);
-if (!workbookPath || (workbookPath === "--mixed-replay" && (!manifest || !originals))) {
-  throw new Error("用法：node src/start-catalog-worker.ts <supply-complete.xlsx> 或 --mixed-replay <manifest.json> <原件目录>");
+const [workbookPath, manifest, originals, ...extra] = process.argv.slice(2);
+const isReplay = workbookPath === "--mixed-replay" || workbookPath === "--stream-intake";
+if (!workbookPath || extra.length || (isReplay ? !manifest || !originals : workbookPath.startsWith("--") || manifest)) {
+  throw new Error("用法：node src/start-catalog-worker.ts <supply-complete.xlsx> 或 (--mixed-replay|--stream-intake) <manifest.json> <原件目录>");
 }
 const pool = connect("ORTH_WORKER_DATABASE_URL");
 try {
-  const result = workbookPath === "--mixed-replay" ? await importMixedReplay(pool, attachmentRoot(), manifest, originals)
-    : await replayCatalog(pool, workbookPath, randomUUID());
-  console.log(JSON.stringify(result));
+  if (workbookPath === "--stream-intake") {
+    const stop = new AbortController();
+    const interrupt = () => stop.abort(new Error("流式采集因 Worker 停止而中断"));
+    process.once("SIGINT", interrupt);
+    process.once("SIGTERM", interrupt);
+    console.log(JSON.stringify(await importStreamIntake(pool, attachmentRoot(), manifest, originals, stop.signal)));
+  } else {
+    const result = workbookPath === "--mixed-replay" ? await importMixedReplay(pool, attachmentRoot(), manifest, originals)
+      : await replayCatalog(pool, workbookPath, randomUUID());
+    console.log(JSON.stringify(result));
+  }
 } finally {
   await pool.end();
 }
