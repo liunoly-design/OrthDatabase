@@ -86,6 +86,7 @@ test("默认用户组、分组访问和后台变更记录使用同一套 Web 会
   })).status, 204);
   assert.equal((await request("/", reader)).status, 200);
   assert.equal((await request("/api/v1/catalog/search", reader)).status, 403);
+  assert.equal((await request("/api/v1/catalog/search/options", reader)).status, 403);
   assert.equal((await request("/api/v1/catalog/systems", reader)).status, 403, "沿革需要耗材查询权限");
   assert.equal((await request("/analysis", reader)).status, 403);
   assert.equal((await request("/api/v1/analysis/files", reader)).status, 403);

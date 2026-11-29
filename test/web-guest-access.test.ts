@@ -35,6 +35,13 @@ test("游客每种条件只显示配置的首屏，旧入口沿用相同的限�
     return page.items;
   }
   assert.equal((await firstPage("")).length, 20);
+  const options = await fetch(base + api + search + "/options?kind=system");
+  assert.equal(options.status, 200);
+  assert.equal(options.headers.get("cache-control"), "private, no-store");
+  const facets = await options.json();
+  assert.ok(facets.categories.length > 0);
+  assert.deepEqual(Object.keys(facets), ["categories"]);
+  assert.equal((await fetch(base + api + search + "/options?kind=unknown")).status, 400);
   await db.owner.query("UPDATE orth_app.web_guest_limits SET page_size = 2");
   const systems = await firstPage("?kind=system&page=1");
   const products = await firstPage("?kind=products&q=关节");

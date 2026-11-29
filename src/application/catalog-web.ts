@@ -10,7 +10,7 @@ import { catalogSearchHeader, pageCsp, siteHeaderWithAccountReturn } from "./pag
 import { canReadPriceHistory, denyFeature, guestLimits } from "./web-access.ts";
 import { authorizeGuestArchive, authorizeGuestQuote, denyGuest, guestObjectKey, guestPaginationRequested, isWebGuest } from "./web-guest-access.ts";
 import { validCatalogKeyPart } from "./catalog-system-query.ts";
-import { isWebObjectKind, parseEntityPage, parseWebFilters, searchWebCatalog, webCatalogArchive, webCatalogPriceHistory, webEntityArchive } from "./catalog-web-query.ts";
+import { catalogSearchCategories, isWebObjectKind, parseEntityPage, parseWebFilters, searchWebCatalog, webCatalogArchive, webCatalogPriceHistory, webEntityArchive } from "./catalog-web-query.ts";
 import { readPriceSnapshot } from "./procurement-query.ts";
 import { catalogQuoteDetail, catalogQuoteObjectLimit } from "./catalog-web-prices.ts";
 import { beijingQueryDay } from "./catalog-applicability.ts";
@@ -137,6 +137,14 @@ export function createWebCatalogRouter(pool: Pool, now = () => new Date()) {
     if (!await authorizeGuestArchive(pool, req, res, key)) return;
     if (html) catalogPage(res, req.originalUrl, entityTitles[kind], result);
     else res.json(result);
+  });
+  router.get("/api/v1/catalog/search/options", async (req, res) => {
+    const { kind = "all" } = req.query;
+    if (kind !== "all" && kind !== "system" && kind !== "products") {
+      res.status(400).json({ error: "invalid_catalog_search" });
+      return;
+    }
+    res.json({ categories: await catalogSearchCategories(pool, kind) });
   });
   router.get("/api/v1/catalog/search", async (req, res) => {
     const filters = parseWebFilters(req.query);

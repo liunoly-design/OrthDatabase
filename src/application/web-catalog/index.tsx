@@ -311,8 +311,12 @@ function SearchPage() {
   const apiParams = new URLSearchParams(searchState);
   apiParams.set("view", "current");
   const catalogForbidden = !!(pageAccess?.group && !pageAccess.permissions?.catalog);
-  const result = usePublicData<WebCatalogSearch>(catalogForbidden ? null : pathWith("/api/v1" + searchPath, apiParams));
   const showResults = location.pathname === searchPath || !!searchState.size;
+  const initialFieldsOpen = searchFields.some(([field]) => initialFilters[field]);
+  const [loadOptions, setLoadOptions] = useState(initialFieldsOpen);
+  const result = usePublicData<WebCatalogSearch>(showResults && !catalogForbidden ? pathWith("/api/v1" + searchPath, apiParams) : null);
+  const facets = usePublicData<Pick<WebCatalogSearch, "categories">>(loadOptions && !showResults && !catalogForbidden
+    ? "/api/v1/catalog/search/options" : null);
   const [form] = Form.useForm<SearchInput>();
   const keyword = useRef<InputRef>(null);
   const table = useRef<HTMLDivElement>(null);
@@ -368,7 +372,7 @@ function SearchPage() {
     if (selectedKind !== "all") query.set("kind", selectedKind);
     location.assign(pathWith(searchPath, query));
   }
-  const categories = result.data?.categories ?? [];
+  const categories = result.data?.categories ?? facets.data?.categories ?? [];
   const current = initialFilters.category;
   const options = current && !categories.includes(current) ? [current, ...categories] : categories;
   if (catalogForbidden) return <StateMessage><Alert showIcon type="info"
@@ -390,12 +394,14 @@ function SearchPage() {
           <Button type="primary" size={showResults ? undefined : "large"} htmlType="submit">查询</Button>
         </div>
         <Collapse className="catalog-advanced-filters" ghost
-          defaultActiveKey={searchFields.some(([field]) => initialFilters[field]) ? ["fields"] : []}
+          defaultActiveKey={initialFieldsOpen ? ["fields"] : []}
+          onChange={keys => { if (keys.includes("fields")) setLoadOptions(true); }}
           items={[{ key: "fields", label: "按字段筛选", forceRender: true, children:
             <div className="catalog-filters">
               {searchFields.map(([field, label]) => <Form.Item key={field} name={field} label={label}
                 rules={[{ max: 200, message: "最多输入 200 个字符。" }]}>
                 {field === "category" || field === "region" ? <Select allowClear showSearch virtual={field === "category"}
+                  loading={field === "category" && !showResults && loadOptions && !facets.data && !facets.error}
                   options={(field === "category" ? options : catalogProvinces).map(item => ({ value: item, label: item }))}
                   placeholder={field === "category" ? "全部品类" : "全部地区"} />
                   : <Input allowClear maxLength={200} placeholder={`填写${label}`} />}

@@ -342,7 +342,7 @@ const diValues = `ARRAY(
   SELECT object.udi->>'di' WHERE object.udi IS NOT NULL
   UNION ALL SELECT pack->>'di' FROM jsonb_array_elements(object.udi->'packages') pack
 )`;
-const searchJoin = (day: string | undefined) => `
+const searchJoin = (day: string | undefined, findFormerRegistrations: boolean) => `
   LEFT JOIN LATERAL (
     SELECT binding->>'code' AS code, binding->>'company' AS company FROM jsonb_array_elements($1::jsonb) binding WHERE ${insuranceMatches("binding")}
   ) insurance ON true
@@ -351,7 +351,7 @@ const searchJoin = (day: string | undefined) => `
   ) current_codes
   CROSS JOIN LATERAL (
     SELECT current_codes.*,
-      ${day ? historicalRegistrations(day) : "ARRAY[]::text[]"} AS historical_registration,
+      ${day && findFormerRegistrations ? historicalRegistrations(day) : "ARRAY[]::text[]"} AS historical_registration,
       ${day ? "CASE WHEN insurance.code IS NOT NULL THEN array_remove(object.historical_insurance, insurance.code) ELSE ARRAY[]::text[] END"
         : "object.historical_insurance"} AS historical_insurance
   ) codes
@@ -456,12 +456,27 @@ export async function searchWebCatalog(db: Db, filters: WebFilters, date: string
   const priority = `CASE WHEN ${exactTerm} THEN 0 WHEN $3::text <> '' THEN 1
     WHEN (${exactFields.join(" OR ") || "false"}) THEN 0 ELSE 1 END`;
   const { rows: selected, previous, next } = await objectPage(db, constraints.join(" AND "), parameters, filters,
-    { join: searchJoin(dayParam), priority, select: dayParam
+    { join: searchJoin(dayParam, !!(keyword || fields.registration)), priority, select: dayParam
       ? ", codes.historical_registration AS matched_old_registrations, codes.historical_insurance AS matched_old_insurance" : undefined }, guestPageSize);
   const legacy = selected.filter(row => row.kind !== "udi");
   const awards = await catalogAwards(db, [...new Set(legacy.map(row => row.snapshot.scope.round_id))]);
   const prices = await catalogPrices(db, legacy, awards, applicability);
   const pricesById = new Map(legacy.map((row, index) => [row.system_id, prices[index]]));
+  return {
+    items: selected.map(row => {
+      const result = webRow(row, pricesById.get(row.system_id) ?? missingPrices, undefined, fields.enterprise);
+      const matches = historicalMatches(row, fields, keyword);
+      return matches.length ? { ...result, historical_matches: matches } : result;
+    }),
+    categories: await catalogSearchCategories(db, kind),
+    previous: guestPageSize === undefined ? previous : null,
+    next: guestPageSize === undefined ? next : null,
+    ...(guestPageSize !== undefined && next && { guest_limited: true as const }),
+    ...(applicability && { as_of: applicability.date, region: applicability.region })
+  };
+}
+
+export async function catalogSearchCategories(db: Db, kind: WebFilters["kind"]) {
   const { rows: categories } = await db.query<{ category: string }>(`
     SELECT DISTINCT category FROM (
       SELECT snapshot->>'category' AS category FROM orth_catalog.catalog_system_v1
@@ -472,18 +487,7 @@ export async function searchWebCatalog(db: Db, filters: WebFilters, date: string
         WHERE $1::text IS DISTINCT FROM 'system'
     ) AS published WHERE category IS NOT NULL AND category <> '' ORDER BY category
   `, [kind]);
-  return {
-    items: selected.map(row => {
-      const result = webRow(row, pricesById.get(row.system_id) ?? missingPrices, undefined, fields.enterprise);
-      const matches = historicalMatches(row, fields, keyword);
-      return matches.length ? { ...result, historical_matches: matches } : result;
-    }),
-    categories: categories.map(({ category }) => category),
-    previous: guestPageSize === undefined ? previous : null,
-    next: guestPageSize === undefined ? next : null,
-    ...(guestPageSize !== undefined && next && { guest_limited: true as const }),
-    ...(applicability && { as_of: applicability.date, region: applicability.region })
-  };
+  return categories.map(({ category }) => category);
 }
 
 function historicalMatches(row: ObjectRow, fields: WebSearchFields, keyword: string): WebHistoricalMatch[] {
