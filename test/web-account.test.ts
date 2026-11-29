@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
 import { test } from "node:test";
 import { promisify } from "node:util";
 import { createGovernanceApi, governanceApiPath } from "../src/governance-api.ts";
@@ -90,13 +91,22 @@ test("profile belongs to the session account and survives login without merging 
   assert.deepEqual((await (await login(secondKey)).json()).account, { id: secondId, display_name: "同名读者" });
 });
 
-test("favorites follow the stable policy ID, isolate readers, and retain an unavailable state", async t => {
+test("favorites follow the stable policy ID, isolate readers, and survive verified email linkage", async t => {
   const db = await testDatabase(t);
   await db.migrate();
+  // Recreate the pre-email schema before seeding the existing issued accounts and favorites.
+  await db.owner.query(`
+    DROP TABLE orth_app.email_code, orth_app.verified_email;
+    DELETE FROM orth_migrations.applied WHERE filename = '040-web-email-account.sql';
+  `);
   const [application, operator, publisher] = await Promise.all([
     db.login("orth_application"), db.login("orth_governance"), db.login("orth_publisher")
   ]);
-  const base = await httpBase(t, createApplicationApp(application.pool, { origin }));
+  const mailbox = new Map<string, string>();
+  const base = await httpBase(t, createApplicationApp(application.pool, { origin, emailAuth: {
+    codeSecret: "migration test secret only, 32 characters or longer",
+    sendCode: async ({ email, code }) => { mailbox.set(email, code); }
+  } }));
   const ops = await httpBase(t, createGovernanceApi({
     pool: operator.pool, publisherPool: publisher.pool, dataDir: ".orth-data",
     operator: { user: "reviewer", password: "test-policy" }
@@ -131,17 +141,21 @@ test("favorites follow the stable policy ID, isolate readers, and retain an unav
       ...(body ? { "content-type": "application/json" } : {})
     }, body: body ? JSON.stringify(body) : undefined });
   const firstKey = await issue("读者一");
-  const firstCookie = cookieOf(await request("/session", "", "POST", { key: firstKey }));
-  const secondCookie = cookieOf(await request("/session", "", "POST", { key: await issue("读者二") }));
-  const first = await publish("首版", "2024-09-19");
-  const policy = first.policy_id;
+  const first = await request("/session", "", "POST", { key: firstKey });
+  const firstCookie = cookieOf(first);
+  const { account: firstAccount } = await first.json();
+  const second = await request("/session", "", "POST", { key: await issue("读者二") });
+  const secondCookie = cookieOf(second);
+  const { account: secondAccount } = await second.json();
+  const original = await publish("首版", "2024-09-19");
+  const policy = original.policy_id;
   const favorite = "/favorites/" + policy;
   assert.equal((await fetch(base + "/api/v1/policies/" + policy)).status, 200);
   assert.equal((await request("/favorites")).status, 401);
   assert.equal((await request(favorite, "", "PUT")).status, 401);
   assert.equal((await request(favorite, firstCookie, "PUT", undefined, "https://untrusted.example.test")).status, 403);
   assert.deepEqual(await (await request(favorite, firstCookie)).json(), { saved: false });
-  assert.equal((await request("/favorites/" + first.id, firstCookie, "PUT")).status, 404);
+  assert.equal((await request("/favorites/" + original.id, firstCookie, "PUT")).status, 404);
   assert.equal((await request("/favorites/" + randomUUID(), firstCookie, "PUT")).status, 404);
   assert.deepEqual(await Promise.all([request(favorite, firstCookie, "PUT"), request(favorite, firstCookie, "PUT")]
     .map(async result => (await result).status)), [204, 204]);
@@ -152,7 +166,35 @@ test("favorites follow the stable policy ID, isolate readers, and retain an unav
   const newer = await publish("修正版", "2024-09-20", policy);
   assert.equal((await request("/session", firstCookie, "DELETE")).status, 204);
   assert.equal((await request(favorite, firstCookie)).status, 401);
-  const returned = cookieOf(await request("/session", "", "POST", { key: firstKey }));
+  await db.migrate();
+  await db.migrate();
+  const email = "reviewed-reader@example.test";
+  async function link(accountId: string, address: string, evidence: string, databaseUrl = db.ownerUrl) {
+    const processResult = spawn(process.execPath, ["src/application/link-verified-email.ts"], {
+      env: { ...process.env, ORTH_ACCOUNT_MIGRATION_DATABASE_URL: databaseUrl },
+      stdio: ["pipe", "ignore", "ignore"]
+    });
+    const ended = once(processResult, "close");
+    processResult.stdin.end(JSON.stringify({
+      account_id: accountId, email: address, verification_reference: evidence
+    }));
+    return (await ended)[0];
+  }
+  assert.equal(await link(firstAccount.id, email, ""), 1);
+  assert.equal(await link(firstAccount.id, email, "已核验关联 A-1", application.url), 1);
+  assert.equal(await link(firstAccount.id, email, "已核验关联 A-1"), 0);
+  assert.equal(await link(firstAccount.id, email.toUpperCase(), "已核验关联 A-1"), 0);
+  assert.equal(await link(secondAccount.id, email, "其他账号"), 1);
+  assert.equal(await link(firstAccount.id, "another@example.test", "其他邮箱"), 1);
+
+  const auth = { email, intent: "login" };
+  assert.equal((await request("/email/request", "", "POST", auth)).status, 202);
+  const verified = await request("/email/verify", "", "POST", { ...auth, code: mailbox.get(email) });
+  assert.equal(verified.status, 200);
+  assert.deepEqual((await verified.json()).account, firstAccount);
+  const returned = cookieOf(verified);
+  assert.equal((await fetch(ops + "/sources", { headers: { cookie: returned } })).status, 401);
+  assert.deepEqual((await (await request("/session", "", "POST", { key: firstKey })).json()).account, firstAccount);
   assert.deepEqual(await (await request("/favorites", returned)).json(), {
     total: 1, page_size: 20, items: [{ policy_id: policy, title: "验收政策 修正版", state: "published" }]
   });
@@ -164,7 +206,7 @@ test("favorites follow the stable policy ID, isolate readers, and retain an unav
       converter = NULL, published_at = NULL, published_by = NULL, review_note = NULL,
       withdrawn_at = clock_timestamp(), withdrawn_by = 'fixture', withdrawal_note = 'private withdrawal evidence'
     WHERE id = ANY($1::uuid[])
-  `, [[first.id, newer.id]]);
+  `, [[original.id, newer.id]]);
   await db.owner.query("ALTER TABLE orth_governance.policy_version ENABLE TRIGGER published_policy_immutable");
   assert.equal((await fetch(base + "/api/v1/policies/" + policy)).status, 404);
   const unavailable = await fetch(base + "/policies/" + policy);
