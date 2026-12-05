@@ -282,3 +282,100 @@ test("国家 UDI 完整批次回执、事务切换、回退和重发", async t =
   await assert.rejects(application.query("SELECT issues FROM orth_governance.udi_archive_record"), { code: "42501" });
   await assert.rejects(application.query("SELECT orth_catalog.apply_udi_source_association_transition('{}')"), { code: "42501" });
 });
+
+test("来源版本发布与回退同时暂停和恢复 GB-6 联查，旧部件价和档案继续可查", async t => {
+  const db = await testDatabase(t);
+  await db.migrate();
+  const { pool: worker } = await db.login("orth_worker");
+  const { pool: governance } = await db.login("orth_governance");
+  const { pool: publisher } = await db.login("orth_publisher");
+  const { pool: application } = await db.login("orth_application");
+  const originals = await mkdtemp(join(tmpdir(), "orth-udi-effective-"));
+  const dataDir = join(originals, "archive");
+  t.after(() => rm(originals, { recursive: true, force: true }));
+  const api = await httpBase(t, createGovernanceApi({ pool: governance, publisherPool: publisher, dataDir, operator })) + governanceApiPath;
+  const app = await httpBase(t, createApplicationApp(application, { origin: "https://orth.example.test" }));
+  const candidate = fixture.expected.association_candidate;
+  const device = fixture.base.records.find(row => row.device.zxxsdycpbs === candidate.di)!.device;
+  const separateEvidence = process.env.ORTH_TEST_UDI_GB6_DETAIL;
+  const detail = separateEvidence ? await readFile(separateEvidence) : Buffer.from(JSON.stringify(device));
+
+  async function post(path: string, body: object) {
+    const response = await fetch(api + path, { method: "POST", body: JSON.stringify(body),
+      headers: { authorization, "content-type": "application/json" } });
+    assert.equal(response.status, 200, await response.clone().text());
+    return response.json();
+  }
+
+  const { seedWebCatalog, sourceRows } = await import("./catalog-web-fixture.ts");
+  await seedWebCatalog(db.owner, [...sourceRows, { sheet_name: "规格型号表", row_number: 99456,
+    kind: "product_spec", value: "7d1c8d5a-da96-11e9-953f-fa163e0a8baf",
+    original_cells: { F: candidate.nhsa_27, N: "125mm", O: "GB-6", P: candidate.di, Q: device.zczbhhzbapzbh } }]);
+  const preflight = await post("/udi/preflight", { kind: "detail", fileName: "gb6-detail.json",
+    originalUrl: "https://udi.nmpa.gov.cn/showDetailCX.html?deviceRecordKey=" + device.deviceRecordKey,
+    bytes: detail.toString("base64") });
+  assert.equal(preflight.failed, 0);
+  const confirmation = await post("/udi/records/" + preflight.id + ".1/confirm",
+    { version: device.versionNumber, evidenceChecked: true, note: "核验独立登记详情" });
+  const queue = await fetch(api + "/associations/matters?direction=nhsa&q=" + candidate.nhsa_27, { headers: { authorization } });
+  const { items } = await queue.json();
+  const matterPath = "/associations/matters/" + items[0].id;
+  const matter = await (await fetch(api + matterPath, { headers: { authorization } })).json();
+  const evidence = matter.candidates.find((value: { eligible: boolean }) => value.eligible);
+  assert.ok(evidence);
+  const review = await post(matterPath + "/decision", { action: "publish", revision: matter.revision,
+    candidate: evidence.id, sourceRevision: evidence.revision, note: "湖北品规原行配对独立药监原件" });
+  assert.equal(review.status, "published");
+
+  const baselineArchive = await packageFixture(originals, "full", day, [device, fixture.base.records[1].device]);
+  const updateArchive = await packageFixture(originals, "day", day, [
+    { ...device, versionNumber: "7", versionTime: day, versionStauts: "更新", ggxh: "130mm,GB-6" }
+  ]);
+  const [baseline, update] = await Promise.all([baselineArchive, updateArchive].map(input =>
+    importUdiArchive(worker, dataDir, originals, input, operator.user)));
+  const releasePath = "/udi/source-releases";
+  const approve = { scope: "production", evidence_checked: true, note: "回读原包并核验对账" };
+  const full = await post(releasePath, { ...approve, batch_id: baseline.batch_id, base_release_id: null });
+
+  const uri = "/api/v1/catalog/udi/lookup?di=";
+  const oldArchive = "/api/v1/catalog/archive/udi/nmpa/" + confirmation.systemId;
+  const cookie = (await fetch(app + "/")).headers.getSetCookie().find(value => value.startsWith("__Host-orth_web_guest="))!.split(";")[0];
+  const browse = async (path: string, expected = 200, session = "") => {
+    const response = await fetch(app + path, { headers: { cookie: session } });
+    assert.equal(response.status, expected, await response.clone().text());
+    return response.json();
+  };
+  async function check(release: string, mode: "verified" | "pending_review", version: string) {
+    const result = await browse(uri + candidate.di, 200, cookie);
+    const [hit] = result.items;
+    assert.equal(result.release_id, release);
+    assert.equal(hit.device.version, version);
+    assert.equal(hit.association_status, mode);
+    assert.equal(hit.associations.length, mode === "verified" ? 1 : 0);
+    if (mode === "verified") {
+      assert.deepEqual(hit.associations[0].nhsa_27, [candidate.nhsa_27]);
+      assert.equal(hit.associations[0].component_prices.find((price: { price_id: string }) =>
+        price.price_id === candidate.component_price_id).amount, "2600.00");
+    }
+    const old = await browse(oldArchive, 200, cookie);
+    assert.equal(old.object.system_id, hit.system_id);
+    assert.deepEqual(old.authority_records.nmpa[0], hit.device);
+    const direct = await browse("/api/v1/catalog/quotes/" + candidate.component_price_id);
+    assert.match(direct.attachment.location, /AA9734/);
+    const legacy = await browse("/api/v1/prices/" + candidate.legacy_price_id);
+    assert.equal(legacy.price_id, candidate.legacy_price_id);
+  }
+  await check(full.release_id, "verified", "6");
+  await browse(uri + "26941397814932", 401, cookie);
+  const carton = await browse(uri + "26941397814932");
+  assert.equal(carton.items[0].matched_kind, "package");
+  assert.equal(carton.items[0].device.packages[1].child_di, "16941397814935");
+
+  const next = { ...approve, batch_id: update.batch_id, base_release_id: full.release_id };
+  const dayRelease = await post(releasePath, next);
+  await check(dayRelease.release_id, "pending_review", "7");
+  await post(releasePath + "/rollback", { ...approve, target_release_id: full.release_id, current_release_id: dayRelease.release_id });
+  await check(full.release_id, "verified", "6");
+  assert.equal((await post(releasePath, next)).release_id, dayRelease.release_id);
+  await check(dayRelease.release_id, "pending_review", "7");
+});

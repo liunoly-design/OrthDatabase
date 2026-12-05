@@ -84,6 +84,7 @@ Page({
     mode: /** @type {Mode} */ ("home"),
     keyword: "",
     activeQuery: "",
+    udiSample: false,
     udiResult: /** @type {UdiSourceLookup | null} */ (null),
     priceId: "",
     key: { namespace: "", value: "" },
@@ -106,10 +107,10 @@ Page({
   },
 
   onLoad(options) {
-    const { mode, kind, namespace, value, price_id, di } = options ?? {};
+    const { mode, kind, namespace, value, price_id, di, scope } = options ?? {};
     if (mode === "udi") {
       const keyword = di?.trim() ?? "";
-      this.setData({ mode, keyword });
+      this.setData({ mode, keyword, udiSample: scope === "sample" });
       if (keyword) this.lookupUdi(keyword);
     } else if (mode === "systems" || mode === "products") {
       this.setData({ mode });
@@ -139,12 +140,14 @@ Page({
     this.setData({ loading: true });
     try {
       /** @type {UdiSourceLookup | null} */
-      const result = await requestCatalog("/udi/lookup?" + queryString({ scope: "sample", di }));
+      const result = await requestCatalog("/udi/lookup?" + queryString(this.data.udiSample ? { scope: "sample", di } : { di }));
       if (!result) throw new Error("UDI 查询不可用");
       this.setData({ udiResult: result });
     } catch (error) {
       if (error instanceof Error && "status" in error && error.status === 400) {
         this.setData({ empty: "DI 格式有误。请输入完整的器械主 DI 或包装 DI。" });
+      } else if (error instanceof Error && "status" in error && error.status === 401) {
+        this.setData({ error: "游客档案额度已用完。请在网页版登录后继续查看。" });
       } else {
         this.setData({ error: "暂时无法查询国家 UDI。" });
       }

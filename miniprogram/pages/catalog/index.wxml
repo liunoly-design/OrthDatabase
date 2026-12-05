@@ -33,18 +33,17 @@
       <input id="udi-di" name="di" type="text" value="{{keyword}}" maxlength="-1"
         placeholder="输入器械主 DI 或包装 DI" disabled="{{loading}}" />
       <button class="primary" form-type="submit" disabled="{{loading}}">查询</button>
-      <view class="muted udi-scope">查询范围为已发布的国家药监局数据样例。</view>
+      <view wx:if="{{udiSample}}" class="muted udi-scope">查询范围为已发布的国家药监局数据样例。</view>
     </form>
     <block wx:if="{{udiResult}}">
       <view wx:if="{{udiResult.release_id}}" class="muted" id="udi-release">来源发布版本 {{udiResult.release_id}}</view>
       <view wx:if="{{udiResult.status === 'not_found'}}" class="state state-info" id="udi-not-found">
-        {{udiResult.release_id ? '已发布样例中没有匹配的 DI。请核对完整标识。' : '暂无已发布的国家 UDI 样例。'}}
+        {{udiSample ? (udiResult.release_id ? '已发布样例中没有匹配的 DI。请核对完整标识。' : '暂无已发布的国家 UDI 样例。') : '已发布的国家 UDI 资料中没有匹配的 DI。请核对完整标识。'}}
       </view>
       <block wx:else>
         <view wx:if="{{udiResult.status === 'ambiguous'}}" class="state state-warning" id="udi-ambiguous">
           同一 DI 命中 {{udiResult.items.length}} 条官方记录。请核对各条记录的产品、包装层级和出处。
         </view>
-        <view class="muted udi-scope">当前样例查询暂无可用的已核验跨库关联。</view>
         <view wx:for="{{udiResult.items}}" wx:for-item="hit" wx:key="record_key" class="card udi-record">
           <view class="title">{{hit.device.product_name}}</view>
           <view>{{hit.matched_kind === 'device' ? '命中器械主 DI' : '命中包装 DI'}} <text user-select>{{hit.matched_di}}</text></view>
@@ -62,6 +61,7 @@
           <view>公开版本 {{hit.device.version}}</view>
           <view>版本发布日期 {{hit.device.version_date || '—'}}</view>
           <view>版本状态 {{hit.device.version_status || '—'}}</view>
+          <view wx:if="{{hit.device.retirement_date}}">退市日期 {{hit.device.retirement_date}}</view>
           <view>纠错序号 {{hit.correction_order}}</view>
           <view class="section-title">上级包装</view>
           <view wx:if="{{!hit.device.packages.length}}" class="muted">未登记上级包装</view>
@@ -74,6 +74,18 @@
           <view>{{hit.device.source.title}}</view>
           <view class="muted">{{hit.device.source.location}}</view>
           <button class="udi-source" size="mini" data-url="{{hit.device.source.url}}" bindtap="copyUdiSource">复制官方来源链接</button>
+          <view class="muted udi-scope">{{hit.association_status === 'verified' ? '跨库证据已核验' : hit.association_status === 'pending_review' ? '跨库关联待核验' : '暂无可用的已核验跨库关联'}}</view>
+          <view wx:for="{{hit.reported_nhsa_27}}" wx:for-item="reported" wx:key="*this">药监档案填报医保码 {{reported}}</view>
+          <view wx:for="{{hit.associations}}" wx:for-item="association" wx:key="specification">
+            <view class="section-title">已核验品规与部件报价</view>
+            <button size="mini" data-kind="product_spec" data-namespace="{{association.specification.key.namespace}}"
+              data-value="{{association.specification.key.value}}" bindtap="openProduct">查看品规档案</button>
+            <view wx:for="{{association.nhsa_27}}" wx:for-item="code" wx:key="*this">医保 27 位码 {{code}}</view>
+            <view wx:for="{{association.component_prices}}" wx:for-item="quote" wx:key="price_id">
+              <view>部件计价 · {{quote.price_type}} · {{quote.amount}} 元 · {{quote.unit || '计价单位未披露'}}</view>
+              <button id="udi-quote-{{quote.price_id}}" size="mini" data-price-id="{{quote.price_id}}" bindtap="openPrice">查看原价 {{quote.price_id}}</button>
+            </view>
+          </view>
         </view>
       </block>
     </block>

@@ -26,7 +26,13 @@ const blockedNotes: Record<string, string> = {
 };
 type Loaded<T> = { path: string; version: number; data?: T; error?: string };
 
-async function request<T>(path: string, signal?: AbortSignal, body?: object): Promise<T> {
+async function udiOriginPath(scope: "sample" | "production", recordId: string) {
+  const [batch, part, ordinal] = recordId.split(".");
+  return scope === "production" ? `/ops/udi/data/source-releases/batches/${batch}/rows/${part}/${ordinal}`
+    : "/ops/udi#record=" + recordId;
+}
+
+function request<T>(path: string, signal?: AbortSignal, body?: object): Promise<T> {
   const response = await fetch(path, { signal, ...(body ? {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
   } : {}) });
@@ -138,10 +144,10 @@ function Review({ item, direction, refresh }: { item: AssociationMatter; directi
       type={item.udi_source_review.status === "pending" ? "warning" : "info"}
       title={item.udi_source_review.status === "pending" ? "当前 UDI 来源版本待复核" : "当前 UDI 来源版本已核验"}
       description={<Space wrap>
-        <a href={"/ops/udi#record=" + item.udi_source_review.record_id}>核对 UDI 来源记录</a>
-        <span>{item.udi_source_review.source.location}</span>
+        {item.udi_source_review.record_id && <a href={udiOriginPath(item.udi_source_review.scope, item.udi_source_review.record_id)}>核对 UDI 来源记录</a>}
+        <span>{item.udi_source_review.source?.location ?? "当前来源版本未包含该设备记录"}</span>
         {item.udi_source_review.matches?.filter(match => match.record_id !== item.udi_source_review?.record_id).map(match =>
-          <a key={match.record_key} href={"/ops/udi#record=" + match.record_id}>
+          <a key={match.record_key} href={udiOriginPath(item.udi_source_review!.scope, match.record_id)}>
             {match.matched_kind === "package" ? "同码包装" : "同码器械"} · {match.source.location}
           </a>)}
       </Space>} />}

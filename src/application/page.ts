@@ -29,6 +29,7 @@ export function catalogSearchHeader(path?: string) {
   <div class="site-header-inner">
     <a class="wordmark" href="/"><img src="${assets}/english-short-light.svg" width="84" height="38" alt="Jie Lab"></a>
     <a class="site-name" href="/catalog/search">骨科集采查价</a>
+    <a class="site-account-link" href="/catalog/udi">查国家 UDI</a>
     <a class="site-account-link" href="/catalog/provincial-prices">省级价格</a>
     <div id="catalog-search-header" class="catalog-search-header-actions">
       <a class="site-account-link" href="/register${next}">注册</a><a class="site-account-link" href="/login${next}">登录</a>

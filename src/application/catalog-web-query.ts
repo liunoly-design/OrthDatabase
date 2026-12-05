@@ -166,27 +166,27 @@ const objectProjection = (kind: WebObjectKind, from: string) => {
 `;
 };
 
-const udiProjection = (from = "orth_catalog.udi_v1", streamed = false) => `
+const udiProjection = (from = "(SELECT * FROM orth_catalog.udi_effective_v1 WHERE NOT streamed)") => `
   SELECT 'udi'::text AS kind, 'nmpa'::text AS namespace, system_id AS value,
     jsonb_build_object('name', business->>'product_name', 'status', jsonb_build_object('kind','unknown')) AS snapshot,
     system_id, business->>'model_specification' AS specification, business->>'model_specification' AS original_specification,
     NULL::text AS governed_specification, NULL::jsonb AS insurance_classification, ARRAY[]::text[] AS historical_insurance,
-    ${streamed ? `ARRAY(SELECT DISTINCT link.code FROM orth_catalog.identifier_stream_link_v1 link
-      WHERE link.di = u.di AND link.system_id = u.system_id ORDER BY link.code)` : "ARRAY[]::text[]"} AS observed_insurance,
-    ${streamed ? "true" : "false"} AS streamed,
-    business AS udi, NULL::text AS alias_id,
+    CASE WHEN u.streamed THEN ARRAY(SELECT DISTINCT link.code FROM orth_catalog.identifier_stream_link_v1 link
+      WHERE link.di = u.di AND link.system_id = u.system_id ORDER BY link.code) ELSE ARRAY[]::text[] END AS observed_insurance,
+    u.streamed, business AS udi, u.alias_id,
     NULL::text AS category, business->>'registrant' AS enterprise, '医疗器械注册人' AS enterprise_role,
     business->>'registrant' AS registrant, NULL::text AS certificate_name, business->>'registration' AS certificate_number,
     NULL::jsonb AS identity_evidence, NULL::jsonb AS certificate_evidence,
     ${reviewedIdentity("'udi'", "'nmpa'", "u.system_id")} AS reviewed
   FROM ${from} u
-  WHERE NOT EXISTS (SELECT 1 FROM orth_catalog.code_association_v1 a WHERE a.udi_id=u.system_id)
+  WHERE u.streamed OR NOT EXISTS (SELECT 1 FROM orth_catalog.code_association_v1 a WHERE a.udi_id=u.system_id)
 `;
 const objects = [...objectSources.map(([kind, view]) => objectProjection(kind, view)), udiProjection()].join(" UNION ALL ");
 const insuranceCode = /^C[0-9]{26}$/;
 const udiRecordId = /^udi_[a-f0-9]{32}$/;
 const archiveStream = (filter: string) =>
-  udiProjection(`(SELECT * FROM orth_catalog.udi_stream_v1 WHERE ${filter})`, true);
+  udiProjection(`(SELECT * FROM orth_catalog.udi_effective_v1 WHERE streamed AND (${filter}))`);
+const streamId = (p: string) => `(system_id = ${p} OR alias_id = ${p})`;
 const streamDi = (p: string) => `(di = ${p} OR package_dis @> ARRAY[${p}])`;
 const streamInsurance = (p: string) => `di IN (
   SELECT link.di FROM orth_catalog.identifier_stream_link_v1 link WHERE link.code = ${p}
@@ -475,10 +475,10 @@ export async function searchWebCatalog(db: Db, filters: WebFilters, date: string
   const id = fieldParameters.get("system_id");
   const di = fieldParameters.get("di");
   const insurance = fieldParameters.get("insurance");
-  const pointQuery = id && udiRecordId.test(fields.system_id!) ? `system_id = ${id}`
+  const pointQuery = id && udiRecordId.test(fields.system_id!) ? streamId(id)
     : di && udiIdentifier.test(fields.di!) ? streamDi(di)
     : insurance && insuranceCode.test(fields.insurance!) ? streamInsurance(insurance)
-    : udiRecordId.test(keyword) ? "system_id = $3"
+    : udiRecordId.test(keyword) ? streamId("$3")
     : insuranceCode.test(keyword) ? streamInsurance("$3::text")
     : udiIdentifier.test(keyword) ? streamDi("$3::text") : null;
   const { rows: selected, previous, next } = await objectPage(db, constraints.join(" AND "), parameters, filters,
@@ -493,7 +493,7 @@ export async function searchWebCatalog(db: Db, filters: WebFilters, date: string
   const insuranceArchive = kind !== "system" && insuranceCode.test(exactCode) && (await db.query(`
     SELECT 1 FROM orth_catalog.nhsa_observation_v1 WHERE code = $1
     UNION ALL
-    SELECT 1 FROM orth_catalog.udi_nhsa_observation_v1 WHERE code = $1
+    SELECT 1 FROM orth_catalog.udi_effective_nhsa($1)
     LIMIT 1
   `, [exactCode])).rowCount;
   return {
@@ -606,13 +606,15 @@ async function exactObject(db: Db, kind: WebObjectKind, namespace: string, value
   if (!view && kind !== "udi") return null;
   const isUdi = kind === "udi" && namespace === "nmpa";
   const source = view ? objectProjection(kind, view) : isUdi
-    ? [udiProjection(), archiveStream("system_id = $2"), objectProjection("product_spec", "catalog_specification_v1")].join(" UNION ALL ")
+    ? [udiProjection(), archiveStream(streamId("$2")), objectProjection("product_spec", "catalog_specification_v1")].join(" UNION ALL ")
     : udiProjection();
   const { rows: [object] } = await db.query<ObjectRow>(`
     SELECT object.* ${date ? `, ${historicalRegistrations("$4::text")} AS matched_old_registrations` : ""}
     FROM (${source}) AS object
     ${date ? `CROSS JOIN LATERAL (SELECT ${registrationValues("$4::text")} AS registration) AS current_codes` : ""}
     WHERE (kind, namespace, value) = ($3, $1, $2) ${isUdi && allowAlias ? "OR alias_id = $2" : ""}
+    ORDER BY (kind = $3) DESC, (value = $2) DESC
+    LIMIT 1
   `, date ? [namespace, value, kind, date] : [namespace, value, kind]);
   return object ?? null;
 }
@@ -801,7 +803,7 @@ export async function webEntityArchive(db: Db, kind: WebEntityKind, value: strin
       SELECT business FROM (
         SELECT 0 AS priority, business, reviewed_at, batch_id, ordinal FROM orth_catalog.nhsa_observation_v1 WHERE code = $1
         UNION ALL
-        SELECT 1 AS priority, business, reviewed_at, batch_id, ordinal FROM orth_catalog.udi_nhsa_observation_v1 WHERE code = $1
+        SELECT 1 AS priority, business, reviewed_at, batch_id, ordinal FROM orth_catalog.udi_effective_nhsa($1)
       ) source_rows
       ORDER BY priority, reviewed_at DESC, batch_id, ordinal LIMIT 20
     `, [value])).rows.map(row => row.business)

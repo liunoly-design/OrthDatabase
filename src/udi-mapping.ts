@@ -115,6 +115,8 @@ export function mapUdiDevice(raw: unknown, location: string, source: WebSource,
     manufacturer_reference: field(device, "cphhhbh"), nmpa_classification_code: field(device, "flbm"),
     registrant_credit_code: field(device, "tyshxydm"), di_publication_date: field(device, "cpbsfbrq"),
     version_date: field(device, "versionTime"), version_status: field(device, "versionStauts"),
+    ...(archive ? { correction, correction_date: field(device, "correctionTime"),
+      retirement_date: field(device, "tsrq") } : {}),
     source
   } : null;
   return { raw, location, business, issues, versionOrder, correctionOrder };

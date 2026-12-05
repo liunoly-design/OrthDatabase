@@ -11,7 +11,7 @@ import {
 import type { UdiArchiveInput, UdiXmlHeader, UdiXmlRow } from "./udi-source-archive.ts";
 
 const sourceTitle = "国家药监局 UDI 数据发布包";
-export const fullUdiMapping = udiMapping + "+nmpa-xml/1";
+export const fullUdiMapping = udiMapping + "+nmpa-xml/2";
 const maxPartBytes = 128 * 1024 * 1024;
 const fullByteLimit = 32 * 1024 * 1024 * 1024;
 const dailyByteLimit = 256 * 1024 * 1024;
@@ -117,7 +117,7 @@ function indexedRow({ raw, ordinal, repairs }: UdiXmlRow, member: string, part: 
     version_order: result.versionOrder, correction_order: result.correctionOrder,
     fingerprint: sha256(JSON.stringify([sortedFields(raw), repairs])),
     association_basis: sha256(JSON.stringify(associationFields.map(key => sortedFields(raw[key])))),
-    business: source ? business : null, di: result.business?.di ?? null,
+    business: source ? business : null, di: result.business?.di ?? (typeof raw.zxxsdycpbs === "string" ? raw.zxxsdycpbs : null),
     package_dis: result.business?.packages.map(row => row.di) ?? [],
     reported_insurance: typeof raw.ybbm === "string" ? raw.ybbm : "",
     issues: result.issues, repairs: hasRepairs ? repairs : null

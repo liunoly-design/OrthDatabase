@@ -107,7 +107,7 @@ test("Web 和微信小程序经同一公开 API 查询国家 UDI，并保留独�
   await web("/catalog/archive/udi/nmpa/" + system_id + "?tab=udi", "公开版本", document => {
     const registry = [...document.querySelectorAll(".catalog-registry-record")]
       .find(record => record.textContent.includes("公开版本"));
-    assert.match(registry?.textContent ?? "", /06921814258644.*公开版本6.*C25810125/s);
+    assert.match(registry?.textContent ?? "", /06921814258644.*C25810125.*公开版本6/s);
     assert.doesNotMatch(document.body.textContent, /命中器械主 DI|来源发布版本/);
   });
 
@@ -128,7 +128,7 @@ test("Web 和微信小程序经同一公开 API 查询国家 UDI，并保留独�
     assert.ok(template.match(/<navigator id="udi-entry"[^>]+>/)?.[0].includes(`url="${miniEntry}"`));
     assert.ok(home.querySelector("#systems-entry"));
     assert.ok(home.querySelector("#products-entry"));
-    const { view } = await open(miniEntry!);
+    const { view } = await open(miniEntry + "&scope=sample");
     const form = view.querySelector("#udi-search");
     assert.ok(form);
     async function check(di: string, marker: string, values: string[], sourceUrl?: string, records = 1) {
@@ -156,7 +156,7 @@ test("Web 和微信小程序经同一公开 API 查询国家 UDI，并保留独�
         await settle();
         assert.equal(copied.at(-1), sourceUrl);
       }
-      await web(webRoute + "?" + new URLSearchParams({ di }), marker, (document, requests) => {
+      await web(webRoute + "?" + new URLSearchParams({ scope: "sample", di }), marker, (document, requests) => {
         assert.deepEqual(requests, [apiPath]);
         assert.equal(document.querySelector<HTMLInputElement>("#udi-di")?.value, di);
         assert.equal(document.querySelectorAll(".catalog-udi-records article").length, records);

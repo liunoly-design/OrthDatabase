@@ -1,3 +1,4 @@
+import type { UdiSourceAssociation } from "./udi-source-association-v1.d.ts";
 import type { WebNmpaRecord } from "./catalog-web-v1.d.ts";
 
 export type UdiSourceOutcome = "added" | "changed" | "duplicate" | "older" | "conflict" | "failed";
@@ -30,8 +31,12 @@ export interface UdiSourceItem {
   device: WebNmpaRecord;
   reported_nhsa_27: string[];
   correction_order: number;
+  association_status: "verified" | "pending_review" | "unlinked";
+  associations: UdiSourceAssociation[];
 }
-export interface UdiSourceLookup<Scope extends "sample" | "production" = "sample"> {
+export type UdiSourceScope = "effective" | "sample" | "production";
+
+export interface UdiSourceLookup<Scope extends UdiSourceScope = UdiSourceScope> {
   contract_version: 1;
   scope: Scope;
   release_id: string | null;

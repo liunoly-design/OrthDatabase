@@ -314,7 +314,9 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
   router.all(/^\/(nhsa|udi|associations|master|options|materials|policies|file-index|replay|feedback)\/data\/([a-z0-9._/-]{1,150})$/, async (req, res) => {
     const [source, path] = [req.params[0], req.params[1]];
     const isNhsa = source === "nhsa";
-    const replayFile = source === "replay" && path.startsWith("stream/") && path.includes("/files/");
+    const archiveDownload = (source === "replay" && path.startsWith("stream/") && path.includes("/files/")) ||
+      (source === "udi" && path.startsWith("source-releases/batches/") && path.endsWith("/archive"));
+    const udiSource = source === "udi" && (path === "source-releases" || path.startsWith("source-releases/"));
     const allowed = isNhsa
       ? /^(batches(?:\/[a-f0-9-]{36}(?:\/(?:original|confirm|readback))?)?|records(?:\/[a-f0-9-]{36}\.\d{1,7})?|facets|preflight)$/
       : source === "feedback" ? /^items(?:\/[a-f0-9-]{36}(?:\/status)?)?$/
@@ -325,13 +327,16 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
       : source === "policies" ? /^versions(?:\/[a-f0-9-]{36}(?:\/(?:convert|publish|assessment|withdraw|original|attachments\/[a-f0-9-]{36}))?)?$/
       : source === "materials" ? /^(?:targets(?:\/(?:hc|udi)_[a-f0-9]{32})?|submissions(?:\/[a-f0-9-]{36}\/(?:publish|reject|file))?)$/
       : source === "associations" ? /^matters(?:\/(?:hc|raw|udi)_[a-f0-9]{32}(?:\/decision)?)?$/
+      : udiSource ? /^source-releases(?:\/(?:head|history|preview|rollback|versions\/[a-f0-9-]{36}|batches(?:\/[a-f0-9-]{36}(?:\/(?:rows(?:\/\d{1,5}\/\d{1,6})?|origins\/\d{1,18}\/archive))?)?))?$/
       : /^(batches(?:\/[a-f0-9-]{36}(?:\/(?:original|archive))?)?|records(?:\/[a-f0-9-]{36}\.\d{1,6}(?:\/confirm)?)?|facets|preflight|originals\/[a-f0-9]{64})$/;
     if (!allowed.test(path)) { res.sendStatus(404); return; }
     const policyPost = source === "policies" && (path === "versions"
       ? req.method === "POST" : /\/(?:convert|assessment|withdraw)$/.test(path));
     const indexPost = source === "file-index" && (path.endsWith("/run") || (path === "collected" && req.method === "POST"));
     const feedbackPost = source === "feedback" && path.endsWith("/status");
-    const post = feedbackPost || indexPost || policyPost || path === "submissions" || path.endsWith("/reject") || path === "preflight" || path.endsWith("/confirm") || path.endsWith("/readback") || path.endsWith("/decision") || path.endsWith("/publish");
+    const sourcePost = udiSource && (path.endsWith("/preview") || path.endsWith("/rollback") ||
+      (path === "source-releases" && req.method === "POST"));
+    const post = sourcePost || feedbackPost || indexPost || policyPost || path === "submissions" || path.endsWith("/reject") || path === "preflight" || path.endsWith("/confirm") || path.endsWith("/readback") || path.endsWith("/decision") || path.endsWith("/publish");
     const put = path.startsWith("originals/");
     const method = req.method;
     if (post ? method !== "POST" : put ? method !== "PUT" : !["GET", "HEAD"].includes(method)) {
@@ -345,7 +350,7 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
     if (authorization) headers.set("authorization", authorization);
     if (contentType) headers.set("content-type", contentType);
     const download = new AbortController();
-    if (replayFile) {
+    if (archiveDownload) {
       res.once("close", () => download.abort());
       for (const name of ["range", "if-range"]) {
         const value = req.get(name);
@@ -356,7 +361,7 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
     const url = new URL(upstream + "/" + path, api);
     url.search = new URL(req.originalUrl, "http://operations.invalid").search;
     const request: RequestInit & { duplex?: "half" } = {
-      headers, method, redirect: "error", signal: replayFile ? download.signal : AbortSignal.timeout(put || post ? 240_000 : 30_000)
+      headers, method, redirect: "error", signal: archiveDownload ? download.signal : AbortSignal.timeout(put || post ? 240_000 : 30_000)
     };
     if (contentType) {
       request.body = Readable.toWeb(req) as ReadableStream<Uint8Array>;
@@ -367,7 +372,7 @@ export function createOperationsWeb(api: URL, applicationOrigin?: URL) {
       const value = response.headers.get(name);
       if (value) res.set(name, value);
     }
-    if (replayFile) {
+    if (archiveDownload) {
       for (const name of ["accept-ranges", "content-range", "content-length", "etag", "last-modified"]) {
         const value = response.headers.get(name);
         if (value) res.set(name, value);

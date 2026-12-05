@@ -136,8 +136,8 @@ export interface AssociationMatter extends AssociationQueueItem {
   revision: string;
   applicationPath: string | null;
   udi_source_review: {
-    scope: "sample"; release_id: string; record_key: string; record_id: string;
-    source: WebNmpaRecord["source"]; status: "published" | "pending";
+    scope: "sample" | "production"; release_id: string; record_key: string; record_id: string | null;
+    source: WebNmpaRecord["source"] | null; status: "published" | "pending";
     matches: {
       record_key: string; record_id: string; matched_kind: "device" | "package"; source: WebNmpaRecord["source"];
     }[] | null;
@@ -260,7 +260,8 @@ async function queue(pool: Pool, direction: AssociationDirection, status: string
     ), matched AS MATERIALIZED (
       SELECT m.id,m.name,m.model,m.specification,m.code,m.dis,m.status,s.status AS udi_source_status
       FROM ${matters} m LEFT JOIN bindings b USING(id)
-      LEFT JOIN ${udiSourceStatus} s ON s.matter_id=m.id AND s.scope='sample'
+      LEFT JOIN ${udiSourceStatus} s ON s.matter_id=m.id AND s.scope=CASE WHEN EXISTS (SELECT FROM orth_catalog.udi_source_head_v1 WHERE scope='production')
+        THEN 'production' ELSE 'sample' END
       WHERE CASE WHEN $1='nhsa' THEN m.nhsa ELSE cardinality(m.udi_ids)>0 END
         AND ($2='' OR m.status=$2 OR ($2='pending' AND s.status='pending'))
         AND CASE WHEN $5<>'' THEN ${focusMatch("$5")} ELSE true END
@@ -335,7 +336,8 @@ async function readMatter(pool: Pool, id: string): Promise<AssociationMatter | n
   const { rows: [m] } = await pool.query<AssociationQueueItem & Pick<AssociationMatter, "udi_source_review"> & { revision: string; udi_ids: string[] }>(
     `SELECT m.id,m.name,m.model,m.specification,m.code,m.dis,m.status,m.revision,m.udi_ids,
       s.status AS udi_source_status, to_jsonb(s) - 'matter_id' AS udi_source_review
-      FROM ${matters} m LEFT JOIN ${udiSourceStatus} s ON s.matter_id=m.id AND s.scope='sample' WHERE m.id=$1`, [id]);
+      FROM ${matters} m LEFT JOIN ${udiSourceStatus} s ON s.matter_id=m.id AND s.scope=CASE WHEN EXISTS (SELECT FROM orth_catalog.udi_source_head_v1 WHERE scope='production')
+        THEN 'production' ELSE 'sample' END WHERE m.id=$1`, [id]);
   if (!m) return null;
   const { udi_ids, ...summary } = m;
   const c = id.startsWith("hc_") ? await findCatalog(pool, id) : undefined;

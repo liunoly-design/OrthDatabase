@@ -83,7 +83,7 @@ test("从已发布湖南原价的 007 库升级，重复执行目录迁移各登
       "046-nhsa-monthly-preflight.sql",
       "047-stream-intake.sql",
       "048-udi-nhsa27-stream.sql",
-      "050-provincial-prices.sql", "051-udi-source-sample.sql", "052-udi-source-production.sql", "053-udi-source-association.sql"]);
+      "050-provincial-prices.sql", "051-udi-source-sample.sql", "052-udi-source-production.sql", "053-udi-source-association.sql", "054-udi-effective-source.sql"]);
   assert.deepEqual((await application.pool.query(
     "SELECT account_id,created_at,display_name FROM orth_app.account")).rows,
   [{ ...existingAccount, display_name: "应用用户" }]);

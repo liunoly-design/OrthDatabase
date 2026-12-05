@@ -8,7 +8,10 @@ const renamedMigrations = [
   ["009-collection-monitor.sql", "023-collection-monitor.sql"],
   ["010-survey-ledger.sql", "024-survey-ledger.sql"],
   ["011-monitor-reconciliation.sql", "025-monitor-reconciliation.sql"],
-  ["012-survey-notices.sql", "026-survey-notices.sql"]
+  ["012-survey-notices.sql", "026-survey-notices.sql"],
+  ["021-udi-source-sample.sql", "051-udi-source-sample.sql"],
+  ["022-udi-source-production.sql", "052-udi-source-production.sql"],
+  ["023-udi-source-association.sql", "053-udi-source-association.sql"]
 ];
 const pool = connect("DATABASE_URL");
 const client = await pool.connect();
@@ -45,7 +48,7 @@ try {
     "046-nhsa-monthly-preflight.sql",
     "047-stream-intake.sql",
     "048-udi-nhsa27-stream.sql",
-    "050-provincial-prices.sql", "051-udi-source-sample.sql", "052-udi-source-production.sql", "053-udi-source-association.sql"]) {
+    "050-provincial-prices.sql", "051-udi-source-sample.sql", "052-udi-source-production.sql", "053-udi-source-association.sql", "054-udi-effective-source.sql"]) {
     if (applied.has(filename)) continue;
     const sql = await readFile(new URL(`../db/${filename}`, import.meta.url), "utf8");
     await client.query(sql);

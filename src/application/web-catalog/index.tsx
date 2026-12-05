@@ -703,11 +703,16 @@ function UdiDossier({ records, object }: { records?: WebNmpaRecord[]; object?: W
   </>} />;
 }
 
-function UdiLookupResult({ di }: { di: string }) {
-  const query = new URLSearchParams({ scope: "sample", di });
+const udiAssociationLabels = {
+  verified: "跨库证据已核验", pending_review: "跨库关联待核验", unlinked: "暂无可用的已核验跨库关联"
+};
+
+function UdiLookupResult({ di, sample }: { di: string; sample: boolean }) {
+  const query = new URLSearchParams(sample ? { scope: "sample", di } : { di });
   const result = usePublicData<UdiSourceLookup>(pathWith("/api/v1/catalog/udi/lookup", query));
   if (result.error === 400) return <StateMessage><Alert type="warning" showIcon
     title="DI 格式有误" description="请输入完整的器械主 DI 或包装 DI。" /></StateMessage>;
+  if (result.error === 401) return <ArchiveState error={result.error} retry={result.retry} />;
   if (result.error) return <StateMessage><Alert type="error" showIcon title="暂时无法查询国家 UDI"
     action={<Button onClick={result.retry}>重试</Button>} /></StateMessage>;
   if (!result.data) return <StateMessage><p role="status">正在查询国家 UDI…</p></StateMessage>;
@@ -715,16 +720,27 @@ function UdiLookupResult({ di }: { di: string }) {
   return <section className="catalog-results" aria-label="国家 UDI 查询结果">
     {release_id && <p className="catalog-muted">来源发布版本 <code className="catalog-mono">{release_id}</code></p>}
     {status === "not_found" ? <StateMessage><Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
-      description={release_id ? "已发布样例中没有匹配的 DI。请核对完整标识。" : "暂无已发布的国家 UDI 样例。"} /></StateMessage>
+      description={sample ? (release_id ? "已发布样例中没有匹配的 DI。请核对完整标识。" : "暂无已发布的国家 UDI 样例。")
+        : "已发布的国家 UDI 资料中没有匹配的 DI。请核对完整标识。"} /></StateMessage>
       : <>
         {status === "ambiguous" && <Alert type="warning" showIcon title={`同一 DI 命中 ${items.length} 条官方记录`}
           description="请核对各条记录的产品、包装层级和出处。" />}
-        <p className="catalog-muted">当前样例查询暂无可用的已核验跨库关联。</p>
         <div className="catalog-panel catalog-identity catalog-udi-records">
           {items.map(hit => <div key={hit.record_key}>
             <h2>{hit.device.product_name}</h2>
             <p><Tag>{hit.matched_kind === "device" ? "命中器械主 DI" : "命中包装 DI"}</Tag><code>{hit.matched_di}</code></p>
             <UdiDossier records={[hit.device]} />
+            <p className="catalog-muted">{udiAssociationLabels[hit.association_status]}</p>
+            {!!hit.reported_nhsa_27.length && <p>药监档案填报医保码 {hit.reported_nhsa_27.join("、")}</p>}
+            {hit.associations.map(association => <section key={association.specification.href}>
+              <h3>已核验品规与部件报价</h3>
+              <a href={association.specification.href}>查看品规档案</a>
+              <p>医保 27 位码 {association.nhsa_27.join("、")}</p>
+              {association.component_prices.map(quote => <p key={quote.price_id}>
+                部件计价 · {quote.price_type} · {quote.amount} 元{quote.unit ? ` · ${quote.unit}` : " · 计价单位未披露"}
+                {" · "}<a href={quote.href}>查看原价 {quote.price_id}</a>
+              </p>)}
+            </section>)}
           </div>)}
         </div>
       </>}
@@ -733,12 +749,14 @@ function UdiLookupResult({ di }: { di: string }) {
 
 function UdiLookupPage() {
   const di = locationParams.get("di")?.trim();
+  const sample = locationParams.get("scope") === "sample";
   return <>
     <section className="catalog-query-hero">
       <h1>国家 UDI 查询</h1>
     </section>
     <section className="catalog-panel catalog-search-panel" aria-label="DI 查询条件">
       <form action={udiPath} method="get" role="search">
+        {sample && <input type="hidden" name="scope" value="sample" />}
         <div className="catalog-keyword-line">
           <div className="catalog-udi-field">
             <label htmlFor="udi-di">完整 DI</label>
@@ -748,9 +766,9 @@ function UdiLookupPage() {
           <Button type="primary" htmlType="submit">查询</Button>
         </div>
       </form>
-      <p className="catalog-muted">查询范围为已发布的国家药监局数据样例。</p>
+      {sample && <p className="catalog-muted">查询范围为已发布的国家药监局数据样例。</p>}
     </section>
-    {di ? <UdiLookupResult di={di} /> : locationParams.has("di") &&
+    {di ? <UdiLookupResult di={di} sample={sample} /> : locationParams.has("di") &&
       <StateMessage><Alert type="warning" showIcon title="请输入完整 DI" /></StateMessage>}
   </>;
 }
