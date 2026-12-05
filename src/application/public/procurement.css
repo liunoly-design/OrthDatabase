@@ -123,3 +123,20 @@
   .procurement-map { display: block; margin: 0; }
   .procurement-map-grid { grid-template-rows: repeat(8, minmax(2.5rem, auto)); }
 }
+
+.procurement-reductions { margin-block-start: 1rem; padding-block-start: 1rem; border-block-start: 1px solid var(--color-border-secondary); }
+.procurement-reductions h4, .procurement-reduction-group h5 { margin: 0; font-size: 1rem; }
+.procurement-reduction-group { margin-block: .75rem; padding: .75rem; background: var(--color-bg-layout); border-radius: .5rem; }
+.procurement-reduction-stats, .procurement-reduction-sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .75rem;
+}
+.procurement-reduction-stats dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.procurement-reduction-stats dt, .procurement-reduction-gaps { color: var(--color-text-secondary); }
+.procurement-reduction-pairs, .procurement-reduction-gaps { margin-block: .5rem; padding-inline-start: 1.25rem; }
+.procurement-reduction-pairs li + li { border-block-start: 1px solid var(--color-border-secondary); }
+.procurement-reduction-source { padding: .6rem; background: var(--color-bg-container); border-radius: .4rem; }
+.procurement-reduction-source p { margin-block: 0 .35rem; }
+.procurement-reduction-source ul { margin-block: 0; padding-inline-start: 0; list-style: none; }
+.procurement-reduction-source li { padding-block: .3rem; }

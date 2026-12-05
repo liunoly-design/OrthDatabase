@@ -1,3 +1,4 @@
+import type { ProcurementReductionResponse } from "../../contracts/procurement-reduction-v1.d.ts";
 import type {
   ProcurementEvent, ProcurementExecutionResponse, ProcurementExecutionScope, ProcurementExecutionStatus,
   ProcurementTimelineEvent
@@ -6,6 +7,7 @@ import { escapeHtml as h } from "../http.ts";
 import { procurementDisclosureLabels, procurementSourceLink } from "./price-card.ts";
 import type { ProcurementFilters } from "./procurement-query.ts";
 import { topics } from "./procurement-topics.ts";
+import { procurementReductionPage } from "./procurement-reduction-page.ts";
 
 export const eventLabels = {
   submission: "申报",
@@ -164,7 +166,8 @@ function regionDetail(scope: ProcurementExecutionScope, children: ProcurementExe
   </section>`;
 }
 
-export function procurementExecutionPage(data: ProcurementExecutionResponse, filters: ProcurementFilters, canViewPrices: boolean) {
+export function procurementExecutionPage(data: ProcurementExecutionResponse, filters: ProcurementFilters, canViewPrices: boolean,
+  reduction: ProcurementReductionResponse | null) {
   const { category, round_id, date, provinces, other_regions, national_prices } = data;
   const { region } = filters;
   const exact = { category, round_id, ...(filters.date && { date }) };
@@ -181,6 +184,9 @@ export function procurementExecutionPage(data: ProcurementExecutionResponse, fil
   const partial = provinces.filter(scope => !scope.has_execution_evidence && scope.local_scopes.some(child => child.has_execution_evidence)).length;
   const title = topics.find(topic => topic.category === category)?.rounds.find(([id]) => id === round_id)?.[1] ?? round_id;
   const sourceRoundTitle = data.timeline[0]?.event.round_title;
+  const regionalReduction = !!region && region !== "全国";
+  const reductionSection = reduction ? procurementReductionPage(reduction, regionalReduction ?
+    procurementUrl(exact, "#procurement-reductions") : undefined) : "";
   return `<section class="procurement-round-heading" aria-labelledby="round-title">
     <h2 id="round-title">${h(title)} <span>${h(round_id)}</span></h2>
     ${sourceRoundTitle ? `<p>${h(sourceRoundTitle)}</p>` : ""}
@@ -191,7 +197,8 @@ export function procurementExecutionPage(data: ProcurementExecutionResponse, fil
       <label>查询日（北京时间）<input name="date" type="date" value="${h(date)}" required></label>
       <button type="submit">查看该日</button>
     </form>
-    <p class="procurement-section-links"><a href="#timeline">轮次时间线</a> <a href="#regional-execution">地区执行</a></p>
+    <p class="procurement-section-links"><a href="#timeline">轮次时间线</a> <a href="#regional-execution">地区执行</a>
+      ${reduction ? '<a href="#procurement-reductions">可比降幅</a>' : ""}</p>
   </section>
   <section class="procurement-evidence" aria-labelledby="timeline">
     <h3 id="timeline">轮次时间线</h3>
@@ -201,6 +208,7 @@ export function procurementExecutionPage(data: ProcurementExecutionResponse, fil
     ${national_prices.length ? `<p>全国已入库价格
       ${national_prices.map(row => `${h(row.granularity)} ${row.price_count.toLocaleString("zh-CN")} 条`).join("、")}
       ${canViewPrices ? ` · <a href="/catalog/quotes?${h(new URLSearchParams({ round_id, region: "全国" }).toString())}">查全国已发布价格（含历史）</a>` : ""}</p>` : ""}
+    ${regionalReduction ? "" : reductionSection}
   </section>
   <section class="procurement-evidence" aria-labelledby="regional-execution">
     <h3 id="regional-execution">地区执行</h3>
@@ -221,5 +229,6 @@ export function procurementExecutionPage(data: ProcurementExecutionResponse, fil
     </div>
     ${selected ? regionDetail(selected, selectedProvince === selected ? selectedProvince.local_scopes : [], data, regionUrl, canViewPrices) :
       `<p id="region-detail">${region ? "该筛选地区暂无已收录资料。" : "选择地区查看当地公告、适用范围和公开价格。"}</p>`}
+    ${regionalReduction ? reductionSection : ""}
   </section>`;
 }
