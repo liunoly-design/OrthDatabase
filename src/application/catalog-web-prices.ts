@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import type { CatalogKey, CatalogPrice, CatalogSystem } from "../../contracts/catalog-v1.d.ts";
-import type { EvidenceReference, VerifiedProcurementScope } from "../../contracts/price-v1.d.ts";
+import type { EvidenceReference, TraumaAward, VerifiedProcurementScope } from "../../contracts/price-v1.d.ts";
 import { supplySource, supplyScope } from "../catalog-sources.ts";
 import type { ProcurementEvent } from "../../contracts/procurement-v1.d.ts";
 import type { WebCatalogPriceHistory, WebCatalogRow, WebCurrentPrices, WebCurrentQuote, WebNationalPrice, WebNationalPrices, WebObjectKind, WebPriceDetail, WebPriceHistoryRecord, WebQuote, WebSource } from "../../contracts/catalog-web-v1.d.ts";
@@ -310,7 +310,7 @@ function regionalCandidates(subject: PriceSubject, national: ReturnType<typeof n
   return [...new Map(candidates.map(candidate => [candidate.quote.price_id, candidate])).values()];
 }
 
-function priceSource(price: CatalogPrice): WebSource | null {
+export function priceSource(price: CatalogPrice): WebSource | null {
   if ("source" in price) {
     const source = price.source;
     return validHttps(source.attachment_url) && source.price_cell
@@ -344,6 +344,17 @@ function matchesLocalExecution(price: CatalogPrice, event: ProcurementEvent, awa
   return validHttps(source.attachment_url) && /^[a-f0-9]{64}$/.test(source.sha256) && !!source.price_cell &&
     award?.evidence.attachments?.some(attachment => attachment.url === source.attachment_url &&
       (!attachment.sha256 || attachment.sha256 === source.sha256)) === true;
+}
+
+export function localPricePeriods(price: CatalogPrice, applicability: CatalogApplicability,
+  awards: ProcurementEvent[], replacedOn?: string) {
+  return priceApplication(price, priceSource(price), applicability, event => matchesLocalExecution(price, event, awards),
+    false, replacedOn);
+}
+
+export function traumaPriceIdentity(trauma: TraumaAward) {
+  const { component_code, specification_code, registration, specification, model, material, manufacturer, category } = trauma;
+  return { component_code, specification_code, registration, specification, model, material, manufacturer, category };
 }
 
 function sameAmountRow(local: CatalogPrice, national: CatalogPrice) {
@@ -635,11 +646,8 @@ export async function catalogQuoteDetail(db: Db, priceId: string, preferred?: Ca
         AND (p.product_system, p.applicant) = ($5, $6)
         AND NOT EXISTS (SELECT 1 FROM orth_catalog.price_v1 AS successor WHERE successor.supersedes_price_id = p.price_id)
       ORDER BY p.effective_from, p.region, p.price_id
-    `, [price.round_id, priceId, price.region, JSON.stringify({
-      component_code: trauma.component_code, specification_code: trauma.specification_code,
-      registration: trauma.registration, specification: trauma.specification,
-      model: trauma.model, material: trauma.material, manufacturer: trauma.manufacturer, category: trauma.category
-    }), "product_system" in price ? price.product_system : null, "applicant" in price ? price.applicant : null])).rows : [];
+    `, [price.round_id, priceId, price.region, JSON.stringify(traumaPriceIdentity(trauma)),
+      "product_system" in price ? price.product_system : null, "applicant" in price ? price.applicant : null])).rows : [];
   const publishedVersions = includeDetails && !guest && "record_version" in price && price.record_version > 1
     ? (await db.query<NonNullable<WebPriceDetail["published_versions"]>[number]>(`
       SELECT record_version, amount, unit, published_at, attachment, operation, evidence

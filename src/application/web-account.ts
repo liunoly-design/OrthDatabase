@@ -84,7 +84,7 @@ export function createWebAccountRouter(pool: Pool, options: WebAccountOptions) {
     if (path === "/account/access" && !access.admin ||
         (feature && !access.permissions?.[feature] && (feature !== "catalog" || !!access.group)) ||
         (feature === "price_history" && !access.permissions?.catalog) ||
-        (path.startsWith("/api/v1/analysis/") && !access.permissions?.policies)) {
+        (path.startsWith("/api/v1/analysis/") && path !== "/api/v1/analysis/agent/questions" && !access.permissions?.policies)) {
       denyFeature(res, req.originalUrl, !!access.group);
       return;
     }

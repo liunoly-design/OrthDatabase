@@ -184,7 +184,7 @@ npm run build:catalog-web
 TEST_DATABASE_URL='postgresql://localhost/postgres' node --test scripts/acceptance/web-email-account.mjs
 ```
 
-#### 政策问答
+#### AI 分析
 
 `/analysis` 的政策问答通过应用服务调用 Agent。启用 Web 用户中心后，用户须同时有「AI 分析」和「政策文件」权限。应用从已批准发布的政策索引检索段落，默认使用最新公开版本。打开文件目录中的指定版本后，提问可限定到该版本。应用核对原文中的日期，并生成可跳转至相应版本原文段落的引用。
 
@@ -195,6 +195,22 @@ TEST_DATABASE_URL='postgresql://localhost/postgres' node --test scripts/acceptan
 | `ORTH_POLICY_AGENT_TIMEOUT_MS` | 包括读取响应在内的等待上限。默认 8000 毫秒，可设置为 50 至 30000 毫秒。 |
 
 应用向端点发送 JSON `{contract_version:1, question, previous_questions, evidence}`。每条 `evidence` 含本次请求内的整数 `id`、地区 `region`、轮次 `round`、标题 `title`、版本 `version_label`、章节 `section`、摘录 `excerpt`、类型 `aspect`，以及可核对时的 `date:{kind,value}`。Agent 用 `{"selected_evidence":[1]}` 返回可支持答复的段落，按展示顺序排列；无充分证据时返回空数组。应用根据选中的原文和已核对日期生成答复，证据来自当前访问权限下的政策索引。
+
+同一端点也接收价格问数，应用发送 `{contract_version:1, task:"interpret_verified_data_question", question, previous_questions, context:{today, operation, regions, rounds}}`。`context` 提供北京时间查询日、候选操作、省份全名，以及含 `id`、`title` 和 `category` 的轮次字典。Agent 返回结构化查询条件，例如下方的两省比较与条数查询。
+
+```json
+{
+  "intent": {
+    "operation": "compare_and_count",
+    "regions": ["青海省", "河北省"],
+    "round_id": "trauma-henan-alliance-2021",
+    "subject_code": "185294",
+    "date": null
+  }
+}
+```
+
+操作支持 `compare_prices`、`count_prices`、`compare_and_count` 和 `reduction`。按日查询使用 `YYYY-MM-DD`，未指定同一查询日时填 `null`，应用按各省公布的轮次执行价查询，降幅默认截至北京时间当天。价格比较和计数需提供具体对象编码，按地区查询降幅时编码可填 `null`。若降幅问题指明基准轮次，填写 `baseline_round_id`，`round_id` 填中选轮次。无法确认查询范围时返回 `{"intent":{"operation":"clarify"}}`。数值、比较及引用由应用从正式发布查询生成。价格问数需要「AI 分析」「耗材查询」「历史价格」权限，降幅还需要「集采专题」权限。
 
 配置缺失或服务异常时，问答显示对应提示。耗材查询和政策原文继续使用各自的应用入口。
 

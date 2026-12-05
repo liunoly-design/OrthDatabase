@@ -2,24 +2,30 @@ import { Alert, Button, Card, Collapse, ConfigProvider, Empty, Input, Spin, Tag 
 import locale from "antd/locale/zh_CN";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
-import type { IndexedPolicy, PolicyAgentAnswer, PolicyCitation, PolicyIndexDirectory } from "../../../contracts/policy-analysis-v1.d.ts";
+import type { IndexedPolicy, PolicyCitation, PolicyIndexDirectory } from "../../../contracts/policy-analysis-v1.d.ts";
+import type { VerifiedAnalysisAnswer } from "../../../contracts/verified-analysis-v1.d.ts";
+import type { WebAccess } from "../../../contracts/web-access-v1.d.ts";
 import { policyVersionUrl } from "../../policy-display.ts";
 import { catalogTheme } from "../../web-ant-theme.ts";
 import { revalidateRestoredPage } from "./web-account-client.ts";
+import { VerifiedData } from "./verified-analysis.tsx";
 
 const root = document.getElementById("catalog-web")!;
+const access = root.dataset.webAccess ? JSON.parse(root.dataset.webAccess) as WebAccess : undefined;
+const canReadPolicies = !access || !!access.permissions?.policies;
+const canReadPrices = !!(access?.permissions?.catalog && access.permissions.price_history);
 const api = "/api/v1/analysis";
 const examples = [
-  "国家对人工关节接续采购的指导执行时间？",
-  "湖南和福建分别什么时候执行？",
-  "湖南和福建分别适用哪些医疗机构？"
+  ...(canReadPolicies ? ["国家对人工关节接续采购的指导执行时间？", "湖南和福建分别什么时候执行？"] : []),
+  ...(canReadPrices ? ["比较青海和河北骨科创伤河南十二省联盟首轮 185294 的中选价，各有多少条？"] : []),
+  ...(canReadPrices && access?.permissions?.procurement ? ["湖北 GH-HD2024-1 有哪些可比降幅样本？"] : [])
 ];
 const versionExamples = ["何时执行？", "哪些医疗机构适用？"];
 const aspects = { time: "时间", institutions: "适用机构", related: "相关原文" };
 const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 type Selection = Pick<IndexedPolicy, "id" | "policy_id">;
 type DirectoryPage = { items: IndexedPolicy[]; has_more: boolean };
-type Turn = { question: string; answer: PolicyAgentAnswer; versionId?: string };
+type Turn = { question: string; answer: VerifiedAnalysisAnswer; versionId?: string };
 
 function selectedFromUrl(): Selection | undefined {
   const search = new URLSearchParams(location.search);
@@ -44,7 +50,8 @@ function Conversation({ selection }: { selection?: Selection }) {
   const [error, setError] = useState<{ message: string; retry?: boolean }>();
   const request = useRef<AbortController | undefined>(undefined);
   const input = useRef<React.ComponentRef<typeof Input.TextArea>>(null);
-  const latest = useRef<HTMLDivElement>(null);
+  const feed = useRef<HTMLDivElement>(null);
+  const lastTurn = useRef<HTMLDivElement>(null);
   const wasComposing = useRef(false);
   useEffect(() => () => request.current?.abort(), []);
 
@@ -62,17 +69,19 @@ function Conversation({ selection }: { selection?: Selection }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: text,
-          previous_questions: turns.filter(turn => turn.answer.citations.length > 0 && turn.versionId === selection?.id)
+          previous_questions: turns.filter(turn => (turn.answer.citations.length || turn.answer.analysis) && turn.versionId === selection?.id)
             .slice(-8).map(turn => turn.question),
           version: selection
         })
       });
       if (controller.signal.aborted) return;
       if (response.status === 401 || response.status === 403) {
-        setError({ message: response.status === 401 ? "请登录后再提问。" : "当前账号需要 AI 分析和政策文件访问权限。" });
+        setTurns([]);
+        setError({ message: response.status === 401 ? "请登录后再提问。" :
+          "当前账号缺少回答本问题所需的访问权限。" });
         return;
       }
-      const answer: PolicyAgentAnswer = await response.json();
+      const answer: VerifiedAnalysisAnswer = await response.json();
       if (controller.signal.aborted) return;
       if (!response.ok) {
         if (answer.mode !== "agent") throw new Error("question");
@@ -92,12 +101,17 @@ function Conversation({ selection }: { selection?: Selection }) {
   }
 
   useEffect(() => {
-    if (pending || turns.length) latest.current?.scrollIntoView({ block: "nearest" });
+    const conversation = feed.current;
+    const turn = lastTurn.current;
+    if (conversation && (pending || error)) conversation.scrollTop = conversation.scrollHeight;
+    else if (conversation && turn) {
+      conversation.scrollTop += turn.getBoundingClientRect().top - conversation.getBoundingClientRect().top;
+    }
     if (!pending && wasComposing.current) {
       if (document.activeElement === document.body) input.current?.focus({ preventScroll: true });
       wasComposing.current = false;
     }
-  }, [pending, turns.length]);
+  }, [pending, turns.length, error]);
 
   function reset() {
     request.current?.abort();
@@ -114,30 +128,29 @@ function Conversation({ selection }: { selection?: Selection }) {
     void submit(question);
   }
 
-  return <Card className="analysis-chat" title={<h2>政策问答</h2>}
+  return <Card className="analysis-chat" title={<h2>{selection ? "政策问答" : "数据与政策问答"}</h2>}
     extra={<Button onClick={reset} disabled={!turns.length && !pending && !question}>新对话</Button>}>
-    <div className="analysis-feed" tabIndex={0} role="log" aria-label="政策对话记录" aria-live="polite">
+    <div className="analysis-feed" ref={feed} tabIndex={0} role="log" aria-label="问答记录" aria-live="polite">
       {!turns.length && !pending && !error && <div className="analysis-examples">
-        <strong>你想了解哪项政策？</strong>
         {(selection ? versionExamples : examples).map(example =>
           <Button key={example} onClick={() => void submit(example)}>{example}</Button>)}
       </div>}
-      {turns.map(({ question, answer }, index) => <div className="analysis-turn" key={index}>
+      {turns.map(({ question, answer }, index) => <div className="analysis-turn" key={index}
+        ref={index === turns.length - 1 ? lastTurn : undefined}>
         <p className="analysis-question">{question}</p>
         <div className="analysis-answer">
-          <strong className="analysis-speaker">政策答复</strong>
           {answer.status === "answered" ? <p>{answer.message}</p>
             : <Alert type={answer.status === "insufficient" ? "warning" : "info"} showIcon title={answer.message} />}
+          {answer.analysis && <VerifiedData data={answer.analysis} />}
           {answer.citations.length > 0 && <ol>{answer.citations.map(citation => <Evidence citation={citation}
             key={citation.path + ":" + citation.aspect} />)}</ol>}
         </div>
       </div>)}
       {pending && <div className="analysis-turn"><p className="analysis-question">{pending}</p>
-        <div role="status" className="analysis-answer"><Spin size="small" /> 正在核对政策原文…</div>
+        <div role="status" className="analysis-answer"><Spin size="small" /> 正在核对资料…</div>
       </div>}
       {error && <Alert type="error" showIcon title={error.message}
         action={error.retry ? <Button onClick={() => void submit(question)}>重试</Button> : undefined} />}
-      <div ref={latest} />
     </div>
     <form className="analysis-composer" onSubmit={handleSubmit}>
       <label htmlFor="analysis-question">{selection ? "就目录中选中的政策版本提问" : "输入问题"}</label>
@@ -253,9 +266,9 @@ function FileDirectory({ selected, setSelected }: { selected?: Selection; setSel
 }
 
 function PolicyAnalysis() {
-  const [selected, setSelected] = useState<Selection | undefined>(selectedFromUrl);
-  return <div className="analysis-layout">
-    <Conversation selection={selected} /><FileDirectory selected={selected} setSelected={setSelected} />
+  const [selected, setSelected] = useState<Selection | undefined>(() => canReadPolicies ? selectedFromUrl() : undefined);
+  return <div className={canReadPolicies ? "analysis-layout" : undefined}>
+    <Conversation selection={selected} />{canReadPolicies && <FileDirectory selected={selected} setSelected={setSelected} />}
   </div>;
 }
 
