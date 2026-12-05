@@ -1,3 +1,4 @@
+import type { ProcurementReductionResponse } from "../../contracts/procurement-reduction-v1.d.ts";
 import type { ProcurementEvent, ProcurementExecutionResponse, ProcurementResponse } from "../../contracts/procurement-v1.d.ts";
 import { escapeHtml as h } from "../http.ts";
 import { siteHeader } from "./page.ts";
@@ -53,7 +54,8 @@ function priceCard(price: ProcurementResponse["prices"][number]) {
 }
 
 export function procurementPage(filters: ProcurementFilters, results: ProcurementResponse | null,
-  execution: ProcurementExecutionResponse | null = null, canViewPrices = true) {
+  execution: ProcurementExecutionResponse | null = null, canViewPrices = true,
+  reduction: ProcurementReductionResponse | null = null) {
   const { category, region, round_id, date } = filters;
   const spine = category === "骨科脊柱" || round_id === "GH-HD2022-1" || round_id === "national-spine-lens-sports-renewal-2026";
   const trauma = category === "骨科创伤" || isTraumaRound(round_id);
@@ -73,7 +75,7 @@ export function procurementPage(filters: ProcurementFilters, results: Procuremen
   <main class="procurement-page">
     <h1>${sports ? "运动医学采购历史" : execution ? h(execution.category) + "集采专题" : "政策与执行价"}</h1>
     ${procurementNavigation(filters, execution)}
-    ${execution ? procurementExecutionPage(execution, filters, canViewPrices) : ""}
+    ${execution ? procurementExecutionPage(execution, filters, canViewPrices, reduction) : ""}
     <section class="procurement-evidence" aria-labelledby="procurement-search">
     <h2 id="procurement-search">查询政策与执行价</h2>
     <p><a href="/policies">进入政策文件库，搜索与下载全文</a></p>

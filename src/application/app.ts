@@ -15,6 +15,7 @@ import { createFeedbackIntake, parseFeedbackContext } from "./feedback.ts";
 import { pageCsp, publicPage, webPageForRequest } from "./page.ts";
 import { pricePage } from "./price-page.ts";
 import { createPriceQueryRouter } from "./price-query.ts";
+import { queryProcurementReductions } from "./procurement-reduction.ts";
 import { procurementPage } from "./procurement-page.ts";
 import { queryProcurementExecution, resolveProcurementRound } from "./procurement-execution.ts";
 import { createProcurementQueryRouter, procurementFilters, queryProcurement, readPriceSnapshot } from "./procurement-query.ts";
@@ -78,11 +79,14 @@ export function createApplicationApp(pool: Pool, options: ApplicationOptions = {
     }
     const round = resolveProcurementRound(filters);
     const date = filters.date ?? beijingQueryDay(options.catalogNow?.() ?? new Date());
-    const { results, execution } = await readPriceSnapshot(pool, async reader => ({
+    const { results, execution, reduction } = await readPriceSnapshot(pool, async reader => ({
       results: await queryProcurement(reader, filters),
-      execution: round && await queryProcurementExecution(reader, round, date)
+      execution: round && await queryProcurementExecution(reader, round, date),
+      reduction: round && await queryProcurementReductions(reader, res.locals.webAccess, {
+        category: round.category, round_id: round.round_id, region: filters.region ?? "全国", date
+      })
     }));
-    res.send(webPageForRequest(res, procurementPage(filters, results, execution, canReadPriceHistory(res)), req.originalUrl));
+    res.send(webPageForRequest(res, procurementPage(filters, results, execution, canReadPriceHistory(res), reduction), req.originalUrl));
   });
 
   app.use("/assets/price-query/catalog-web", express.static(assets + "/catalog-web", {

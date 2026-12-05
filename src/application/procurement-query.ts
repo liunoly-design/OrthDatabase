@@ -4,6 +4,8 @@ import type { Pool, PoolClient } from "pg";
 import type { ProcurementResponse } from "../../contracts/procurement-v1.d.ts";
 import { beijingQueryDay } from "./catalog-applicability.ts";
 import { queryProcurementExecution, resolveProcurementRound } from "./procurement-execution.ts";
+import { canReadProcurementReductions, queryProcurementReductions } from "./procurement-reduction.ts";
+import { denyFeature } from "./web-access.ts";
 
 const pageSize = 30;
 const filterNames = ["category", "region", "round_id", "date", "after"] as const;
@@ -99,6 +101,24 @@ export async function queryProcurementPriceContexts(pool: Pick<Pool, "query">, p
 export function createProcurementQueryRouter(pool: Pool, now = () => new Date()) {
   const router = express.Router();
   router.get("/topics", async (_req, res) => { res.json(await queryProcurementTopics(pool)); });
+  router.get("/reductions", async (req, res) => {
+    const access = res.locals.webAccess;
+    res.set("Cache-Control", "private, no-store");
+    if (!canReadProcurementReductions(access)) {
+      denyFeature(res, req.originalUrl, !!access?.group);
+      return;
+    }
+    const filters = procurementFilters(req.query);
+    const round = filters?.round_id && resolveProcurementRound(filters);
+    if (!filters || !round || !filters.region) {
+      res.status(400).json({ error: "invalid_procurement_reduction_scope" });
+      return;
+    }
+    const date = filters.date ?? beijingQueryDay(now());
+    res.json(await queryProcurementReductions(pool, access, {
+      category: round.category, round_id: round.round_id, region: filters.region, date
+    }));
+  });
   router.get("/execution", async (req, res) => {
     const filters = procurementFilters(req.query);
     const round = filters?.round_id && resolveProcurementRound(filters);
