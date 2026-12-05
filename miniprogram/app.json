@@ -1,5 +1,5 @@
 {
-  "pages": ["pages/catalog/index", "pages/price/index"],
+  "pages": ["pages/catalog/index", "pages/price/index", "pages/account/index"],
   "window": {
     "navigationBarTitleText": "骨科集采查价",
     "navigationBarBackgroundColor": "#f8fafc",

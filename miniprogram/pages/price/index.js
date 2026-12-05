@@ -32,6 +32,7 @@ function searchPickers(filters, previous = []) {
 }
 
 const pagePath = "/pages/price/index";
+const { readData, readSession, dataError, sessionRevision } = require("../../session");
 
 /** @param {string} priceId */
 function detailPath(priceId) {
@@ -41,6 +42,8 @@ function detailPath(priceId) {
 Page({
   data: {
     showDetail: false,
+    catalogOnly: false,
+    priceId: "",
     price: /** @type {PublicPriceWithCorrection | null} */ (null),
     enteredViaDetail: false,
     keyword: "",
@@ -54,13 +57,23 @@ Page({
     loading: false
   },
 
+  accountRevision: 0,
+
   onLoad(options) {
+    this.accountRevision = sessionRevision();
     if (options?.price_id) {
       this.setData({ enteredViaDetail: true });
       this.loadPrice(options.price_id);
     } else {
       this.loadResults();
     }
+  },
+
+  onShow() {
+    if (this.accountRevision === sessionRevision()) return;
+    this.accountRevision = sessionRevision();
+    this.setData({ price: null, prices: [], nextCursor: null, searched: false });
+    this.retry();
   },
 
   /** @param {WechatMiniprogram.Input} event */
@@ -73,7 +86,17 @@ Page({
     if (this.data.loading) return;
     const keyword = event.detail.value.q.trim();
     this.setData({ keyword });
+    if (this.data.catalogOnly) {
+      wx.navigateTo({ url: "/pages/catalog/index?mode=products&q=" + encodeURIComponent(keyword) });
+      return;
+    }
     this.loadResults(false, true);
+  },
+
+  /** @param {WechatMiniprogram.CustomEvent<{value: {id: string}}>} event */
+  submitPriceId(event) {
+    const id = event.detail.value.id.trim();
+    if (id) this.openPrice(id);
   },
 
   /** @param {WechatMiniprogram.PickerChange} event */
@@ -96,7 +119,7 @@ Page({
   },
 
   /** @param {boolean} [append] @param {boolean} [openExactId] */
-  loadResults(append = false, openExactId = false) {
+  async loadResults(append = false, openExactId = false) {
     const { loading, keyword, scope, pickers, activeQuery, nextCursor } = this.data;
     if (loading) return;
     const tags = pickers.map(({ key, options, selected }) => [key, options[selected].value]);
@@ -105,31 +128,29 @@ Page({
     const query = append ? activeQuery : terms.filter(([, value]) => value)
       .map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join("&");
     const params = append ? [query, `after=${encodeURIComponent(nextCursor ?? "")}`].filter(Boolean).join("&") : query;
-    const { apiBaseUrl } = getApp().globalData;
     this.setData({ loading: true, error: "" });
     if (!append) this.setData({ prices: [], nextCursor: null, searched: false });
-    /** @type {WechatMiniprogram.RequestOption<PriceSearchResponse>} */
-    const request = {
-      url: `${apiBaseUrl}/api/v1/prices?${params}`,
-      timeout: 10000,
-      success: ({ data, statusCode }) => {
-        if (statusCode !== 200) {
-          this.setData({ loading: false, error: "暂时无法查询，请重试。" });
-          return;
-        }
-        this.setData({
-          prices: append ? [...this.data.prices, ...data.prices] : data.prices,
-          pickers: searchPickers(data.filters, pickers),
-          nextCursor: data.next_cursor,
-          activeQuery: query,
-          searched: true,
-          loading: false
-        });
-        if (openExactId && data.prices[0]?.price_id === keyword) this.openPrice(keyword);
-      },
-      fail: () => this.setData({ loading: false, error: "暂时无法连接，请重试。" })
-    };
-    wx.request(request);
+    try {
+      const { access } = await readSession();
+      if (access && !(access.permissions?.catalog && access.permissions.price_history)) {
+        this.setData({ catalogOnly: true });
+        if (access.group && !access.permissions?.catalog) this.setData({ error: "当前账号暂无此项权限。" });
+        return;
+      }
+      const data = /** @type {PriceSearchResponse} */ (await readData(`/api/v1/prices?${params}`));
+      this.setData({ catalogOnly: false,
+        prices: append ? [...this.data.prices, ...data.prices] : data.prices,
+        pickers: searchPickers(data.filters, pickers),
+        nextCursor: data.next_cursor,
+        activeQuery: query,
+        searched: true
+      });
+      if (openExactId && data.prices[0]?.price_id === keyword) this.openPrice(keyword);
+    } catch (error) {
+      this.setData({ error: dataError(error, "暂时无法查询，请重试。") });
+    } finally {
+      this.setData({ loading: false });
+    }
   },
 
   /** @param {WechatMiniprogram.TouchEvent} event */
@@ -148,26 +169,24 @@ Page({
   },
 
   /** @param {string} priceId */
-  loadPrice(priceId) {
-    this.setData({ showDetail: true, price: null, error: "", loading: true });
-    const { apiBaseUrl } = getApp().globalData;
-    /** @type {WechatMiniprogram.RequestOption<PublicPriceWithCorrection>} */
-    const request = {
-      url: `${apiBaseUrl}/api/v1/prices/${encodeURIComponent(priceId)}?include_correction=1`,
-      timeout: 10000,
-      success: ({ data, statusCode }) => {
-        if (statusCode === 200) {
-          this.setData({ price: data, loading: false });
-          return;
-        }
-        this.setData({
-          loading: false,
-          error: statusCode === 404 ? "暂无这条已发布价格，请核对编码。" : "暂时无法查询，请重试。"
-        });
-      },
-      fail: () => this.setData({ loading: false, error: "暂时无法连接，请重试。" })
-    };
-    wx.request(request);
+  async loadPrice(priceId) {
+    this.setData({ showDetail: true, priceId, price: null, error: "", loading: true });
+    try {
+      const { access } = await readSession();
+      const price = /** @type {PublicPriceWithCorrection} */ (
+        await readData(`/api/v1/prices/${encodeURIComponent(priceId)}?include_correction=1`));
+      this.setData({ price, catalogOnly: !!access && !access.permissions?.price_history });
+    } catch (error) {
+      const missing = error instanceof Error && "status" in error && error.status === 404;
+      this.setData({ error: missing ? "暂无这条已发布价格，请核对编码。" : dataError(error, "暂时无法查询，请重试。") });
+    } finally {
+      this.setData({ loading: false });
+    }
+  },
+
+  retry() {
+    if (this.data.loading) return;
+    return this.data.showDetail ? this.loadPrice(this.data.priceId) : this.loadResults();
   },
 
   openCatalogSystems() {

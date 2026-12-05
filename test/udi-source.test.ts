@@ -11,6 +11,7 @@ import type {
 } from "../contracts/udi-source-v1.d.ts";
 import fixture from "../samples/udi-source-v1.json" with { type: "json" };
 import { httpBase } from "./catalog-integration.ts";
+import { withMiniPreview } from "./mini-preview.ts";
 import { testDatabase } from "./postgres.ts";
 
 const originalDirectory = process.env.ORTH_TEST_UDI_ARCHIVES;
@@ -85,6 +86,19 @@ test("UDI 小样本以真实原包通过入库、批次对账、权限发布和 
     ["16941397814935", baseDi, 10], [cartonDi, "16941397814935", 10]
   ]);
   assert.match(matched.items[0].device.source.location, /PART1230_Of_1281.*1866/);
+  await withMiniPreview(app, async ({ open, scanResult, settle, requested }) => {
+    const path = "/pages/catalog/index?mode=udi";
+    const { view, share } = await open(path + "&scope=sample");
+    scanResult({ result: `]d201${cartonDi}10SIMULATED-BATCH` });
+    view.querySelector("#udi-scan")!.dispatchEvent("tap");
+    await settle();
+    assert.equal(new URL(requested()!).searchParams.get("di"), cartonDi);
+    assert.match(view.dom?.textContent ?? "", /命中包装 DI.*26941397814932.*06941397814938/s);
+    assert.match(view.dom?.textContent ?? "", /PART1230_Of_1281.*1866/s);
+    const sharedPath = path + "&di=" + cartonDi + "&scope=sample";
+    assert.equal(share(), sharedPath);
+    assert.match((await open(sharedPath)).view.dom?.textContent ?? "", /命中包装 DI/);
+  });
   const zhengtian = (await lookup(candidate.di)).items[0];
   assert.equal(zhengtian.device.di, candidate.di);
   assert.deepEqual(zhengtian.reported_nhsa_27, []);

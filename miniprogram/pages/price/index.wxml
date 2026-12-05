@@ -3,13 +3,14 @@
     <view class="wordmark"><image src="/assets/english-short-light.svg" mode="aspectFit" aria-label="Jie Lab" /></view>
     <navigator open-type="reLaunch" url="/pages/catalog/index">骨科集采查价</navigator>
   </view>
+  <navigator class="text-link" url="/pages/account/index">应用账号</navigator>
   <form wx:if="{{!showDetail}}" id="keyword-search" bindsubmit="submitSearch" class="card">
-    <label for="keyword" class="label">搜索公开价格</label>
+    <label for="keyword" class="label">{{catalogOnly ? '查当前价格' : '搜索公开价格'}}</label>
     <input id="keyword" name="q" value="{{keyword}}" bindinput="editKeyword" maxlength="200"
-      disabled="{{loading}}" placeholder="产品名、别名、企业名或价格编码" />
+      disabled="{{loading}}" placeholder="{{catalogOnly ? '产品名、企业名或产品编码' : '产品名、别名、企业名或价格编码'}}" />
     <button class="primary" form-type="submit" disabled="{{loading}}">查询价格</button>
     <view wx:if="{{scope}}" class="scope">查询范围 · {{scope.label}}</view>
-    <view class="filters">
+    <view wx:if="{{!catalogOnly}}" class="filters">
       <picker wx:for="{{pickers}}" wx:key="key" id="filter-{{item.key}}" data-index="{{index}}"
         range="{{item.options}}" range-key="label" value="{{item.selected}}" disabled="{{loading}}" bindchange="chooseTag">
         <view class="filter">
@@ -18,11 +19,16 @@
         </view>
       </picker>
     </view>
-    <button bindtap="clearSearch" disabled="{{loading}}" size="mini">清除查询条件</button>
+    <button wx:if="{{!catalogOnly}}" bindtap="clearSearch" disabled="{{loading}}" size="mini">清除查询条件</button>
+  </form>
+  <form wx:if="{{!showDetail && catalogOnly}}" class="card" bindsubmit="submitPriceId">
+    <label for="shared-code" class="label">价格编码</label>
+    <input id="shared-code" name="id" maxlength="128" placeholder="输入完整编码" />
+    <button form-type="submit" size="mini">打开价格详情</button>
   </form>
 
   <view wx:if="{{loading}}" class="state state-info">正在查询价格…</view>
-  <view wx:if="{{error}}" class="state state-error">{{error}}</view>
+  <view wx:if="{{error}}" class="state state-error">{{error}}<button size="mini" bindtap="retry">重试</button></view>
   <view wx:if="{{!showDetail && searched && !prices.length}}" class="state state-info">暂无符合条件的已发布价格。</view>
 
   <view wx:for="{{showDetail ? (price ? [price] : []) : prices}}" wx:key="price_id" class="card">
@@ -49,7 +55,7 @@
     </view>
     <block wx:if="{{showDetail}}">
       <view class="context">价格编码 {{item.price_id}}</view>
-      <button wx:if="{{item.subject_kind === 'kit_category' || item.subject_kind === 'kit'}}" id="catalog-systems"
+      <button wx:if="{{!catalogOnly && (item.subject_kind === 'kit_category' || item.subject_kind === 'kit')}}" id="catalog-systems"
         bindtap="openCatalogSystems" size="mini">查看已核验的具体系统</button>
       <button id="share-price" open-type="share" size="mini">分享这条价格</button>
       <button wx:if="{{item.superseded_by_price_id}}" id="view-corrected-price" bindtap="selectResult"
@@ -69,7 +75,7 @@
       <button id="copy-notice" bindtap="copyNotice" size="mini">复制官方公告链接</button>
     </view>
 
-    <view class="card">
+    <view wx:if="{{!catalogOnly}}" class="card">
       <view class="title">继续查询</view>
       <view class="actions">
         <button wx:if="{{price.product_spec_id}}" id="continue-subject" bindtap="continueSearch"

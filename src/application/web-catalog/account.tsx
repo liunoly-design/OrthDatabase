@@ -175,6 +175,44 @@ function Favorites({ onExpired }: { onExpired: () => void }) {
   </Card>;
 }
 
+function MiniBinding({ onExpired }: { onExpired: () => void }) {
+  const [eligibility, setEligibility] = useState<{ enabled: boolean; eligible: boolean }>();
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    accountRequest<{ enabled: boolean; eligible: boolean }>("/mini-binding", { signal: controller.signal })
+      .then(setEligibility, () => {});
+    return () => controller.abort();
+  }, []);
+  if (!eligibility?.enabled) return null;
+  async function generate() {
+    setCode("");
+    setError("");
+    setBusy(true);
+    try {
+      const binding = await accountRequest<{ code: string }>("/mini-binding", { method: "POST" });
+      setCode(binding.code);
+    } catch (failure) {
+      if (sessionExpired(failure)) onExpired();
+      else setError("暂时无法生成绑定码，请重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <Card>
+    <h2>绑定微信小程序</h2>
+    {eligibility.eligible ? <>
+      <p>首次绑定时，生成一次性绑定码，并在小程序账号页粘贴。绑定码最多有效 5 分钟，请仅在自己的微信中使用。</p>
+      <Button onClick={generate} loading={busy}>生成绑定码</Button>
+      {code && <Input className="account-feedback" aria-label="小程序绑定码" value={code} readOnly
+        onFocus={event => event.target.select()} />}
+      {error && <Alert className="account-feedback" type="error" showIcon title={error} />}
+    </> : <p>请先使用已验证邮箱的应用账号登录。</p>}
+  </Card>;
+}
+
 function AccountCenter() {
   const [view, setView] = useState<SessionView>({ phase: "loading" });
   const [retry, setRetry] = useState(0);
@@ -213,6 +251,7 @@ function AccountCenter() {
           setView({ phase: "ready", session: noSession });
           heading.current?.focus();
         }} />
+      <MiniBinding key={"mini-" + account.id} onExpired={expired} />
       {pageAccess?.permissions?.policies !== false && <Favorites key={"favorites-" + account.id} onExpired={expired} />}
     </>}
     {(view.phase === "expired" || (view.phase === "ready" && view.session.enabled && !account)) &&
