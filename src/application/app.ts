@@ -1,5 +1,6 @@
 import { createProvincialPrices } from "./provincial-prices.ts";
 import { createPolicyAnalysisRouter } from "./policy-analysis.ts";
+import type { PolicyAgentConfig } from "./policy-agent.ts";
 import { createPolicyLibraryRouter } from "./policy-library.ts";
 import { createSpecificationQueryRouter } from "./specification-query.ts";
 import { fileURLToPath } from "node:url";
@@ -28,6 +29,7 @@ interface ApplicationOptions extends WebAccountOptions {
   feedbackTrustProxy?: string;
   catalogNow?: () => Date;
   policyNow?: () => Date;
+  policyAgent?: PolicyAgentConfig;
 }
 
 export function createApplicationApp(pool: Pool, options: ApplicationOptions = {}) {
@@ -47,7 +49,7 @@ export function createApplicationApp(pool: Pool, options: ApplicationOptions = {
   });
   app.use(createWebCatalogRouter(pool, options.catalogNow));
   app.use(createPolicyLibraryRouter(pool, options.policyNow));
-  app.use(createPolicyAnalysisRouter(pool));
+  app.use(createPolicyAnalysisRouter(pool, options.policyAgent));
   app.use("/api/v1/specifications", createSpecificationQueryRouter(pool));
   app.use("/api/v1/prices", createPriceQueryRouter(pool));
   app.use("/api/v1/procurement", createProcurementQueryRouter(pool, options.catalogNow));

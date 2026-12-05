@@ -2,7 +2,7 @@ import { Alert, Button, Card, Collapse, ConfigProvider, Empty, Input, Spin, Tag 
 import locale from "antd/locale/zh_CN";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
-import type { IndexedPolicy, PolicyAnswer, PolicyCitation, PolicyIndexDirectory } from "../../../contracts/policy-analysis-v1.d.ts";
+import type { IndexedPolicy, PolicyAgentAnswer, PolicyCitation, PolicyIndexDirectory } from "../../../contracts/policy-analysis-v1.d.ts";
 import { policyVersionUrl } from "../../policy-display.ts";
 import { catalogTheme } from "../../web-ant-theme.ts";
 import { revalidateRestoredPage } from "./web-account-client.ts";
@@ -14,11 +14,12 @@ const examples = [
   "湖南和福建分别什么时候执行？",
   "湖南和福建分别适用哪些医疗机构？"
 ];
+const versionExamples = ["何时执行？", "哪些医疗机构适用？"];
 const aspects = { time: "时间", institutions: "适用机构", related: "相关原文" };
 const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 type Selection = Pick<IndexedPolicy, "id" | "policy_id">;
 type DirectoryPage = { items: IndexedPolicy[]; has_more: boolean };
-type Turn = { question: string; answer: PolicyAnswer };
+type Turn = { question: string; answer: PolicyAgentAnswer; versionId?: string };
 
 function selectedFromUrl(): Selection | undefined {
   const search = new URLSearchParams(location.search);
@@ -32,15 +33,15 @@ function Evidence({ citation }: { citation: PolicyCitation }) {
     <div className="analysis-fact"><Tag color="blue">{citation.region}</Tag><strong>{aspects[citation.aspect]}</strong></div>
     <blockquote>{citation.excerpt}</blockquote>
     <a href={citation.path} target="_blank" rel="noopener noreferrer">查看原文段落 · {citation.section} ↗</a>
-    <small>{citation.title} · {citation.version_label} · {citation.published_date}</small>
+    <small>{[citation.title, citation.round, citation.version_label, citation.published_date].filter(Boolean).join(" · ")}</small>
   </li>;
 }
 
-function Conversation() {
+function Conversation({ selection }: { selection?: Selection }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
   const [pending, setPending] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ message: string; retry?: boolean }>();
   const request = useRef<AbortController | undefined>(undefined);
   const input = useRef<React.ComponentRef<typeof Input.TextArea>>(null);
   const latest = useRef<HTMLDivElement>(null);
@@ -55,22 +56,33 @@ function Conversation() {
     wasComposing.current = document.activeElement?.id === "analysis-question";
     setQuestion(text);
     setPending(text);
-    setError("");
+    setError(undefined);
     try {
-      const response = await fetch(api + "/questions", { method: "POST", signal: controller.signal,
+      const response = await fetch(api + "/agent/questions", { method: "POST", signal: controller.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: text,
-          previous_questions: turns.filter(turn => turn.answer.citations.length > 0).slice(-8).map(turn => turn.question)
+          previous_questions: turns.filter(turn => turn.answer.citations.length > 0 && turn.versionId === selection?.id)
+            .slice(-8).map(turn => turn.question),
+          version: selection
         })
       });
-      if (!response.ok) throw new Error("question");
-      const answer: PolicyAnswer = await response.json();
       if (controller.signal.aborted) return;
-      setTurns([...turns, { question: text, answer }]);
+      if (response.status === 401 || response.status === 403) {
+        setError({ message: response.status === 401 ? "请登录后再提问。" : "当前账号需要 AI 分析和政策文件访问权限。" });
+        return;
+      }
+      const answer: PolicyAgentAnswer = await response.json();
+      if (controller.signal.aborted) return;
+      if (!response.ok) {
+        if (answer.mode !== "agent") throw new Error("question");
+        setError({ message: answer.message, retry: true });
+        return;
+      }
+      setTurns([...turns, { question: text, answer, versionId: selection?.id }]);
       setQuestion("");
     } catch {
-      if (!controller.signal.aborted) setError("暂时无法完成检索，请重试本次提问。");
+      if (!controller.signal.aborted) setError({ message: "暂时无法完成问答，请重试本次提问。", retry: true });
     } finally {
       if (request.current === controller) {
         request.current = undefined;
@@ -93,7 +105,7 @@ function Conversation() {
     setTurns([]);
     setQuestion("");
     setPending("");
-    setError("");
+    setError(undefined);
     input.current?.focus();
   }
 
@@ -107,7 +119,8 @@ function Conversation() {
     <div className="analysis-feed" tabIndex={0} role="log" aria-label="政策对话记录" aria-live="polite">
       {!turns.length && !pending && !error && <div className="analysis-examples">
         <strong>你想了解哪项政策？</strong>
-        {examples.map(example => <Button key={example} onClick={() => void submit(example)}>{example}</Button>)}
+        {(selection ? versionExamples : examples).map(example =>
+          <Button key={example} onClick={() => void submit(example)}>{example}</Button>)}
       </div>}
       {turns.map(({ question, answer }, index) => <div className="analysis-turn" key={index}>
         <p className="analysis-question">{question}</p>
@@ -120,17 +133,18 @@ function Conversation() {
         </div>
       </div>)}
       {pending && <div className="analysis-turn"><p className="analysis-question">{pending}</p>
-        <div role="status" className="analysis-answer"><Spin size="small" /> 正在检索公开政策…</div>
+        <div role="status" className="analysis-answer"><Spin size="small" /> 正在核对政策原文…</div>
       </div>}
-      {error && <Alert type="error" showIcon title={error} action={<Button onClick={() => void submit(question)}>重试</Button>} />}
+      {error && <Alert type="error" showIcon title={error.message}
+        action={error.retry ? <Button onClick={() => void submit(question)}>重试</Button> : undefined} />}
       <div ref={latest} />
     </div>
     <form className="analysis-composer" onSubmit={handleSubmit}>
-      <label htmlFor="analysis-question">输入问题</label>
+      <label htmlFor="analysis-question">{selection ? "就目录中选中的政策版本提问" : "输入问题"}</label>
       <div>
         <Input.TextArea id="analysis-question" ref={input} value={question} maxLength={300} rows={2}
           onChange={event => setQuestion(event.target.value)} readOnly={!!pending}
-          placeholder="例如 湖南和福建的执行时间有何区别？"
+          placeholder={selection ? "例如 何时执行？" : "例如 湖南和福建的执行时间有何区别？"}
           onPressEnter={event => {
             if (event.shiftKey || event.nativeEvent.isComposing) return;
             event.preventDefault();
@@ -138,7 +152,7 @@ function Conversation() {
           }} />
         <Button type="primary" htmlType="submit" loading={!!pending} disabled={!question.trim()}>提问</Button>
       </div>
-      <p className="catalog-muted"><a href="/catalog/search">查耗材和报价</a></p>
+      <p className="catalog-muted"><a href="/catalog/search">查耗材和报价</a> · <a href="/policies">查阅政策原文</a></p>
     </form>
   </Card>;
 }
@@ -197,8 +211,7 @@ function DirectoryDetail({ selection, close }: { selection: Selection; close: ()
   </>;
 }
 
-function FileDirectory() {
-  const [selected, setSelected] = useState<Selection | undefined>(selectedFromUrl);
+function FileDirectory({ selected, setSelected }: { selected?: Selection; setSelected: (selection?: Selection) => void }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const result = useIndexResource<DirectoryPage>("/files?" + new URLSearchParams({ page: String(page), q: query }));
@@ -239,10 +252,17 @@ function FileDirectory() {
   </aside>;
 }
 
+function PolicyAnalysis() {
+  const [selected, setSelected] = useState<Selection | undefined>(selectedFromUrl);
+  return <div className="analysis-layout">
+    <Conversation selection={selected} /><FileDirectory selected={selected} setSelected={setSelected} />
+  </div>;
+}
+
 if (root.dataset.webAccess) revalidateRestoredPage();
 createRoot(root).render(<ConfigProvider theme={catalogTheme} locale={locale} button={{ autoInsertSpace: false }} csp={{ nonce: root.dataset.styleNonce }}>
   <header className="catalog-query-hero analysis-header">
-    <h1>AI 分析</h1><p className="catalog-muted">本地政策检索 · 引用仅来自已批准公开的政策版本。</p>
+    <h1>AI 分析</h1>
   </header>
-  <div className="analysis-layout"><Conversation /><FileDirectory /></div>
+  <PolicyAnalysis />
 </ConfigProvider>);
