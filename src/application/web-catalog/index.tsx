@@ -679,7 +679,7 @@ const udiPackageColumns: TableColumnsType<WebUdiPackage> = Object.entries(dossie
   render: (value: string | number | null) => fieldValue(value)
 }));
 
-function UdiDossier({ records, object }: { records?: WebNmpaRecord[]; object?: WebCatalogRow }) {
+function UdiDossier({ records, object, lookup }: { records?: WebNmpaRecord[]; object?: WebCatalogRow; lookup?: boolean }) {
   return <DossierRecords records={records} recordKey={record => record.di} render={record => <>
     <DossierFields labels={dossierFields.udi} values={{
       di: record?.di, issuer: record?.issuer, name: record?.product_name, model: record?.model_specification,
@@ -696,9 +696,18 @@ function UdiDossier({ records, object }: { records?: WebNmpaRecord[]; object?: W
       source: <DossierSource source={record?.source} />
     }} />
     <section className="catalog-dossier-group" aria-label="上级包装"><h3>上级包装</h3>
-      <Table<WebUdiPackage> className="catalog-dossier-data-table" rowKey="di" columns={udiPackageColumns}
-        dataSource={list(record?.packages)} pagination={false} size="small" tableLayout="fixed"
-        locale={{ emptyText: fieldValue(null) }} />
+      <Table<WebUdiPackage> className={lookup && record?.packages?.length
+        ? "catalog-dossier-data-table catalog-udi-package-table" : "catalog-dossier-data-table"}
+        rowKey="di" columns={udiPackageColumns} dataSource={list(record?.packages)} pagination={false}
+        size="small" tableLayout="fixed" locale={{ emptyText: fieldValue(null) }} />
+      {lookup && !!record?.packages?.length && <div className="catalog-udi-package-list">
+        {record.packages.map(pack => <dl key={pack.di}>
+          <dt>{dossierFields.package.di}</dt><dd><code>{pack.di}</code></dd>
+          <dt>{dossierFields.package.level}</dt><dd>{fieldValue(pack.level)}</dd>
+          <dt>{dossierFields.package.quantity}</dt><dd>{fieldValue(pack.quantity)}</dd>
+          <dt>{dossierFields.package.child_di}</dt><dd>{fieldValue(pack.child_di)}</dd>
+        </dl>)}
+      </div>}
     </section>
   </>} />;
 }
@@ -729,7 +738,7 @@ function UdiLookupResult({ di, sample }: { di: string; sample: boolean }) {
           {items.map(hit => <div key={hit.record_key}>
             <h2>{hit.device.product_name}</h2>
             <p><Tag>{hit.matched_kind === "device" ? "命中器械主 DI" : "命中包装 DI"}</Tag><code>{hit.matched_di}</code></p>
-            <UdiDossier records={[hit.device]} />
+            <UdiDossier records={[{ ...hit.device, correction: String(hit.correction_order) }]} lookup />
             <p className="catalog-muted">{udiAssociationLabels[hit.association_status]}</p>
             {!!hit.reported_nhsa_27.length && <p>药监档案填报医保码 {hit.reported_nhsa_27.join("、")}</p>}
             {hit.associations.map(association => <section key={association.specification.href}>

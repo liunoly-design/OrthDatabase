@@ -26,13 +26,13 @@ const blockedNotes: Record<string, string> = {
 };
 type Loaded<T> = { path: string; version: number; data?: T; error?: string };
 
-async function udiOriginPath(scope: "sample" | "production", recordId: string) {
+function udiOriginPath(scope: "sample" | "production", recordId: string) {
   const [batch, part, ordinal] = recordId.split(".");
   return scope === "production" ? `/ops/udi/data/source-releases/batches/${batch}/rows/${part}/${ordinal}`
     : "/ops/udi#record=" + recordId;
 }
 
-function request<T>(path: string, signal?: AbortSignal, body?: object): Promise<T> {
+async function request<T>(path: string, signal?: AbortSignal, body?: object): Promise<T> {
   const response = await fetch(path, { signal, ...(body ? {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
   } : {}) });

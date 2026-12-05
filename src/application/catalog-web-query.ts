@@ -12,7 +12,7 @@ import { catalogAwards, catalogExecutionScope, catalogPriceHistory, catalogPrice
 import { findOfficialCompanyProducts, findOfficialInsuranceCode, historicalInsuranceSource, officialArchiveRecords, officialInsuranceBindings } from "./catalog-web-authority.ts";
 import { loadCatalogApplicability } from "./catalog-applicability.ts";
 import { catalogProvinces } from "./catalog-search-regions.ts";
-import { udiIdentifier } from "../udi-mapping.ts";
+import { udiArchiveIdentifier } from "../udi-mapping.ts";
 
 type Db = Pick<PoolClient, "query">;
 const pageSize = 20;
@@ -187,7 +187,7 @@ const udiRecordId = /^udi_[a-f0-9]{32}$/;
 const archiveStream = (filter: string) =>
   udiProjection(`(SELECT * FROM orth_catalog.udi_effective_v1 WHERE streamed AND (${filter}))`);
 const streamId = (p: string) => `(system_id = ${p} OR alias_id = ${p})`;
-const streamDi = (p: string) => `(di = ${p} OR package_dis @> ARRAY[${p}])`;
+const streamDi = (p: string) => `(di = ${p} OR (cardinality(package_dis)>0 AND package_dis @> ARRAY[${p}]))`;
 const streamInsurance = (p: string) => `di IN (
   SELECT link.di FROM orth_catalog.identifier_stream_link_v1 link WHERE link.code = ${p}
 )`;
@@ -476,11 +476,11 @@ export async function searchWebCatalog(db: Db, filters: WebFilters, date: string
   const di = fieldParameters.get("di");
   const insurance = fieldParameters.get("insurance");
   const pointQuery = id && udiRecordId.test(fields.system_id!) ? streamId(id)
-    : di && udiIdentifier.test(fields.di!) ? streamDi(di)
+    : di && udiArchiveIdentifier.test(fields.di!) ? streamDi(di)
     : insurance && insuranceCode.test(fields.insurance!) ? streamInsurance(insurance)
     : udiRecordId.test(keyword) ? streamId("$3")
     : insuranceCode.test(keyword) ? streamInsurance("$3::text")
-    : udiIdentifier.test(keyword) ? streamDi("$3::text") : null;
+    : udiArchiveIdentifier.test(keyword) ? streamDi("$3::text") : null;
   const { rows: selected, previous, next } = await objectPage(db, constraints.join(" AND "), parameters, filters,
     { join: searchJoin(dayParam, !!(keyword || fields.registration)), priority, select: dayParam
       ? ", codes.historical_registration AS matched_old_registrations, codes.historical_insurance AS matched_old_insurance" : undefined },
