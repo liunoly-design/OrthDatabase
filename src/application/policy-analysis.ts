@@ -1,12 +1,16 @@
 import express from "express";
 import type { Pool } from "pg";
-import type { IndexedPolicy, PolicyAnswer, PolicyCitation, PolicyIndexDirectory } from "../../contracts/policy-analysis-v1.d.ts";
+import type { IndexedPolicy, PolicyAgentAnswer, PolicyAnswer, PolicyCitation, PolicyIndexDirectory } from "../../contracts/policy-analysis-v1.d.ts";
 import type { PolicyMetadata } from "../../contracts/policy-library-v1.d.ts";
 import { dossierId } from "../dossier-file.ts";
 import { policyVersionUrl } from "../policy-display.ts";
 import { webShell } from "./catalog-web.ts";
+import { selectPolicyEvidence, type PolicyAgentConfig } from "./policy-agent.ts";
+import { denyFeature, type CurrentWebAccess } from "./web-access.ts";
 
 type Aspect = PolicyCitation["aspect"];
+type IndexedVersion = Pick<IndexedPolicy, "id" | "policy_id">;
+type AgentScope = { version?: IndexedVersion };
 type Match = {
   id: string; policy_id: string; version_label: string; metadata: PolicyMetadata;
   paragraph_id: string; section_title: string; body: string; hits: number; position: number; matched_terms: string[];
@@ -23,9 +27,17 @@ const durationEvidence = /(?:(?:采购|接续)周期|自.+?执行).{0,32}(?:[一
 const provinceSuffix = /(?:壮族自治区|回族自治区|维吾尔自治区|特别行政区|自治区|省|市)$/u;
 const provinceNames = "北京 天津 河北 山西 内蒙古 辽宁 吉林 黑龙江 上海 江苏 浙江 安徽 福建 江西 山东 河南 湖北 湖南 广东 广西 海南 重庆 四川 贵州 云南 西藏 陕西 甘肃 青海 宁夏 新疆 香港 澳门 台湾".split(" ");
 const national = /^(?:国家|全国|国采)$/;
+const agentRoundToken = /\b(?=[a-z0-9-]*\d)[a-z][a-z0-9]*(?:-[a-z0-9]+)+\b/gi;
 
 function validQuestion(value: unknown): value is string {
   return typeof value === "string" && !!value.trim() && value.length <= 300 && !/[\0\uD800-\uDFFF]/u.test(value);
+}
+
+function questionInputs(body: { question?: unknown; previous_questions?: unknown } | undefined) {
+  const { question, previous_questions: history = [] } = body ?? {};
+  if (!validQuestion(question) || !Array.isArray(history) || history.length > 8 || !history.every(validQuestion)) return null;
+  const normalize = (text: string) => text.normalize("NFKC").trim();
+  return { question: normalize(question), history: history.map(normalize) };
 }
 
 function aspects(question: string): Exclude<Aspect, "related">[] {
@@ -71,8 +83,8 @@ function evidenceFor(aspect: Exclude<Aspect, "related">, question: string) {
 }
 
 function requestedDate(question: string) {
-  const full = /(?<![a-z0-9-])((?:19|20)\d{2})\s*(?:年(?:\s*(\d{1,2})月(?:\s*(\d{1,2})日)?)?|[-/](\d{1,2})(?:[-/](\d{1,2}))?)/i.exec(question);
-  const local = full ? null : /(\d{1,2})月(?:\s*(\d{1,2})日)?/.exec(question);
+  const full = /(?<![a-z0-9-])((?:19|20)\d{2})\s*(?:年(?:\s*(\d{1,2})\s*月(?:\s*(\d{1,2})\s*日)?)?|[-/](\d{1,2})(?:[-/](\d{1,2}))?)/i.exec(question);
+  const local = full ? null : /(\d{1,2})\s*月(?:\s*(\d{1,2})\s*日)?/.exec(question);
   const year = full?.[1] ?? "";
   const month = full?.[2] ?? full?.[4] ?? local?.[1];
   const day = full?.[3] ?? full?.[5] ?? local?.[2];
@@ -116,11 +128,32 @@ function matchesDateScope(match: Match, evidence: RegExp, scope: ReturnType<type
     : new RegExp(`(?<!\\d)${year}(?:年|[-/])`).test(match.body);
 }
 
-function quote(match: Match, aspect: Aspect, evidence?: RegExp, scope?: ReturnType<typeof requestedDate>): PolicyCitation | null {
+function verifiedPolicyDate(text: string, date: string, evidence: RegExp): PolicyCitation["date"] {
+  const kind = evidence === listingEvidence ? "listing" : date.length === 7 ? "guidance" : "execution";
+  const action = kind === "listing" ? "挂网" : "(?:执行|生效|实施)";
+  const beforeDate = new RegExp(action + "(?:时间|日期)?(?:为|定于|自|从|于|是|[:：])?$");
+  const location = kind === "listing" ? "(?:在[^，、；。]{1,140})?" : "";
+  const afterDate = new RegExp("^" + location + "(?:起|开始|正式|全省|全面|统一)*" + action + "(?!周期|结束|情况)");
+  const original = text.normalize("NFKC").replace(/\s/gu, "");
+  for (const match of original.matchAll(/(?<!\d)(?:(\d{4})年)?(\d{1,2})月(?:(\d{1,2})日)?|(?<!\d)(\d{4})-(\d{2})(?:-(\d{2}))?(?!\d)/g)) {
+    const prefix = original.slice(0, match.index);
+    const explicitYear = match[1] ?? match[4] ?? [...prefix.matchAll(/(\d{4})(?:年|-(?=\d{2}))/g)].at(-1)?.[1];
+    const month = (match[2] ?? match[5]).padStart(2, "0");
+    const day = (match[3] ?? match[6])?.padStart(2, "0");
+    const clause = prefix.split(/[，；。]/).at(-1) ?? "";
+    if (/预计|拟于|暂定|原定|建议|延期|推迟|尚未|如无异议/.test(clause)) continue;
+    if (explicitYear && [explicitYear, month, day].filter(Boolean).join("-") === date &&
+        (beforeDate.test(prefix) || afterDate.test(original.slice(match.index + match[0].length)))) return { kind, value: date };
+  }
+}
+
+function quote(match: Match, aspect: Aspect, evidence?: RegExp, scope?: ReturnType<typeof requestedDate>,
+    agent = false): PolicyCitation | null {
   const sentences = match.body.match(/[^。！？]+[。！？]?/gu) ?? [match.body];
   const date = evidence && expectedDate(match, evidence);
+  const needsDate = agent && (evidence === executionEvidence || evidence === listingEvidence);
   let first = evidence ? sentences.findIndex(sentence =>
-    evidence.test(sentence) && (!date || containsDate(sentence, date)) &&
+    (needsDate ? !!date && !!verifiedPolicyDate(sentence, date, evidence) : evidence.test(sentence) && (!date || containsDate(sentence, date))) &&
     (aspect !== "time" || !scope || matchesDateScope({ ...match, body: sentence }, evidence, scope))) : 0;
   if (first < 0) return null;
   if (!evidence) {
@@ -129,11 +162,14 @@ function quote(match: Match, aspect: Aspect, evidence?: RegExp, scope?: ReturnTy
   }
   const end = aspect === "time" && sentences[first + 1]?.includes("具体执行日期") ? first + 2 : first + 1;
   const excerpt = Array.from(sentences.slice(first, end).join("").trim()).slice(0, 650).join("");
+  const verified = needsDate && date && evidence ? verifiedPolicyDate(excerpt, date, evidence) : undefined;
+  if (needsDate && !verified) return null;
   return {
     policy_id: match.policy_id, version_id: match.id, version_label: match.version_label,
     published_date: match.metadata.published_date, region: match.metadata.region, title: match.metadata.title,
     section: match.section_title, paragraph_id: match.paragraph_id,
-    path: policyVersionUrl(match) + "#" + match.paragraph_id, excerpt, aspect
+    path: policyVersionUrl(match) + "#" + match.paragraph_id, excerpt, aspect,
+    ...(agent && { round: match.metadata.round, ...(verified && { date: verified }) })
   };
 }
 
@@ -157,9 +193,11 @@ const findSegments = `
          WHERE q.term = ANY(s.terms) OR q.term = ANY(orth_catalog.policy_index_terms(concat_ws(' ',
            f.metadata->>'title', f.metadata->>'category', f.metadata->>'document_number', f.metadata->>'round')))
       ) relevance
-     WHERE f.current_version AND NOT s.heading AND s.terms && query.terms
+     WHERE (CASE WHEN $6::uuid IS NULL THEN f.current_version ELSE f.policy_id = $6 AND f.id = $7::uuid END)
+       AND NOT s.heading AND s.terms && query.terms
        AND (cardinality($2::text[]) = 0 OR f.metadata->>'region' = ANY($2))
-       AND ($3 = '' OR lower($3) = ANY(orth_catalog.policy_index_terms(f.metadata->>'round')))
+       AND ($3 = '' OR CASE WHEN $8 THEN lower(f.metadata->>'round') = lower($3)
+         ELSE lower($3) = ANY(orth_catalog.policy_index_terms(f.metadata->>'round')) END)
        AND ($5 = '' OR $5 = ANY(ARRAY[
          left(f.metadata->>'published_date',4), left(f.metadata->>'execution_date',4),
          left(f.metadata->>'listing_date',4), left(f.metadata->>'guidance_month',4)
@@ -172,7 +210,7 @@ const findSegments = `
   SELECT * FROM ranked WHERE rank <= 40 ORDER BY focus_hits DESC, hits DESC, position, id LIMIT 240
 `;
 
-async function askPolicy(pool: Pool, question: string, history: string[]) {
+async function askPolicy(pool: Pool, question: string, history: string[], agentScope?: AgentScope) {
   if (transactionQuestion.test(question)) return answer("insufficient",
     "证据不足。政策文件可核对适用机构与执行安排。核实某家医院是否实际成交，需要该院及具体产品对应的采购或成交原始记录。");
   if (priceQuestion.test(question)) return answer("insufficient",
@@ -189,18 +227,25 @@ async function askPolicy(pool: Pool, question: string, history: string[]) {
   const intent = aspects(question);
   const targets = intent.length || !elliptical || !explicit.length ? intent
     : prior.map(aspects).find(values => values.length) ?? [];
-  const round = roundIn(question) || (elliptical ? prior.map(roundIn).find(Boolean) ?? "" : "");
-  const focus = subject(question, explicit) || (elliptical
-    ? prior.map(value => subject(value, regionNames(available, value))).find(value => /[一-鿿]{2}|[a-z0-9]{2}/i.test(value)) ?? "" : "");
+  const rounds = (text: string) => agentScope ? [...new Set(text.toLowerCase().match(agentRoundToken) ?? [])]
+    : [roundIn(text)].filter(Boolean);
+  const explicitRounds = rounds(question);
+  const round = explicitRounds.length || !elliptical ? explicitRounds : prior.map(rounds).find(ids => ids.length) ?? [];
+  if (round.length > 1) return answer("insufficient", "证据不足。请先指定一个采购轮次，以核对对应政策原文。");
+  const focusOf = (text: string, named: string[]) => subject(agentScope ? text.replace(agentRoundToken, " ") : text, named);
+  const focus = focusOf(question, explicit) || (elliptical
+    ? prior.map(value => focusOf(value, regionNames(available, value))).find(value => /[一-鿿]{2}|[a-z0-9]{2}/i.test(value)) ?? "" : "");
   const dateScope = requestedDate(question);
   const current = await pool.query<Match>(findSegments, [question + (targets.includes("time") ? " 执行 生效 实施 采购周期 挂网" : "") +
-    (targets.includes("institutions") ? " 采购主体 适用范围 公立医疗机构" : ""), regions, round, focus, dateScope.year]);
+    (targets.includes("institutions") ? " 采购主体 适用范围 公立医疗机构" : ""), regions, round[0] ?? "", focus, dateScope.year,
+    agentScope?.version?.policy_id ?? null, agentScope?.version?.id ?? null, !!agentScope]);
   if (targets.length) {
     const citations: PolicyCitation[] = [];
     for (const region of regions.length ? regions : [...new Set(current.rows.map(row => row.metadata.region))].slice(0, 5)) {
       for (const aspect of targets) {
         const evidence = evidenceFor(aspect, question);
-        const matches = current.rows.filter(row => row.metadata.region === region && evidence.test(row.body) &&
+        const strictDate = agentScope && (evidence === executionEvidence || evidence === listingEvidence);
+        const matches = current.rows.filter(row => row.metadata.region === region && (strictDate || evidence.test(row.body)) &&
           (aspect === "institutions" || matchesDateScope(row, evidence, dateScope)));
         const byFile = new Map<string, Match[]>();
         for (const match of matches) {
@@ -208,11 +253,12 @@ async function askPolicy(pool: Pool, question: string, history: string[]) {
           if (parts) parts.push(match);
           else byFile.set(match.id, [match]);
         }
-        for (const hits of [...byFile.values()].slice(0, 3)) {
+        const files = [...byFile.values()];
+        for (const hits of agentScope ? files : files.slice(0, 3)) {
           const direct = hits.find(row => /(?:起|正式)\s*执行|具体执行日期/.test(row.body) && evidence === executionEvidence ||
             aspect === "institutions" && /(?:均应|驻闽|采购主体)/.test(row.body));
           const cited = [direct, ...hits].filter(row => row !== undefined)
-            .map(row => quote(row, aspect, evidence, dateScope)).find(Boolean);
+            .map(row => quote(row, aspect, evidence, dateScope, !!agentScope)).find(Boolean);
           if (cited) citations.push(cited);
         }
       }
@@ -226,15 +272,60 @@ async function askPolicy(pool: Pool, question: string, history: string[]) {
         : "部分问题缺少对应段落，已列出能够核对的公开原文。", citations);
   }
   const related = targets.length ? [] : current.rows.filter(row => row.hits >= 2).slice(0, 4)
-    .flatMap(row => quote(row, "related") ?? []);
+    .flatMap(row => quote(row, "related", undefined, undefined, !!agentScope) ?? []);
   return related.length ? answer("answered", "找到以下相关政策段落，请结合所属地区和版本核对。", related)
-    : answer("no_matches", "公开政策索引没有找到可用于回答的段落。可补充地区、采购轮次或文件关键词。");
+    : answer("no_matches", agentScope && targets.includes("time")
+      ? "证据不足。当前可读的政策中缺少与所问地区、轮次及时间相符的原文段落。可核对地区和轮次，或补充文件名称。"
+      : "公开政策索引没有找到可用于回答的段落。可补充地区、采购轮次或文件关键词。");
+}
+
+const dateLabels = { execution: "执行日期", guidance: "指导执行月份", listing: "挂网日期" };
+
+function agentAnswer(status: PolicyAgentAnswer["status"], message: string, citations: PolicyCitation[] = []): PolicyAgentAnswer {
+  return { mode: "agent", status, message, citations };
+}
+
+async function askAgent(pool: Pool, config: PolicyAgentConfig, question: string, history: string[], scope: AgentScope) {
+  const local = await askPolicy(pool, question, history, scope);
+  if (!local.citations.length) return agentAnswer(local.status, local.message);
+  const selected = await selectPolicyEvidence(config, question, history, local.citations.slice(0, 18));
+  if (selected.status === "agent_timeout") return agentAnswer(selected.status, "政策问答服务响应超时，请重试。");
+  if (selected.status === "agent_unavailable") return agentAnswer(selected.status, "政策问答服务暂不可用，请稍后重试。");
+  if (selected.status !== "selected") return agentAnswer(selected.status, "政策问答服务返回异常，请稍后重试。");
+
+  // Recheck publication after the network call. Unpinned searches also require the version still to be current.
+  const { rows: readable } = await pool.query<{ id: string }>(`
+    SELECT id FROM orth_catalog.policy_index_file_v1
+    WHERE id = ANY($1::uuid[]) AND ($2 OR current_version)
+  `, [[...new Set(local.citations.map(citation => citation.version_id))], !!scope.version]);
+  const readableIds = new Set(readable.map(row => row.id));
+  const citations = selected.citations.filter(citation => readableIds.has(citation.version_id));
+  const dated = new Map<string, PolicyCitation>();
+  const scopeKey = (citation: PolicyCitation) => JSON.stringify([citation.region, citation.round, citation.aspect, citation.date?.kind]);
+  for (const citation of local.citations) {
+    if (citation.date && readableIds.has(citation.version_id)) {
+      dated.set(JSON.stringify([scopeKey(citation), citation.date.value]), citation);
+    }
+  }
+  const dateClaims = [...dated.values()];
+  if (new Set(dateClaims.map(scopeKey)).size < dateClaims.length) {
+    return agentAnswer("insufficient", "证据不足。同一地区、轮次的政策原文列出了不同日期，请核对相关文件。", dateClaims);
+  }
+  if (!citations.length) return agentAnswer("insufficient", "证据不足。当前可读的原文段落无法确认本次答复。");
+  const coverage = new Set(citations.map(scopeKey));
+  const complete = local.status === "answered" && local.citations.every(citation => coverage.has(scopeKey(citation)));
+  const facts = citations.flatMap(({ region, round, date }) => date ?
+    [`${region} ${round} ${dateLabels[date.kind]}为 ${date.value}。`] : []);
+  const conclusion = [...new Set(facts)].join("");
+  return agentAnswer(complete ? "answered" : "insufficient", complete
+    ? conclusion || local.message
+    : "证据不足。部分地区、轮次或问题缺少可确认的原文。" + conclusion, citations);
 }
 
 const indexedPolicyFields = `id,policy_id,version_label,published_date,metadata->>'region' AS region,
   metadata->>'title' AS title,algorithm AS index_version,run_id::text,current_version`;
 
-export function createPolicyAnalysisRouter(pool: Pool) {
+export function createPolicyAnalysisRouter(pool: Pool, agent?: PolicyAgentConfig) {
   const router = express.Router();
   router.get("/analysis", (_req, res) => { webShell(res, "AI 分析", "analysis"); });
   router.get("/api/v1/analysis/files", async (req, res) => {
@@ -263,12 +354,39 @@ export function createPolicyAnalysisRouter(pool: Pool) {
     if (file) res.json(file); else res.sendStatus(404);
   });
   router.post("/api/v1/analysis/questions", express.json({ limit: "16kb" }), async (req, res) => {
-    const { question, previous_questions: history = [] } = req.body ?? {};
-    if (!validQuestion(question) || !Array.isArray(history) || history.length > 8 || !history.every(validQuestion)) {
+    const input = questionInputs(req.body);
+    if (!input) {
       res.status(400).json({ error: "invalid_question" });
       return;
     }
-    res.json(await askPolicy(pool, question.normalize("NFKC").trim(), history.map(value => value.normalize("NFKC").trim())));
+    res.json(await askPolicy(pool, input.question, input.history));
+  });
+  router.post("/api/v1/analysis/agent/questions", express.json({ limit: "16kb" }), async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    const input = questionInputs(req.body);
+    const { version } = req.body ?? {};
+    if (!input ||
+        (version !== undefined && (!version || typeof version.policy_id !== "string" || !dossierId.test(version.policy_id) ||
+          typeof version.id !== "string" || !dossierId.test(version.id)))) {
+      res.status(400).json({ error: "invalid_question" });
+      return;
+    }
+    // Agent requests require Web access control.
+    const readAccess: (() => Promise<CurrentWebAccess>) | undefined = res.locals.readWebAccess;
+    if (!agent || !readAccess) {
+      res.status(503).json(agentAnswer("agent_unavailable", "政策问答服务暂不可用，可继续查阅政策原文。"));
+      return;
+    }
+    const result = await askAgent(pool, agent, input.question, input.history, { version });
+    const access = await readAccess();
+    if (!access.permissions?.analysis || !access.permissions.policies) {
+      denyFeature(res, req.originalUrl, !!access.group);
+      return;
+    }
+    if (result.status === "agent_timeout") res.status(504);
+    if (result.status === "agent_unavailable") res.status(503);
+    if (result.status === "agent_error") res.status(502);
+    res.json(result);
   });
   return router;
 }

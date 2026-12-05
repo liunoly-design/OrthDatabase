@@ -60,8 +60,11 @@ export function createWebAccountRouter(pool: Pool, options: WebAccountOptions) {
       next();
       return;
     }
-    const session = await readSession(req.get("Cookie"));
-    const access = await accountAccess(pool, session?.account?.id);
+    const readAccess = async () => {
+      const session = await readSession(req.get("Cookie"));
+      return accountAccess(pool, session?.account?.id);
+    };
+    const access = await readAccess();
     res.set("Cache-Control", "private, no-store");
     res.locals.webAccess = access;
     if (isWebGuest(res) && (req.method === "GET" || req.method === "HEAD")) {
@@ -85,6 +88,7 @@ export function createWebAccountRouter(pool: Pool, options: WebAccountOptions) {
       denyFeature(res, req.originalUrl, !!access.group);
       return;
     }
+    if (feature === "analysis") res.locals.readWebAccess = readAccess;
     next();
   });
 

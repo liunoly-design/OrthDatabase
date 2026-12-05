@@ -1,19 +1,25 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import express from "express";
 import { CFB, utils, write } from "xlsx";
+import type { PolicyAgentAnswer } from "../contracts/policy-analysis-v1.d.ts";
+import { accountTokenDigest, issueWebKey } from "../src/application/account-key.ts";
 import { createApplicationApp } from "../src/application/app.ts";
+import { policyAgentFromEnv } from "../src/application/policy-agent.ts";
 import { createGovernanceApi, governanceApiPath } from "../src/governance-api.ts";
 import { createOperationsWeb } from "../src/operations-web.ts";
 import { httpBase } from "./catalog-integration.ts";
+import { seedWebCatalog } from "./catalog-web-fixture.ts";
 import { testDatabase } from "./postgres.ts";
 
 const authorization = "Basic " + Buffer.from("reviewer:test-index").toString("base64");
 const json = { "content-type": "application/json" };
 
-async function start(t: TestContext, previousSchema = false) {
+async function start(t: TestContext, previousSchema = false, appOptions?: Parameters<typeof createApplicationApp>[1]) {
   const db = await testDatabase(t);
   if (previousSchema) {
     await db.owner.query(`CREATE SCHEMA orth_migrations;
@@ -35,7 +41,7 @@ async function start(t: TestContext, previousSchema = false) {
     pool: operator.pool, publisherPool: publisher.pool, dataDir,
     operator: { user: "reviewer", password: "test-index" }
   })) + governanceApiPath;
-  const customer = await httpBase(t, createApplicationApp(reader.pool));
+  const customer = await httpBase(t, createApplicationApp(reader.pool, appOptions));
   const operations = await httpBase(t, createOperationsWeb(new URL(governance + "/"), new URL(customer)));
   const ops = (path: string, body?: object) => fetch(operations + path, {
     headers: { authorization, ...json },
@@ -47,8 +53,8 @@ async function start(t: TestContext, previousSchema = false) {
   return { customer, operations, ops, ask, reader, db };
 }
 
-function file(name: string, text: string) {
-  return { name, content: Buffer.from(text).toString("base64") };
+function file(name: string, content: string | Buffer) {
+  return { name, content: (typeof content === "string" ? Buffer.from(content) : content).toString("base64") };
 }
 
 async function register(ops: Awaited<ReturnType<typeof start>>["ops"], record: object, original: ReturnType<typeof file>) {
@@ -72,6 +78,236 @@ async function register(ops: Awaited<ReturnType<typeof start>>["ops"], record: o
   };
   return { ...ready, approve };
 }
+
+test("政策 Agent 只接收获授权的发布段落，核对执行日期、历史锚点和服务故障", async t => {
+  const mockToken = "local-policy-agent-test-token";
+  const origin = "http://127.0.0.1";
+  const round = "GH-HD2024-1";
+  const question = "福建省 GH-HD2024-1 人工关节接续采购什么时候执行？";
+  const noticeUrl = "https://ybj.fj.gov.cn/zfxxgkzl/fdzdgknr/qtyzdgkzfxx/202409/t20240918_6523431.htm";
+  const agentApp = express();
+  const agentUrl = await httpBase(t, agentApp) + "/select";
+  const agent = policyAgentFromEnv({
+    ORTH_POLICY_AGENT_URL: agentUrl, ORTH_POLICY_AGENT_TOKEN: mockToken, ORTH_POLICY_AGENT_TIMEOUT_MS: "400"
+  });
+  let select = (ids: number[]) => ids;
+  let failure: "timeout" | "unavailable" | "invalid" | "rejected" | undefined;
+  let selectionCalls = 0;
+  let whileSelecting: (() => Promise<void>) | undefined;
+  agentApp.post("/select", express.json(), async (req, res) => {
+    selectionCalls++;
+    assert.equal(req.get("authorization"), "Bearer " + mockToken);
+    assert.equal(req.get("cookie"), undefined);
+    assert.equal(req.body.contract_version, 1);
+    assert.doesNotMatch(JSON.stringify(req.body), /待审专有词|内部附件专有词/);
+    assert.ok(req.body.evidence.every((item: { region: string; round: string }) => item.region === "福建省" && item.round === round));
+    if (whileSelecting) await whileSelecting();
+    if (failure === "timeout") {
+      res.type("json").write('{"selected_evidence":');
+      return;
+    }
+    if (failure === "unavailable") { res.sendStatus(503); return; }
+    if (failure === "invalid") { res.json({ selected_evidence: [999], message: "伪造来源" }); return; }
+    if (failure === "rejected") { res.sendStatus(500); return; }
+    res.json({ selected_evidence: select(req.body.evidence.map(({ id }: { id: number }) => id)),
+      message: "伪造答案 2090-01-01", citations: [{ path: "https://example.test/fabricated" }] });
+  });
+
+  const { customer, ops, db, reader } = await start(t, false, { origin, policyAgent: agent });
+  const fixturePath = process.env.ORTH_TEST_POLICY_NOTICE;
+  const archiveSha = "97f5f48979333f36c9f69b32028cad379485b09b6e46c9a5a7ec79f39dc964d3";
+  const raw = fixturePath ? await readFile(fixturePath) : undefined;
+  if (raw) assert.equal(createHash("sha256").update(raw).digest("hex"), archiveSha);
+  const policy = await register(ops, {
+    region: "福建省", title: "福建省医疗保障局关于落实国家组织人工关节集中带量采购协议期满接续采购有关工作的通知",
+    source_url: noticeUrl, document_number: "闽医保〔2024〕73号", issued_date: "2024-09-14",
+    published_date: "2024-09-18", execution_date: "2024-10-12", listing_date: "2024-10-10",
+    ...(raw && { selector: ".article_content" })
+  }, raw ? file("fujian.html.raw", raw) : file("福建验证.md",
+    "## 二、中选结果及执行时间\n中选结果于2024年10月10日在招采子系统挂网，10月12日起正式执行。\n" +
+    "## 三、医疗机构实施范围\n相关公立医疗机构（含驻闽军队医疗机构，以下简称“医疗机构”）。"));
+  await policy.approve();
+  const scope = { policy_id: policy.policy_id, id: policy.id };
+  const newer = await register(ops, { policy_id: policy.policy_id, region: "福建省", source_url: "https://example.test/correction",
+    published_date: "2024-09-25", execution_date: "2024-10-16", version_label: "隔离测试更正",
+    attachments: [{ ...file("内部.txt", "内部附件专有词"), public: false }]
+  }, file("隔离测试更正.md", "## 执行日期\n自2024年10月16日起执行人工关节接续采购中选结果。"));
+  const pending = await register(ops, { policy_id: policy.policy_id, region: "福建省", version_label: "待审候选",
+    source_url: "https://example.test/draft", published_date: "2024-09-26", execution_date: "2024-10-17"
+  }, file("待审候选.md", "## 执行日期\n自2024年10月17日起执行人工关节接续采购中选结果。待审专有词。"));
+
+  const key = issueWebKey();
+  const { rows: [account] } = await db.owner.query<{ account_id: string }>(
+    "INSERT INTO orth_app.account(display_name) VALUES ('政策验收读者') RETURNING account_id"
+  );
+  await db.owner.query("INSERT INTO orth_app.web_key(account_id,key_digest) VALUES ($1,$2)", [account.account_id, accountTokenDigest(key)]);
+  const login = await fetch(customer + "/api/v1/account/session", {
+    method: "POST", headers: { origin, ...json }, body: JSON.stringify({ key })
+  });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? "";
+  assert.ok(cookie);
+  const agentPath = "/api/v1/analysis/agent/questions";
+  const request = (body: object, session = cookie, base = customer) => fetch(base + agentPath, {
+    method: "POST", headers: { cookie: session, ...json }, body: JSON.stringify(body)
+  });
+  assert.equal((await request({ question }, "")).status, 401);
+  assert.equal(selectionCalls, 0);
+
+  const initial = await request({ question });
+  assert.equal(initial.status, 200, await initial.clone().text());
+  assert.equal(initial.headers.get("cache-control"), "private, no-store");
+  const answer: PolicyAgentAnswer = await initial.json();
+  assert.equal(answer.mode, "agent");
+  assert.equal(answer.status, "answered");
+  assert.match(answer.message, /福建省 GH-HD2024-1 执行日期为 2024-10-12/);
+  assert.doesNotMatch(answer.message, /2090|10-10/);
+  const [citation] = answer.citations;
+  assert.equal(citation.path, "/policies/" + policy.policy_id + "/versions/" + policy.id + "#" + citation.paragraph_id);
+  assert.deepEqual(citation.date, { kind: "execution", value: "2024-10-12" });
+  const policyApi = customer + "/api/v1" + citation.path.split("#")[0];
+  const detail = await (await fetch(policyApi, { headers: { cookie } })).json();
+  assert.equal(detail.source_url, noticeUrl);
+  assert.ok(detail.paragraphs.find(({ id }: { id: string }) => id === citation.paragraph_id).text.includes(citation.excerpt));
+  t.diagnostic(`${raw ? "官方归档 SHA-256 " + archiveSha : "固定测试样例"} · 福建省 ${round} · 2024-10-12 · ${citation.path}`);
+
+  const institution: PolicyAgentAnswer = await (await request({
+    question: "福建省 GH-HD2024-1 接续采购适用于哪些医疗机构？", version: scope
+  })).json();
+  assert.equal(institution.status, "answered");
+  assert.equal(institution.citations[0].aspect, "institutions");
+  assert.match(institution.citations[0].excerpt, /相关公立医疗机构.*驻闽军队/);
+
+  await newer.approve();
+  const current: PolicyAgentAnswer = await (await request({ question })).json();
+  assert.match(current.message, /2024-10-16/);
+  assert.equal(current.citations[0].version_id, newer.id);
+  const historical: PolicyAgentAnswer = await (await request({ question, version: scope })).json();
+  assert.equal(historical.citations[0].path, citation.path);
+  assert.match(historical.message, /2024-10-12/);
+  assert.equal((await fetch(customer + citation.path, { headers: { cookie } })).status, 200);
+
+  const countBeforeMissing = selectionCalls;
+  for (const input of [{ question: question.replace(round, "GH-HD2024-99") },
+    { question: "福建省 national-spine-lens-sports-renewal-2026 何时执行？" },
+    { question: "湖南省 GH-HD2024-1 什么时候执行？", version: scope },
+    { question, version: { ...scope, id: pending.id } },
+    { question: "福建省 GH-HD2024-1 是 2024 年 10 月 10 日执行吗？", version: scope }]) {
+    const missing: PolicyAgentAnswer = await (await request(input)).json();
+    assert.equal(missing.status, "no_matches", JSON.stringify({ input, missing }));
+    assert.match(missing.message, /证据不足/);
+    assert.deepEqual(missing.citations, []);
+  }
+  assert.equal(selectionCalls, countBeforeMissing);
+  const mistakenDate = await register(ops, { region: "福建省", version_label: "隔离日期校验",
+    source_url: "https://example.test/listing", execution_date: "2024-10-10", listing_date: "2024-10-10"
+  }, file("日期校验.md", "## 执行日期\n中选结果2024年10月10日挂网，10月12日起正式执行。"));
+  await mistakenDate.approve();
+  const wrongDate: PolicyAgentAnswer = await (await request({ question: "福建省 GH-HD2024-1 何时执行？",
+    version: { policy_id: mistakenDate.policy_id, id: mistakenDate.id } })).json();
+  assert.equal(wrongDate.status, "no_matches");
+  assert.equal(selectionCalls, countBeforeMissing);
+
+  select = () => [];
+  const declined: PolicyAgentAnswer = await (await request({ question })).json();
+  assert.equal(declined.status, "insufficient");
+  assert.deepEqual(declined.citations, []);
+  select = ids => ids;
+  for (const [mode, status, code, label] of [
+    ["timeout", 504, "agent_timeout", "超时"], ["unavailable", 503, "agent_unavailable", "暂不可用"],
+    ["invalid", 502, "agent_error", "返回异常"], ["rejected", 502, "agent_error", "返回异常"]
+  ] as const) {
+    failure = mode;
+    const response = await request({ question });
+    const failed: PolicyAgentAnswer = await response.json();
+    assert.equal(response.status, status, JSON.stringify(failed));
+    assert.equal(failed.status, code);
+    assert.ok(failed.message.includes(label));
+    assert.deepEqual(failed.citations, []);
+    assert.equal((await fetch(policyApi, { headers: { cookie } })).status, 200);
+    assert.equal((await fetch(customer + "/catalog/search", { headers: { cookie } })).status, 200);
+    assert.equal((await fetch(customer + "/api/v1/catalog/search", { headers: { cookie } })).status, 200);
+  }
+  failure = undefined;
+  const unconfigured = await httpBase(t, createApplicationApp(reader.pool, { origin }));
+  const offline = await request({ question }, cookie, unconfigured);
+  assert.equal(offline.status, 503);
+  assert.equal((await offline.json()).status, "agent_unavailable");
+
+  const browserOutput = process.env.ORTH_POLICY_BROWSER_EVIDENCE_DIR;
+  if (browserOutput) await t.test("浏览器查看历史段落、重试失败并独立查耗材", async child => {
+    await mkdir(browserOutput, { recursive: true });
+    await seedWebCatalog(db.owner);
+    const { chromium } = await import(process.env.ORTH_PLAYWRIGHT_MODULE ?? "playwright");
+    const browser = await chromium.launch({ executablePath: process.env.ORTH_PLAYWRIGHT_CHROMIUM });
+    child.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1280, height: 840 } });
+    child.diagnostic("Chromium " + browser.version());
+    assert.equal((await page.request.post(customer + "/api/v1/account/session", {
+      headers: { origin }, data: { key }
+    })).status(), 200);
+    await page.goto(customer + "/analysis?" + new URLSearchParams({ policy: scope.policy_id, version: scope.id }));
+    const input = page.getByRole("textbox", { name: "就目录中选中的政策版本提问" });
+    await input.fill(question);
+    await input.press("Enter");
+    await page.getByText("福建省 GH-HD2024-1 执行日期为 2024-10-12。", { exact: true }).waitFor();
+    await page.screenshot({ path: join(browserOutput, "answer.png") });
+    const anchor = page.getByRole("link", { name: /查看原文段落/ });
+    assert.equal(await anchor.getAttribute("href"), citation.path);
+    const [original] = await Promise.all([page.waitForEvent("popup"), anchor.click()]);
+    await original.locator("#" + citation.paragraph_id).getByText(/10月12日起正式执行/).waitFor();
+    assert.ok(original.url().endsWith(citation.path));
+    assert.equal(await original.getByRole("link", { name: /查看官方原文/ }).getAttribute("href"), noticeUrl);
+    await original.screenshot({ path: join(browserOutput, "historical-source.png") });
+
+    failure = "timeout";
+    await input.fill(question);
+    await input.press("Enter");
+    await page.getByText("政策问答服务响应超时，请重试。", { exact: true }).waitFor();
+    await page.screenshot({ path: join(browserOutput, "timeout.png") });
+    failure = "unavailable";
+    await page.getByRole("button", { name: "重试", exact: true }).click();
+    await page.getByText("政策问答服务暂不可用，请稍后重试。", { exact: true }).waitFor();
+    await page.getByRole("link", { name: "查阅政策原文", exact: true }).click();
+    await page.getByRole("heading", { name: "政策文件", exact: true }).waitFor();
+    assert.equal((await original.reload()).status(), 200);
+    await page.goto(customer + "/catalog/search?q=GH0101003129");
+    await page.getByRole("link", { name: "Glory柄XPE金聚全髋", exact: true }).waitFor();
+    await page.screenshot({ path: join(browserOutput, "catalog-during-outage.png") });
+    failure = undefined;
+  });
+
+  const concurrent = await register(ops, { policy_id: policy.policy_id, region: "福建省",
+    source_url: "https://example.test/replaced", published_date: "2024-09-30",
+    execution_date: "2024-10-18", version_label: "隔离测试并发更正"
+  }, file("隔离并发更正.md", "## 执行日期\n自2024年10月18日起执行人工关节接续采购中选结果。"));
+  whileSelecting = concurrent.approve;
+  const superseded: PolicyAgentAnswer = await (await request({ question })).json();
+  assert.equal(superseded.status, "insufficient");
+  assert.deepEqual(superseded.citations, []);
+  whileSelecting = undefined;
+
+  const allowed = { catalog: true, procurement: true, price_history: true, analysis: true, policies: true };
+  const setAccess = (permissions: typeof allowed) =>
+    db.owner.query("UPDATE orth_app.web_access_group SET permissions = $1 WHERE is_default", [permissions]);
+  whileSelecting = async () => { await setAccess({ ...allowed, policies: false }); };
+  const revoked = await request({ question, version: scope });
+  assert.equal(revoked.status, 403);
+  assert.deepEqual(await revoked.json(), { error: "feature_forbidden" });
+  whileSelecting = undefined;
+
+  const countBeforeDeny = selectionCalls;
+  for (const deniedFeature of ["analysis", "policies"] as const) {
+    await setAccess({ ...allowed, [deniedFeature]: false });
+    const denied = await request({ question, version: scope });
+    assert.equal(denied.status, 403);
+    assert.deepEqual(await denied.json(), { error: "feature_forbidden" });
+    const source = await fetch(policyApi, { headers: { cookie } });
+    assert.equal(source.status, deniedFeature === "policies" ? 403 : 200);
+  }
+  assert.equal(selectionCalls, countBeforeDeny);
+  t.diagnostic("已验证历史锚点、挂网与执行日期区分、资料不足、两种权限拒绝、超时、不可用、异常响应和独立读取");
+});
 
 test("访客从 AI 分析读取已批准的国家指导并沿引用打开确切版本段落", async t => {
   const { customer, ops, ask } = await start(t);

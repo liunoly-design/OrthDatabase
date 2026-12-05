@@ -184,6 +184,20 @@ npm run build:catalog-web
 TEST_DATABASE_URL='postgresql://localhost/postgres' node --test scripts/acceptance/web-email-account.mjs
 ```
 
+#### 政策问答
+
+`/analysis` 的政策问答通过应用服务调用 Agent。启用 Web 用户中心后，用户须同时有「AI 分析」和「政策文件」权限。应用从已批准发布的政策索引检索段落，默认使用最新公开版本。打开文件目录中的指定版本后，提问可限定到该版本。应用核对原文中的日期，并生成可跳转至相应版本原文段落的引用。
+
+| 应用服务环境变量 | 用法 |
+| --- | --- |
+| `ORTH_POLICY_AGENT_URL` | Agent 的 HTTPS POST 端点。本机接口替身可使用回环 HTTP。 |
+| `ORTH_POLICY_AGENT_TOKEN` | 通过服务密钥配置传入的 Bearer 令牌。 |
+| `ORTH_POLICY_AGENT_TIMEOUT_MS` | 包括读取响应在内的等待上限。默认 8000 毫秒，可设置为 50 至 30000 毫秒。 |
+
+应用向端点发送 JSON `{contract_version:1, question, previous_questions, evidence}`。每条 `evidence` 含本次请求内的整数 `id`、地区 `region`、轮次 `round`、标题 `title`、版本 `version_label`、章节 `section`、摘录 `excerpt`、类型 `aspect`，以及可核对时的 `date:{kind,value}`。Agent 用 `{"selected_evidence":[1]}` 返回可支持答复的段落，按展示顺序排列；无充分证据时返回空数组。应用根据选中的原文和已核对日期生成答复，证据来自当前访问权限下的政策索引。
+
+配置缺失或服务异常时，问答显示对应提示。耗材查询和政策原文继续使用各自的应用入口。
+
 ## 联调查价
 
 1. 打开 `http://127.0.0.1:3002/ops`，登录后查看「官方信源」「采集任务」和「价格复核」。从任务打开候选，核对公告、官方原表、留档文件和高亮价格格。

@@ -12,11 +12,20 @@ export interface PolicyCitation {
   path: string;
   excerpt: string;
   aspect: "time" | "institutions" | "related";
+  round?: string;
+  date?: { kind: "execution" | "guidance" | "listing"; value: string };
 }
 
 export interface PolicyAnswer {
   mode: "local_extractive";
   status: "answered" | "no_matches" | "insufficient";
+  message: string;
+  citations: PolicyCitation[];
+}
+
+export interface PolicyAgentAnswer {
+  mode: "agent";
+  status: PolicyAnswer["status"] | "agent_timeout" | "agent_unavailable" | "agent_error";
   message: string;
   citations: PolicyCitation[];
 }
