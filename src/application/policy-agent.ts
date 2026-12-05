@@ -22,11 +22,9 @@ export function policyAgentFromEnv(env: NodeJS.ProcessEnv): PolicyAgentConfig | 
   return { endpoint, token, timeoutMs };
 }
 
-type AgentResult =
-  | { status: "selected"; citations: PolicyCitation[] }
-  | { status: "agent_timeout" | "agent_unavailable" | "agent_error" };
+type AgentFailure = { status: "agent_timeout" | "agent_unavailable" | "agent_error" };
 
-async function readSelection(response: Response): Promise<unknown> {
+async function readAgentJson(response: Response): Promise<unknown> {
   const reader = response.body?.getReader();
   if (!reader) return null;
   const content = new TextDecoder();
@@ -45,20 +43,15 @@ async function readSelection(response: Response): Promise<unknown> {
   }
 }
 
-export async function selectPolicyEvidence(config: PolicyAgentConfig, question: string, history: string[],
-    citations: PolicyCitation[]): Promise<AgentResult> {
+export async function requestAgent(config: PolicyAgentConfig, payload: object):
+  Promise<{ status: "received"; body: unknown } | AgentFailure> {
   const signal = AbortSignal.timeout(config.timeoutMs);
   let response: Response;
   try {
     response = await fetch(config.endpoint, {
       method: "POST", redirect: "error", signal,
       headers: { Authorization: "Bearer " + config.token, "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({
-        contract_version: 1, question, previous_questions: history,
-        evidence: citations.map(({ region, round, title, version_label, section, excerpt, aspect, date }, index) => ({
-          id: index + 1, region, round, title, version_label, section, excerpt, aspect, date
-        }))
-      })
+      body: JSON.stringify({ contract_version: 1, ...payload })
     });
   } catch {
     return { status: signal.aborted ? "agent_timeout" : "agent_unavailable" };
@@ -69,12 +62,24 @@ export async function selectPolicyEvidence(config: PolicyAgentConfig, question: 
       : [429, 503].includes(response.status) ? "agent_unavailable" : "agent_error" };
   }
   try {
-    const body = await readSelection(response);
-    const ids: unknown = body && typeof body === "object" && "selected_evidence" in body ? body.selected_evidence : null;
-    if (!Array.isArray(ids) || ids.length > citations.length || new Set(ids).size !== ids.length ||
-        !ids.every(id => Number.isInteger(id) && id >= 1 && id <= citations.length)) return { status: "agent_error" };
-    return { status: "selected", citations: ids.map(id => citations[id - 1]) };
+    return { status: "received", body: await readAgentJson(response) };
   } catch {
     return { status: signal.aborted ? "agent_timeout" : "agent_error" };
   }
+}
+
+export async function selectPolicyEvidence(config: PolicyAgentConfig, question: string, history: string[],
+    citations: PolicyCitation[]): Promise<{ status: "selected"; citations: PolicyCitation[] } | AgentFailure> {
+  const selection = await requestAgent(config, {
+    question, previous_questions: history,
+    evidence: citations.map(({ region, round, title, version_label, section, excerpt, aspect, date }, index) => ({
+      id: index + 1, region, round, title, version_label, section, excerpt, aspect, date
+    }))
+  });
+  if (selection.status !== "received") return selection;
+  const { body } = selection;
+  const ids: unknown = body && typeof body === "object" && "selected_evidence" in body ? body.selected_evidence : null;
+  if (!Array.isArray(ids) || ids.length > citations.length || new Set(ids).size !== ids.length ||
+      !ids.every(id => Number.isInteger(id) && id >= 1 && id <= citations.length)) return { status: "agent_error" };
+  return { status: "selected", citations: ids.map(id => citations[id - 1]) };
 }

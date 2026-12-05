@@ -51,7 +51,7 @@ export function createApplicationApp(pool: Pool, options: ApplicationOptions = {
   });
   app.use(createWebCatalogRouter(pool, options.catalogNow));
   app.use(createPolicyLibraryRouter(pool, options.policyNow));
-  app.use(createPolicyAnalysisRouter(pool, options.policyAgent));
+  app.use(createPolicyAnalysisRouter(pool, options.policyAgent, options.catalogNow));
   app.use("/api/v1/specifications", createSpecificationQueryRouter(pool));
   app.use("/api/v1/prices", createPriceQueryRouter(pool));
   app.use("/api/v1/catalog/udi", createUdiSourceQueryRouter(pool));

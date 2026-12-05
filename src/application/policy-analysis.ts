@@ -6,6 +6,8 @@ import { dossierId } from "../dossier-file.ts";
 import { policyVersionUrl } from "../policy-display.ts";
 import { webShell } from "./catalog-web.ts";
 import { selectPolicyEvidence, type PolicyAgentConfig } from "./policy-agent.ts";
+import { askVerifiedData, canReadVerifiedAnalysis, dataAgentFailure } from "./verified-analysis.ts";
+import { priceQuestionScope } from "./verified-analysis-intent.ts";
 import { denyFeature, type CurrentWebAccess } from "./web-access.ts";
 
 type Aspect = PolicyCitation["aspect"];
@@ -325,9 +327,19 @@ async function askAgent(pool: Pool, config: PolicyAgentConfig, question: string,
 const indexedPolicyFields = `id,policy_id,version_label,published_date,metadata->>'region' AS region,
   metadata->>'title' AS title,algorithm AS index_version,run_id::text,current_version`;
 
-export function createPolicyAnalysisRouter(pool: Pool, agent?: PolicyAgentConfig) {
+export function createPolicyAnalysisRouter(pool: Pool, agent?: PolicyAgentConfig, now = () => new Date()) {
   const router = express.Router();
   router.get("/analysis", (_req, res) => { webShell(res, "AI 分析", "analysis"); });
+  router.get("/analysis/price-sources/:priceId", (req, res) => {
+    const access: CurrentWebAccess | undefined = res.locals.webAccess;
+    if (!canReadVerifiedAnalysis(access, "compare_prices")) {
+      denyFeature(res, req.originalUrl, !!access?.group);
+      return;
+    }
+    const { priceId } = req.params;
+    if (!/^[a-z0-9_-]{1,100}$/i.test(priceId)) { res.sendStatus(404); return; }
+    res.redirect(303, "/catalog/quotes/" + encodeURIComponent(priceId));
+  });
   router.get("/api/v1/analysis/files", async (req, res) => {
     const { page = "1", q = "" } = req.query;
     if (typeof page !== "string" || !/^[1-9]\d{0,4}$/.test(page) ||
@@ -371,17 +383,41 @@ export function createPolicyAnalysisRouter(pool: Pool, agent?: PolicyAgentConfig
       res.status(400).json({ error: "invalid_question" });
       return;
     }
-    // Agent requests require Web access control.
     const readAccess: (() => Promise<CurrentWebAccess>) | undefined = res.locals.readWebAccess;
-    if (!agent || !readAccess) {
-      res.status(503).json(agentAnswer("agent_unavailable", "政策问答服务暂不可用，可继续查阅政策原文。"));
-      return;
-    }
-    const result = await askAgent(pool, agent, input.question, input.history, { version });
-    const access = await readAccess();
-    if (!access.permissions?.analysis || !access.permissions.policies) {
-      denyFeature(res, req.originalUrl, !!access.group);
-      return;
+    const data = !version && priceQuestionScope(input.question, input.history);
+    const access: CurrentWebAccess | undefined = res.locals.webAccess;
+    const canAskPolicy = (current: CurrentWebAccess | undefined) =>
+      !!(current?.group && current.permissions?.analysis && current.permissions.policies);
+    let result: PolicyAgentAnswer;
+    if (data) {
+      if (!readAccess || !canReadVerifiedAnalysis(access, data.operation)) {
+        denyFeature(res, req.originalUrl, !!access?.group);
+        return;
+      }
+      if (!agent) result = dataAgentFailure("agent_unavailable");
+      else {
+        const verified = await askVerifiedData(pool, agent, data, readAccess, now());
+        if (!verified.answer) {
+          denyFeature(res, req.originalUrl, !!verified.access.group);
+          return;
+        }
+        result = verified.answer;
+      }
+    } else {
+      if (readAccess && !canAskPolicy(access)) {
+        denyFeature(res, req.originalUrl, !!access?.group);
+        return;
+      }
+      if (!agent || !readAccess) {
+        res.status(503).json(agentAnswer("agent_unavailable", "政策问答服务暂不可用，可继续查阅政策原文。"));
+        return;
+      }
+      result = await askAgent(pool, agent, input.question, input.history, { version });
+      const current = await readAccess();
+      if (!canAskPolicy(current)) {
+        denyFeature(res, req.originalUrl, !!current.group);
+        return;
+      }
     }
     if (result.status === "agent_timeout") res.status(504);
     if (result.status === "agent_unavailable") res.status(503);
