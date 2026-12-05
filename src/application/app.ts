@@ -1,3 +1,4 @@
+import { createUdiSourceQueryRouter } from "./udi-source-query.ts";
 import { createProvincialPrices } from "./provincial-prices.ts";
 import { createPolicyAnalysisRouter } from "./policy-analysis.ts";
 import type { PolicyAgentConfig } from "./policy-agent.ts";
@@ -53,6 +54,7 @@ export function createApplicationApp(pool: Pool, options: ApplicationOptions = {
   app.use(createPolicyAnalysisRouter(pool, options.policyAgent));
   app.use("/api/v1/specifications", createSpecificationQueryRouter(pool));
   app.use("/api/v1/prices", createPriceQueryRouter(pool));
+  app.use("/api/v1/catalog/udi", createUdiSourceQueryRouter(pool));
   app.use("/api/v1/procurement", createProcurementQueryRouter(pool, options.catalogNow));
   app.use("/api/v1/catalog", createCatalogSystemQueryRouter(pool));
   app.use(createProvincialPrices(pool));

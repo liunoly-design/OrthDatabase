@@ -1,7 +1,8 @@
-import type { Readable } from "node:stream";
 import { isDeepStrictEqual } from "node:util";
 import { SaxesParser } from "saxes";
 import { openPromise } from "yauzl";
+import type { Readable } from "node:stream";
+import { withUdiZip } from "./udi-source-archive.ts";
 
 export interface UdiPackageSelection {
   member: string;
@@ -92,4 +93,10 @@ export async function verifyUdiPackage(path: string, rows: UdiPackageSelection[]
   } finally {
     archive.close();
   }
+}
+
+export async function verifyNestedUdiPackage(
+  path: string, nested: { member: string; sha256: string }, rows: UdiPackageSelection[]
+) {
+  return withUdiZip(path, nested, daily => verifyUdiPackage(daily, rows));
 }

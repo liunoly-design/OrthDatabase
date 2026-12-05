@@ -107,6 +107,20 @@
 .catalog-role-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 
 .catalog-keyword-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; }
+.catalog-udi-field label { display: block; margin-bottom: 5px; font-weight: 620; }
+.catalog-udi-records { margin-top: 12px; overflow-wrap: anywhere; }
+.catalog-udi-records h2 { margin: 0 0 8px; }
+.catalog-udi-package-list { display: none; }
+@media(max-width: 615px) {
+  .catalog-udi-records .catalog-udi-package-table { display: none; }
+  .catalog-udi-package-list { display: block; }
+  .catalog-udi-package-list dl {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px;
+    margin: 0; padding: 10px 0; border-top: 1px solid #ccd8e7;
+  }
+  .catalog-udi-package-list dt { color: #5a6a7f; }
+  .catalog-udi-package-list dd { margin: 0; }
+}
 .catalog-search-panel .catalog-keyword-line .ant-form-item { margin: 0; }
 .catalog-advanced-filters { margin-block: 12px; border-block-start: 1px solid #ccd8e7; }
 .catalog-advanced-filters .ant-collapse-item > .ant-collapse-header { padding-inline: 0; }

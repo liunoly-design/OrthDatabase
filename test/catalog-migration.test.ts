@@ -70,6 +70,17 @@ test("从已发布湖南原价的 007 库升级，重复执行目录迁移各登
   assert.equal(before.amount, "5896.00");
   assert.equal("price_cell" in before.source, false);
   await Promise.all([db.migrate(), db.migrate()]);
+  // Simulate the ledger created by the independently validated UDI branch.
+  for (const [current, previous] of [
+    ["052-udi-source-sample.sql", "051-udi-source-sample.sql"],
+    ["053-udi-source-production.sql", "052-udi-source-production.sql"],
+    ["054-udi-source-association.sql", "053-udi-source-association.sql"],
+    ["055-udi-effective-source.sql", "054-udi-effective-source.sql"]
+  ]) {
+    const result = await db.owner.query("UPDATE orth_migrations.applied SET filename = $2 WHERE filename = $1",
+      [current, previous]);
+    assert.equal(result.rowCount, 1);
+  }
   await db.migrate();
   assert.deepEqual((await db.owner.query("SELECT filename FROM orth_migrations.applied ORDER BY filename"))
     .rows.map(({ filename }) => filename), [...prior, catalogMigration, webIdentityMigration, ...archiveMigrations, "012-nhsa-intake.sql",
@@ -84,7 +95,11 @@ test("从已发布湖南原价的 007 库升级，重复执行目录迁移各登
       "047-stream-intake.sql",
       "048-udi-nhsa27-stream.sql",
       "050-provincial-prices.sql",
-      "051-procurement-reduction.sql"]);
+      "051-procurement-reduction.sql",
+      "052-udi-source-sample.sql",
+      "053-udi-source-production.sql",
+      "054-udi-source-association.sql",
+      "055-udi-effective-source.sql"]);
   assert.deepEqual((await application.pool.query(
     "SELECT account_id,created_at,display_name FROM orth_app.account")).rows,
   [{ ...existingAccount, display_name: "应用用户" }]);

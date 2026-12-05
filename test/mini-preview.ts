@@ -18,7 +18,7 @@ const { wxmlToJs } = createRequire(import.meta.url)("miniprogram-compiler") as {
 };
 let compiledCatalog: string | undefined;
 
-async function withMiniPreview(base: string, check: (preview: Awaited<ReturnType<typeof createPreview>>) => Promise<void>) {
+export async function withMiniPreview(base: string, check: (preview: Awaited<ReturnType<typeof createPreview>>) => Promise<void>) {
   const registration = JSON.parse(await readFile("miniprogram/app.json", "utf8"));
   assert.ok(registration.pages.includes(route), "详情路径必须在小程序注册");
   assert.equal(registration.pages[0], catalogRoute);
