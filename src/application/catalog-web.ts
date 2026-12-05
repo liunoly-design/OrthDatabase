@@ -201,7 +201,16 @@ export function createWebCatalogRouter(pool: Pool, now = () => new Date()) {
       else res.json({ error: "catalog_archive_not_found" });
       return;
     }
-    if (!await authorizeGuestArchive(pool, req, res, guestObjectKey(result.object))) return;
+    const equivalent: string[] = [];
+    const device = kind === "udi" && result.object.kind === "udi" && result.authority_records.nmpa[0];
+    if (device && isWebGuest(res)) {
+      const { rows: [{ alias }] } = await pool.query<{ alias: string }>(
+        "SELECT orth_catalog.udi_issuer_di_id($1,$2) AS alias", [device.issuer, device.di]);
+      for (const id of new Set([value, alias])) {
+        equivalent.push(guestObjectKey({ kind, key: { namespace, value: id } }));
+      }
+    }
+    if (!await authorizeGuestArchive(pool, req, res, guestObjectKey(result.object), equivalent)) return;
     if (html) catalogPage(res, req.originalUrl, "耗材档案", result);
     else res.json(result);
   });

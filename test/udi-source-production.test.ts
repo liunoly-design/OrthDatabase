@@ -317,6 +317,11 @@ test("来源版本发布与回退同时暂停和恢复 GB-6 联查，旧部件�
   assert.equal(preflight.failed, 0);
   const confirmation = await post("/udi/records/" + preflight.id + ".1/confirm",
     { version: device.versionNumber, evidenceChecked: true, note: "核验独立登记详情" });
+  const oldArchive = "/api/v1/catalog/archive/udi/nmpa/" + confirmation.systemId;
+  const cookie = (await fetch(app + "/")).headers.getSetCookie().find(value => value.startsWith("__Host-orth_web_guest="))!.split(";")[0];
+  const beforeCutover = await fetch(app + oldArchive, { headers: { cookie } });
+  assert.equal(beforeCutover.status, 200, await beforeCutover.clone().text());
+  assert.equal((await beforeCutover.json()).object.system_id, confirmation.systemId);
   const queue = await fetch(api + "/associations/matters?direction=nhsa&q=" + candidate.nhsa_27, { headers: { authorization } });
   const { items } = await queue.json();
   const matterPath = "/associations/matters/" + items[0].id;
@@ -335,11 +340,7 @@ test("来源版本发布与回退同时暂停和恢复 GB-6 联查，旧部件�
     importUdiArchive(worker, dataDir, originals, input, operator.user)));
   const releasePath = "/udi/source-releases";
   const approve = { scope: "production", evidence_checked: true, note: "回读原包并核验对账" };
-  const full = await post(releasePath, { ...approve, batch_id: baseline.batch_id, base_release_id: null });
-
   const uri = "/api/v1/catalog/udi/lookup?di=";
-  const oldArchive = "/api/v1/catalog/archive/udi/nmpa/" + confirmation.systemId;
-  const cookie = (await fetch(app + "/")).headers.getSetCookie().find(value => value.startsWith("__Host-orth_web_guest="))!.split(";")[0];
   const browse = async (path: string, expected = 200, session = "") => {
     const response = await fetch(app + path, { headers: { cookie: session } });
     assert.equal(response.status, expected, await response.clone().text());
@@ -365,7 +366,12 @@ test("来源版本发布与回退同时暂停和恢复 GB-6 联查，旧部件�
     const legacy = await browse("/api/v1/prices/" + candidate.legacy_price_id);
     assert.equal(legacy.price_id, candidate.legacy_price_id);
   }
+  const independentArchive = await browse("/api/v1/catalog/archive/product_spec/gh-hd2024-1/7d1c8d5a-da96-11e9-953f-fa163e0a8baf");
+  assert.equal(independentArchive.authority_records.nmpa[0].di, candidate.di);
+  const full = await post(releasePath, { ...approve, batch_id: baseline.batch_id, base_release_id: null });
   await check(full.release_id, "verified", "6");
+  const canonical = (await browse(uri + candidate.di, 200, cookie)).items[0].system_id;
+  await browse("/api/v1/catalog/archive/udi/nmpa/" + canonical, 200, cookie);
   await browse(uri + "26941397814932", 401, cookie);
   const carton = await browse(uri + "26941397814932");
   assert.equal(carton.items[0].matched_kind, "package");

@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
 import type { WebCatalogArchive, WebCatalogSearch, WebEntityArchive } from "../contracts/catalog-web-v1.d.ts";
 import { createApplicationApp } from "../src/application/app.ts";
+import { importUdiArchive } from "../src/udi-source-worker.ts";
 import { createGovernanceApi, governanceApiPath } from "../src/governance-api.ts";
 import { httpBase } from "./catalog-integration.ts";
 import { testDatabase } from "./postgres.ts";
@@ -173,4 +174,47 @@ test("流式标识档案保留文本码、原件和更正，按包装与品规�
   const newer = await stage("nmpa-udi-incremental/1", "2026-11-08", { ...device, versionNumber: "2" }, "part4.xml");
   await approve(newer.id);
   assert.equal((await search({ di }))[0].system_id, stable);
+
+  const releaseDate = "2026-11-08";
+  const archiveName = "UDID_FULL_RELEASE_20261108.zip";
+  const xml = join(input, `UDID_FULL_DOWNLOAD_PART1_Of_1_${releaseDate}.xml`);
+  const { packingList: _oldPackaging, ...fields } = device;
+  const fullFields = { ...fields, versionNumber: "3", versionTime: releaseDate, cpbsfbrq: "2026-11-01" };
+  await writeFile(xml, '<udid><header type="FULL" frequency="monthly"><downloadFilePart>1</downloadFilePart>' +
+    '<downloadFileTotalParts>1</downloadFileTotalParts><numberRkeyecordXML>1</numberRkeyecordXML>' +
+    '<numberRecordsDatabase>1</numberRecordsDatabase><creationDate>2026-11-08 01:10:00</creationDate></header><devices><device>' +
+    Object.entries(fullFields).map(([k, v]) => `<${k}>${v}</${k}>`).join("") +
+    `<packingList><packing><bzcpbs>${packDi}</bzcpbs><cpbzjb>盒</cpbzjb>` +
+    `<bznhxyjcpbssl>5</bznhxyjcpbssl><bznhxyjbzcpbs>${di}</bznhxyjbzcpbs></packing></packingList></device></devices></udid>`);
+  const archiveFile = join(input, archiveName);
+  await exec("zip", ["-q", "-j", archiveFile, xml]);
+  const bytes = await readFile(archiveFile);
+  const batch = await importUdiArchive(worker.pool, dataDir, input, {
+    kind: "full", date: releaseDate, file: archiveName,
+    original_url: "https://udi.nmpa.gov.cn/attachments/attachment/download.html?path=A1",
+    sha256: createHash("sha256").update(bytes).digest("hex"), md5: createHash("md5").update(bytes).digest("hex")
+  }, "流式回归");
+  const { rows: [{ publication }] } = await publisher.pool.query(
+    "SELECT orth_catalog.switch_udi_production('publish',$1,NULL,'复核人','核验整包',NULL) AS publication", [batch.batch_id]);
+  assert.ok(publication.release_id);
+
+  const legacyAfterCutover = await stage("nmpa-udi-incremental/1", "2026-11-09", { ...device, versionNumber: "4" }, "part5.xml");
+  const rejected = await publisher.pool.query(
+    "SELECT orth_catalog.review_identifier_stream($1,'复核人','尝试从旧分片发布') AS allowed", [legacyAfterCutover.id]);
+  assert.equal(rejected.rows[0].allowed, false);
+  assert.equal((await legacyAfterCutover.run()).replayed, true);
+  assert.equal((await search({ di }))[0].system_id, stable);
+  const exact = await (await fetch(api + "/api/v1/catalog/udi/lookup?di=" + packDi, { headers: { cookie } })).json();
+  assert.equal(exact.release_id, publication.release_id);
+  assert.equal(exact.items[0].device.version, "3");
+  assert.equal(exact.items[0].system_id, stable);
+  assert.equal(exact.items[0].association_status, "pending_review");
+  assert.deepEqual(exact.items[0].reported_nhsa_27, [code]);
+  const sourceAfterCutover = await entity(code, await guestCookie());
+  assert.equal(sourceAfterCutover.observations?.length, 3);
+  assert.ok(sourceAfterCutover.observations?.some(item => item.source.location.includes(releaseDate)));
+
+  const staged = await governance.pool.query(
+    "SELECT complete,reviewed_at FROM orth_governance.identifier_stream_batch WHERE batch_id=$1", [legacyAfterCutover.id]);
+  assert.deepEqual(staged.rows, [{ complete: true, reviewed_at: null }]);
 });
