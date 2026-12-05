@@ -2,7 +2,9 @@ import express from "express";
 import type { CookieOptions } from "express";
 import type { Pool } from "pg";
 import type { WebAccount } from "../../contracts/web-account-v1.d.ts";
-import { accountTokenDigest, displayName, newAccountToken, sessionTokenDigest, validWebKey } from "./account-key.ts";
+import { accountTokenDigest, displayName, newAccountToken, opaqueTokenDigest, sessionTokenDigest, validWebKey } from "./account-key.ts";
+import { createMiniAccountRouter, createMiniBinding, miniBearer, miniBindingEligible, miniClientHeader, miniGuestHeader, readMiniSession } from "./mini-account.ts";
+import type { MiniWechat } from "./mini-wechat.ts";
 import { createPolicyFavoritesRouter } from "./policy-favorites.ts";
 import { webShell } from "./catalog-web.ts";
 import { normalizeAccountEmail } from "./account-email-address.ts";
@@ -17,6 +19,7 @@ export interface WebAccountOptions {
   origin?: string;
   sessionSeconds?: number;
   emailAuth?: WebEmailAuthOptions;
+  miniWechat?: MiniWechat;
 }
 
 const sessionPath = "/api/v1/account";
@@ -42,9 +45,12 @@ export function createWebAccountRouter(pool: Pool, options: WebAccountOptions) {
   if (options.emailAuth && !origin) {
     throw new Error("ORTH_WEB_ACCOUNT_ORIGIN is required when Web email verification is configured");
   }
+  const miniWechat = options.miniWechat;
+  if (miniWechat && !origin) throw new Error("ORTH_WEB_ACCOUNT_ORIGIN is required for Mini Program login");
   const emailAuth = options.emailAuth ? createWebEmailAuth(pool, options.emailAuth) : undefined;
   const router = express.Router();
   const api = express.Router();
+  router.use("/api/v1/mini", createMiniAccountRouter(pool, !!origin, seconds, miniWechat));
 
   function establishCookie(res: express.Response, token: string) {
     res.cookie(cookieName, token, cookie);
@@ -56,19 +62,27 @@ export function createWebAccountRouter(pool: Pool, options: WebAccountOptions) {
     if (!origin) { next(); return; }
     const path = req.path.toLowerCase().replace(/\/+$/, "") || "/";
     const feature = featureForPath(path);
+    const miniRead = readMethods.has(req.method) && req.get(miniClientHeader) === "1" &&
+      /^\/api\/v1\/(?:catalog|prices)(?:\/|$)/.test(path);
     if (!feature && !["/", "/account", "/account/access", "/login", "/register", "/feedback"].includes(path)) {
       next();
       return;
     }
-    const readAccess = async () => {
-      const session = await readSession(req.get("Cookie"));
-      return accountAccess(pool, session?.account?.id);
-    };
+    const bearer = miniRead ? miniBearer(req) : undefined;
+    const miniAccount = miniWechat && bearer !== undefined ? await readMiniSession(pool, miniWechat.appId, bearer) : null;
+    if (bearer !== undefined && !miniAccount) {
+      res.set("Cache-Control", "no-store").status(401).json({ error: "session_expired" });
+      return;
+    }
+    const readAccess = async () => accountAccess(pool, miniRead
+      ? miniAccount?.id : (await readSession(req.get("Cookie")))?.account?.id);
     const access = await readAccess();
     res.set("Cache-Control", "private, no-store");
     res.locals.webAccess = access;
     if (isWebGuest(res) && (req.method === "GET" || req.method === "HEAD")) {
-      if (path === "/" || feature === "catalog" || feature === "price_history") identifyWebGuest(req, res, secure);
+      if (miniRead) {
+        res.locals.webGuestDigest = opaqueTokenDigest(req.get(miniGuestHeader)) ?? undefined;
+      } else if (path === "/" || feature === "catalog" || feature === "price_history") identifyWebGuest(req, res, secure);
       const destination = guestSearchDestination(path, req.query);
       if ((destination || path === "/" || path === "/catalog/search" || path === "/api/v1/catalog/search") &&
           guestPaginationRequested(req.query)) {
@@ -135,6 +149,24 @@ export function createWebAccountRouter(pool: Pool, options: WebAccountOptions) {
     const session = await readSession(req.get("Cookie"));
     const access = await accountAccess(pool, session?.account?.id);
     res.json({ ...access, guest_limits: await guestLimits(pool) });
+  });
+
+  api.get("/mini-binding", async (req, res) => {
+    const session = await readSession(req.get("Cookie"));
+    res.json({ enabled: !!miniWechat, eligible: !!miniWechat && !!session?.account &&
+      await miniBindingEligible(pool, session.account.id) });
+  });
+
+  api.post("/mini-binding", async (req, res) => {
+    if (!miniWechat) { res.status(503).json({ error: "mini_login_disabled" }); return; }
+    const digest = sessionTokenDigest(req.get("Cookie"), cookieName);
+    if (!digest || !(await readSession(req.get("Cookie")))?.account) {
+      res.status(401).json({ error: "login_required" });
+      return;
+    }
+    const binding = await createMiniBinding(pool, miniWechat.appId, digest);
+    if (binding) res.status(201).json(binding);
+    else res.status(403).json({ error: "verified_email_required" });
   });
 
   api.use("/admin", async (req, res, next) => {

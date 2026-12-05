@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { resolve } from "node:path";
-import { runInNewContext } from "node:vm";
+import { dirname, resolve } from "node:path";
+import { createContext, runInContext, runInNewContext } from "node:vm";
 import { JSDOM } from "jsdom";
 
 interface PricePage {
@@ -13,6 +14,7 @@ interface PricePage {
 
 const route = "pages/price/index";
 const catalogRoute = "pages/catalog/index";
+const accountRoute = "pages/account/index";
 const { wxmlToJs } = createRequire(import.meta.url)("miniprogram-compiler") as {
   wxmlToJs(root: string, options: { wxmlList: string[] }): string;
 };
@@ -46,34 +48,68 @@ async function createPreview(base: string, document: Document) {
   let requestedUrl: string | undefined;
   let requestStatus: number | null = null;
   let requestGate: Promise<void> | null = null;
+  let loginCode = "";
+  let scanResult: { result: string } | { errMsg: string } = { errMsg: "scanCode:fail cancel" };
+  const storage = new Map<string, unknown>();
+  const modules = new Map<string, object>();
+  const registration: { page?: PricePage } = {};
+  const context = createContext({
+    Page(definition: PricePage) { registration.page = definition; },
+    getApp() { return { globalData: { apiBaseUrl: base } }; },
+    wx: {
+      request(options: { url: string; method?: string; header?: HeadersInit; data?: unknown;
+        success(response: { statusCode: number; data: unknown }): void; fail(error: unknown): void }) {
+        requestedUrl = options.url;
+        network = (async () => {
+          await requestGate;
+          if (requestStatus !== null) {
+            options.success({ statusCode: requestStatus, data: {} });
+            return;
+          }
+          const headers = new Headers(options.header);
+          if (options.data !== undefined) headers.set("Content-Type", "application/json");
+          const response = await fetch(options.url, { method: options.method, headers,
+            body: options.data === undefined ? undefined : JSON.stringify(options.data) });
+          options.success({ statusCode: response.status, data: response.status === 204 ? null : await response.json() });
+        })().catch(options.fail);
+      },
+      getStorageSync(key: string) { return storage.get(key); },
+      setStorageSync(key: string, value: unknown) { storage.set(key, value); },
+      removeStorageSync(key: string) { storage.delete(key); },
+      login(options: { success(result: { code: string }): void }) { options.success({ code: loginCode }); },
+      scanCode(options: { onlyFromCamera: boolean; scanType: string[];
+        success(result: { result: string }): void; fail(result: { errMsg: string }): void }) {
+        assert.equal(options.onlyFromCamera, true);
+        assert.ok(options.scanType.includes("datamatrix"));
+        if ("result" in scanResult) options.success(scanResult);
+        else options.fail(scanResult);
+      },
+      navigateTo(options: { url: string }) { navigation = options.url; redirected = false; },
+      redirectTo(options: { url: string }) { navigation = options.url; redirected = true; },
+      setClipboardData(options: { data: string }) { copied.push(options.data); }
+    }
+  });
+
+  function loadModule(filename: string, script: string) {
+    const module = { exports: {} };
+    const require = (path: string) => {
+      const target = resolve(dirname(filename), path + ".js");
+      if (!modules.has(target)) modules.set(target, loadModule(target, readFileSync(target, "utf8")));
+      return modules.get(target);
+    };
+    const evaluate = runInContext(`(function(require, module) { ${script}\n })`, context, { filename });
+    evaluate(require, module);
+    return module.exports;
+  }
 
   async function open(path: string, wait = true) {
     const url = new URL(path, "https://miniprogram.test");
-    assert.ok(["/" + route, "/" + catalogRoute].includes(url.pathname));
+    assert.ok(["/" + route, "/" + catalogRoute, "/" + accountRoute].includes(url.pathname));
     const root = "miniprogram" + url.pathname;
     const [script, template] = await Promise.all([readFile(root + ".js", "utf8"), readFile(root + ".wxml", "utf8")]);
-    let page: PricePage | undefined;
-    runInNewContext(script, {
-      Page(definition: PricePage) { page = definition; },
-      getApp() { return { globalData: { apiBaseUrl: base } }; },
-      wx: {
-        request(options: { url: string; success(response: { statusCode: number; data: unknown }): void }) {
-          requestedUrl = options.url;
-          network = (async () => {
-            await requestGate;
-            if (requestStatus !== null) {
-              options.success({ statusCode: requestStatus, data: {} });
-              return;
-            }
-            const response = await fetch(options.url);
-            options.success({ statusCode: response.status, data: await response.json() });
-          })();
-        },
-        navigateTo(options: { url: string }) { navigation = options.url; redirected = false; },
-        redirectTo(options: { url: string }) { navigation = options.url; redirected = true; },
-        setClipboardData(options: { data: string }) { copied.push(options.data); }
-      }
-    }, { filename: root + ".js" });
+    delete registration.page;
+    loadModule(root + ".js", script);
+    const page = registration.page as PricePage | undefined;
     assert.ok(page, "小程序路径必须注册 Page");
     const { data, onLoad, onShareAppMessage, ...methods } = page;
     let renderTemplate = template;
@@ -108,6 +144,9 @@ async function createPreview(base: string, document: Document) {
 
   return {
     open, settle, copied, requested: () => requestedUrl, navigation: () => navigation, redirected: () => redirected,
+    storage,
+    loginCode: (code: string) => { loginCode = code; },
+    scanResult: (result: typeof scanResult) => { scanResult = result; },
     requestStatus: (status: number | null) => { requestStatus = status; },
     holdRequests() {
       let resume = () => {};

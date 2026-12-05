@@ -120,7 +120,7 @@ test("Web 和微信小程序经同一公开 API 查询国家 UDI，并保留独�
     assert.equal(input.form.action, webEntry.href);
   });
 
-  await withMiniPreview(base, async ({ open, settle, requested, copied, requestStatus }) => {
+  await withMiniPreview(base, async ({ open, settle, requested, copied, requestStatus, scanResult }) => {
     const { view: home } = await open(miniRoute);
     const miniEntry = miniRoute + "?mode=udi";
     assert.ok(home.querySelector("#udi-entry"));
@@ -128,7 +128,7 @@ test("Web 和微信小程序经同一公开 API 查询国家 UDI，并保留独�
     assert.ok(template.match(/<navigator id="udi-entry"[^>]+>/)?.[0].includes(`url="${miniEntry}"`));
     assert.ok(home.querySelector("#systems-entry"));
     assert.ok(home.querySelector("#products-entry"));
-    const { view } = await open(miniEntry + "&scope=sample");
+    const { view, share } = await open(miniEntry + "&scope=sample");
     const form = view.querySelector("#udi-search");
     assert.ok(form);
     async function check(di: string, marker: string, values: string[], sourceUrl?: string, records = 1) {
@@ -182,6 +182,36 @@ test("Web 和微信小程序经同一公开 API 查询国家 UDI，并保留独�
     await check(deviceDi, "命中器械主 DI", [deviceDi, device.member, baseline], fixture.base.official_url);
     await check(boxDi, "命中包装 DI", [deviceDi, boxDi, cartonDi], fixture.base.official_url);
     await check(cartonDi, "命中包装 DI", [deviceDi, boxDi, cartonDi, "下一级包装数量", device.member], fixture.base.official_url);
+    const scan = view.querySelector("#udi-scan");
+    assert.ok(scan);
+    const packagingShare = miniEntry + "&di=" + cartonDi + "&scope=sample";
+    for (const barcode of [`]d201${cartonDi}1728113010LOT-A\x1d21SERIAL-1`, `(01)${cartonDi}(17)281130(10)LOT-B`]) {
+      scanResult({ result: barcode });
+      scan.dispatchEvent("tap");
+      await settle();
+      assert.deepEqual([...new URL(requested()!).searchParams], [["scope", "sample"], ["di", cartonDi]]);
+      assert.equal(share(), packagingShare);
+      assert.match(view.dom?.textContent ?? "", /命中包装 DI/);
+      assert.doesNotMatch(view.dom?.textContent ?? "", /LOT-|SERIAL-/);
+    }
+    view.querySelector("#udi-primary")!.dispatchEvent("tap");
+    await settle();
+    assert.equal(new URL(requested()!).searchParams.get("di"), deviceDi);
+    assert.match(view.dom?.textContent ?? "", /命中器械主 DI/);
+    const prior = requested();
+    scanResult({ errMsg: "scanCode:fail cancel" });
+    scan.dispatchEvent("tap");
+    await settle();
+    assert.equal(requested(), prior);
+    scanResult({ errMsg: "scanCode:fail auth deny" });
+    scan.dispatchEvent("tap");
+    await settle();
+    assert.match(view.querySelector("#udi-scan-message")?.dom?.textContent ?? "", /相机权限/);
+    scanResult({ result: "https://unrelated.example.test/label" });
+    scan.dispatchEvent("tap");
+    await settle();
+    assert.match(view.querySelector("#udi-scan-message")?.dom?.textContent ?? "", /手动输入/);
+    assert.equal(requested(), prior);
     await check(deviceDi.slice(1), "已发布样例中没有匹配的 DI", [baseline], undefined, 0);
     await check("0 6941397814938", "DI 格式有误", [], undefined, 0);
 
@@ -207,5 +237,7 @@ test("Web 和微信小程序经同一公开 API 查询国家 UDI，并保留独�
     retry.dispatchEvent("tap");
     await settle();
     assert.match(view.dom?.textContent ?? "", /125mm,GB-6/);
+    const { view: shared } = await open(packagingShare);
+    assert.match(shared.dom?.textContent ?? "", /命中包装 DI/);
   });
 });

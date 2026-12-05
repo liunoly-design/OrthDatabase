@@ -99,7 +99,8 @@ test("从已发布湖南原价的 007 库升级，重复执行目录迁移各登
       "052-udi-source-sample.sql",
       "053-udi-source-production.sql",
       "054-udi-source-association.sql",
-      "055-udi-effective-source.sql"]);
+      "055-udi-effective-source.sql",
+      "056-mini-wechat-account.sql"]);
   assert.deepEqual((await application.pool.query(
     "SELECT account_id,created_at,display_name FROM orth_app.account")).rows,
   [{ ...existingAccount, display_name: "应用用户" }]);

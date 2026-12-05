@@ -57,7 +57,8 @@ try {
     "052-udi-source-sample.sql",
     "053-udi-source-production.sql",
     "054-udi-source-association.sql",
-    "055-udi-effective-source.sql"]) {
+    "055-udi-effective-source.sql",
+    "056-mini-wechat-account.sql"]) {
     if (applied.has(filename)) continue;
     const sql = await readFile(new URL(`../db/${filename}`, import.meta.url), "utf8");
     await client.query(sql);

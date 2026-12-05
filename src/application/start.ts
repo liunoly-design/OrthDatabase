@@ -2,6 +2,7 @@ import { connect } from "../database.ts";
 import { serve } from "../serve.ts";
 import { createApplicationApp } from "./app.ts";
 import { webEmailAuthFromEnv } from "./web-email-delivery.ts";
+import { miniWechatFromEnv } from "./mini-wechat.ts";
 import { policyAgentFromEnv, type PolicyAgentConfig } from "./policy-agent.ts";
 
 const pool = connect("ORTH_APPLICATION_DATABASE_URL");
@@ -20,6 +21,7 @@ try {
     feedbackTrustProxy: process.env.ORTH_FEEDBACK_TRUST_PROXY,
     origin: process.env.ORTH_WEB_ACCOUNT_ORIGIN,
     emailAuth: webEmailAuthFromEnv(process.env),
+    miniWechat: miniWechatFromEnv(process.env),
     policyAgent,
     sessionSeconds: process.env.ORTH_WEB_SESSION_SECONDS === undefined ? undefined : Number(process.env.ORTH_WEB_SESSION_SECONDS)
   });

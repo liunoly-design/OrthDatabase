@@ -3,6 +3,7 @@
     <view class="wordmark"><image src="/assets/english-short-light.svg" mode="aspectFit" aria-label="Jie Lab" /></view>
     <text>骨科集采查价</text>
   </view>
+  <navigator class="text-link" id="mini-account-entry" url="/pages/account/index">应用账号</navigator>
 
   <block wx:if="{{mode === 'home'}}">
     <view class="heading">查公开价格</view>
@@ -29,10 +30,12 @@
   <block wx:if="{{mode === 'udi'}}">
     <view class="heading">国家 UDI 查询</view>
     <form id="udi-search" class="card" bindsubmit="submitUdi">
+      <button id="udi-scan" bindtap="scanUdi" disabled="{{loading || scanning}}">扫描包装 UDI</button>
+      <view wx:if="{{scanMessage}}" id="udi-scan-message" class="muted">{{scanMessage}}</view>
       <label for="udi-di">完整 DI</label>
       <input id="udi-di" name="di" type="text" value="{{keyword}}" maxlength="-1"
         placeholder="输入器械主 DI 或包装 DI" disabled="{{loading}}" />
-      <button class="primary" form-type="submit" disabled="{{loading}}">查询</button>
+      <button class="primary" form-type="submit" disabled="{{loading || scanning}}">查询</button>
       <view wx:if="{{udiSample}}" class="muted udi-scope">查询范围为已发布的国家药监局数据样例。</view>
     </form>
     <block wx:if="{{udiResult}}">
@@ -48,6 +51,8 @@
           <view class="title">{{hit.device.product_name}}</view>
           <view>{{hit.matched_kind === 'device' ? '命中器械主 DI' : '命中包装 DI'}} <text user-select>{{hit.matched_di}}</text></view>
           <view>最小销售单元 DI <text user-select>{{hit.device.di}}</text></view>
+          <button wx:if="{{hit.matched_kind === 'package' && udiResult.status === 'matched'}}"
+            id="udi-primary" size="mini" data-di="{{hit.device.di}}" bindtap="lookupPrimaryDi">查最小销售单元及报价</button>
           <view>编码体系 {{hit.device.issuer}}</view>
           <view>型号规格／包装规格 {{hit.device.model_specification || '—'}}</view>
           <view wx:if="{{hit.device.trade_name}}">商品名称 {{hit.device.trade_name}}</view>
@@ -78,32 +83,36 @@
           <view wx:for="{{hit.reported_nhsa_27}}" wx:for-item="reported" wx:key="*this">药监档案填报医保码 {{reported}}</view>
           <view wx:for="{{hit.associations}}" wx:for-item="association" wx:key="specification">
             <view class="section-title">已核验品规与部件报价</view>
-            <button size="mini" data-kind="product_spec" data-namespace="{{association.specification.key.namespace}}"
+            <button size="mini" data-current="1" data-kind="product_spec" data-namespace="{{association.specification.key.namespace}}"
               data-value="{{association.specification.key.value}}" bindtap="openProduct">查看品规档案</button>
             <view wx:for="{{association.nhsa_27}}" wx:for-item="code" wx:key="*this">医保 27 位码 {{code}}</view>
             <view wx:for="{{association.component_prices}}" wx:for-item="quote" wx:key="price_id">
-              <view>部件计价 · {{quote.price_type}} · {{quote.amount}} 元 · {{quote.unit || '计价单位未披露'}}</view>
+              <view>部件计价 · {{quote.region}} · {{quote.price_type}} · {{quote.amount}} 元 · {{quote.unit || '计价单位未披露'}}</view>
               <button id="udi-quote-{{quote.price_id}}" size="mini" data-price-id="{{quote.price_id}}" bindtap="openUdiQuote">查看原价 {{quote.price_id}}</button>
             </view>
           </view>
         </view>
       </block>
     </block>
+    <button wx:if="{{udiResult.status === 'matched'}}" id="share-udi" open-type="share">分享 UDI 档案</button>
   </block>
 
-  <view wx:if="{{mode === 'udi-quote'}}" class="heading">部件报价</view>
+  <view wx:if="{{mode === 'udi-quote' || mode === 'quote'}}" class="heading">{{mode === 'udi-quote' ? '部件报价' : '价格详情'}}</view>
   <view wx:if="{{udiQuote}}" class="card">
     <view class="title">{{udiQuote.subject}}</view>
     <view>{{udiQuote.price_type}} · {{udiQuote.region}}</view>
     <view class="amount">{{udiQuote.amount}} 元</view>
     <view>{{udiQuote.unit || '计价单位未披露'}}</view>
     <view>{{udiQuote.effective_date_text || '适用期未披露'}}</view>
+    <view wx:if="{{udiQuote.coverage}}">{{udiQuote.coverage}}</view>
+    <view wx:if="{{udiQuote.pack_quantity !== null}}">包装数量 {{udiQuote.pack_quantity}}</view>
     <view wx:if="{{udiQuote.service_fee_basis}}">{{udiQuote.service_fee_basis}}</view>
     <view class="muted">价格编码 {{udiQuote.price_id}}</view>
     <view wx:if="{{udiQuote.attachment}}" class="section-title">报价原件</view>
     <view wx:if="{{udiQuote.attachment}}">{{udiQuote.attachment.title}} · {{udiQuote.attachment.location}}</view>
     <button wx:if="{{udiQuote.attachment.url}}" id="udi-quote-source" size="mini" bindtap="copyUdiSource"
       data-url="{{udiQuote.attachment.url}}">复制报价原件链接</button>
+    <button id="share-udi-quote" size="mini" open-type="share">分享报价</button>
   </view>
 
   <view wx:if="{{mode === 'price-systems'}}" class="heading">报价关联的具体系统</view>
@@ -111,6 +120,38 @@
   <view wx:if="{{empty}}" id="catalog-empty" class="state state-info">{{empty}}</view>
   <view wx:if="{{error}}" id="catalog-error" class="state state-error">
     {{error}}<button id="catalog-retry" size="mini" bindtap="retry">重试</button>
+  </view>
+
+  <template name="current-prices">
+    <view wx:for="{{prices.national}}" wx:for-item="price" wx:key="price_id" class="muted">
+      {{price.region}} · {{price.amount}} 元／{{price.unit}} · {{price.subject}}
+      <button size="mini" data-price-id="{{price.price_id}}" data-namespace="{{object.namespace}}"
+        data-value="{{object.value}}" bindtap="openCurrentQuote">看报价</button>
+    </view>
+    <view wx:for="{{prices.regional}}" wx:for-item="price" wx:key="price_id" class="muted">
+      {{price.region}} · {{price.amount}} 元／{{price.unit}} · {{price.subject}}
+      <button size="mini" data-price-id="{{price.price_id}}" data-namespace="{{object.namespace}}"
+        data-value="{{object.value}}" bindtap="openCurrentQuote">看报价</button>
+    </view>
+    <view wx:if="{{!prices.national.length && !prices.regional.length}}" class="muted">暂无已核验的当前价格。</view>
+  </template>
+  <view wx:for="{{currentRows}}" wx:key="itemKey" class="card">
+    <view class="title">{{item.name}}</view>
+    <view class="muted">{{item.enterprise}} · {{item.specification || item.key.value}}</view>
+    <template is="current-prices" data="{{prices: item.current_prices, object: item.key}}" />
+    <button wx:if="{{item.kind === 'system'}}" size="mini" id="system-{{item.key.value}}" data-namespace="{{item.key.namespace}}"
+      data-value="{{item.key.value}}" bindtap="openSystem">查看档案</button>
+    <button wx:elif="{{item.kind === 'udi'}}" size="mini" data-di="{{item.udi_di[0]}}" bindtap="openUdi">查看 UDI 档案</button>
+    <button wx:else size="mini" id="product-{{item.key.value}}" data-namespace="{{item.key.namespace}}"
+      data-value="{{item.key.value}}" data-kind="{{item.kind}}" bindtap="openProduct">查看档案</button>
+  </view>
+  <view wx:if="{{archive}}" class="card">
+    <view class="title">{{archive.object.name}}</view>
+    <view>{{archive.object.enterprise}} · {{archive.model || archive.specification || archive.object.key.value}}</view>
+    <view wx:for="{{archive.object.registration}}" wx:key="*this">注册证号 {{item}}</view>
+    <view wx:for="{{archive.object.udi_di}}" wx:key="*this">UDI-DI {{item}}</view>
+    <template is="current-prices" data="{{prices: archive.object.current_prices, object: archive.object.key}}" />
+    <button size="mini" open-type="share">分享档案</button>
   </view>
 
   <view wx:for="{{systems}}" wx:key="itemKey" class="card">

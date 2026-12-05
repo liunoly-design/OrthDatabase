@@ -96,8 +96,9 @@ test("favorites follow the stable policy ID, isolate readers, and survive verifi
   await db.migrate();
   // Recreate the pre-email schema before seeding the existing issued accounts and favorites.
   await db.owner.query(`
-    DROP TABLE orth_app.email_code, orth_app.verified_email;
-    DELETE FROM orth_migrations.applied WHERE filename = '040-web-email-account.sql';
+    DROP TABLE orth_app.mini_session, orth_app.mini_binding_code, orth_app.mini_wechat_identity,
+      orth_app.email_code, orth_app.verified_email;
+    DELETE FROM orth_migrations.applied WHERE filename IN ('040-web-email-account.sql', '056-mini-wechat-account.sql');
   `);
   const [application, operator, publisher] = await Promise.all([
     db.login("orth_application"), db.login("orth_governance"), db.login("orth_publisher")

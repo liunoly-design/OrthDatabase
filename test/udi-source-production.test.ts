@@ -381,7 +381,21 @@ test("来源版本发布与回退同时暂停和恢复 GB-6 联查，旧部件�
     await settle();
     const { view: quoteView } = await open(navigation()!);
     assert.match(requested()!, /\/catalog\/quotes\/cp_hb_gh_hd2024_1_9734$/);
-    assert.match(quoteView.dom?.textContent ?? "", /2600\.00 元.*AA9734/s);
+    assert.match(quoteView.dom?.textContent ?? "", /游客档案额度已用完/);
+    const quoteShare = navigation()!;
+    // A recipient with a fresh quota can open the same stable quote.
+    await withMiniPreview(app, async ({ open: openShare }) => {
+      const { view: shared, share } = await openShare(quoteShare);
+      assert.match(shared.dom?.textContent ?? "", /2600\.00 元.*AA9734/s);
+      assert.equal(share(), quoteShare);
+    });
+  });
+  await withMiniPreview(app, async ({ open }) => {
+    const oldShare = "/pages/price/index?price_id=" + candidate.legacy_price_id;
+    const { view, share } = await open(oldShare);
+    assert.match(view.dom?.textContent ?? "", /湖南省医疗保障局/);
+    assert.ok(view.dom?.textContent?.includes(candidate.legacy_price_id));
+    assert.equal(share(), oldShare);
   });
   await browse(uri + "26941397814932", 401, cookie);
   const carton = await browse(uri + "26941397814932");

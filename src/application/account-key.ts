@@ -11,6 +11,10 @@ export function accountTokenDigest(token: string) {
   return createHash("sha256").update(token).digest();
 }
 
+export function opaqueTokenDigest(token: unknown) {
+  return typeof token === "string" && opaqueToken.test(token) ? accountTokenDigest(token) : null;
+}
+
 export function issueWebKey() {
   return keyPrefix + newAccountToken();
 }

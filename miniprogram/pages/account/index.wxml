@@ -1,0 +1,18 @@
+<view class="page">
+  <view class="heading">应用账号</view>
+  <view wx:if="{{session.account}}" class="card">
+    <view class="title">{{session.account.display_name}}</view>
+    <view class="muted">{{session.access.group.name}}</view>
+    <button id="mini-logout" bindtap="logout" disabled="{{busy}}">退出小程序登录</button>
+  </view>
+  <form wx:elif="{{session.enabled}}" id="mini-sign-in" class="card" bindsubmit="login">
+    <label for="mini-binding-code">一次性绑定码</label>
+    <input id="mini-binding-code" name="binding" password maxlength="43" placeholder="首次登录时粘贴绑定码" disabled="{{busy}}" />
+    <view class="muted">首次登录请在网页版用户中心生成绑定码。已绑定的微信可直接登录。</view>
+    <button class="primary" form-type="submit" disabled="{{busy}}">微信登录</button>
+  </form>
+  <view wx:elif="{{session}}" class="state state-info">此环境尚未启用小程序登录。</view>
+  <view wx:if="{{error}}" id="mini-account-error" class="state state-error">
+    {{error}}<button wx:if="{{!session}}" size="mini" bindtap="refresh" disabled="{{busy}}">重试</button>
+  </view>
+</view>
