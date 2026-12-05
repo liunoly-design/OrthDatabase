@@ -4,6 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { Pool } from "pg";
 import { sha256 } from "../../src/attachments.ts";
 import { convertPolicy } from "../../src/policy-extract.ts";
+import { policyEffectLabels } from "../../src/policy-display.ts";
 import { requireDemoServices } from "./isolated-services.mjs";
 
 assert.equal(process.env.ORTH17_REPLAY, "1");
@@ -115,9 +116,15 @@ for (const batch of batches) {
     policy.disposition = "公开版本与归档哈希一致";
     allPolicies.set(policy.version_id, policy);
   }
-  const { total } = await (await get(publicBase + "/api/v1/policies?" + new URLSearchParams({ category: batch.category }))).json();
+  const effectTotals = await Promise.all(Object.keys(policyEffectLabels).map(async effect => {
+    const query = new URLSearchParams({ category: batch.category, effect });
+    const { total } = await (await get(publicBase + "/api/v1/policies?" + query)).json();
+    return [effect, total];
+  }));
+  const total = effectTotals.reduce((sum, [, count]) => sum + count, 0);
   assert.equal(total, batch.policy_inputs.length);
   batch.policy_count_for_topic = total;
+  batch.policy_effect_counts = Object.fromEntries(effectTotals);
 }
 
 const shared = batches[3].policy_inputs.filter(item => item.disposition === "相同官方业务版本");

@@ -92,6 +92,7 @@
 }
 @media(max-width: 615px) {
   .catalog-web .site-header-inner, .catalog-web main { padding-inline: 12px; }
+  .catalog-web .site-header-inner:has(.catalog-search-header-actions) { flex-wrap: wrap; gap: 0 8px; }
   .catalog-search-panel { padding-inline: 12px; }
   .catalog-identity, .catalog-archive-tabs .catalog-tab-body { padding-inline: 9px; }
   .catalog-web .site-header-inner:has(.catalog-search-header-actions .site-primary-nav) .catalog-search-header-actions {

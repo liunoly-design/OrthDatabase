@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 export function topicReplay(issue) {
   const release = process.env.ORTH17_REPLAY === "1";
   const topicPort = 45680 + (issue - 12) * 10;
-  const port = release ? 45720 : topicPort;
+  const port = release ? Number(process.env.ORTH17_PORT_BASE ?? 45720) : topicPort;
   const dbIssue = release ? 17 : issue;
   const origin = offset => "http://127.0.0.1:" + (port + offset);
   return {

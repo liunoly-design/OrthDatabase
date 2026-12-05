@@ -12,7 +12,8 @@ function listeners(port) {
 export async function requireDemoServices(includeOperations = false) {
   const issue16 = process.env.ORTH_ACCEPTANCE_PROFILE === "issue16-official";
   const issue17 = process.env.ORTH17_REPLAY === "1";
-  const [dbPort, appPort, govPort, opsPort] = issue17 ? [45720, 45721, 45722, 45723] :
+  const issue17Port = Number(process.env.ORTH17_PORT_BASE ?? 45720);
+  const [dbPort, appPort, govPort, opsPort] = issue17 ? [issue17Port, issue17Port + 1, issue17Port + 2, issue17Port + 3] :
     issue16 ? [45670, 45674, 45675, 45676] : [45737, 45740, 45738, 45739];
   const rolePrefix = issue17 ? "orth17_" : issue16 ? "orth16_" : "orth37_";
   const dbName = issue17 ? "orth17" : issue16 ? "orth16_official" : "orth37_demo";
