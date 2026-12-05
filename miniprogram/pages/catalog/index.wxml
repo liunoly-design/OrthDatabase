@@ -83,13 +83,28 @@
             <view wx:for="{{association.nhsa_27}}" wx:for-item="code" wx:key="*this">医保 27 位码 {{code}}</view>
             <view wx:for="{{association.component_prices}}" wx:for-item="quote" wx:key="price_id">
               <view>部件计价 · {{quote.price_type}} · {{quote.amount}} 元 · {{quote.unit || '计价单位未披露'}}</view>
-              <button id="udi-quote-{{quote.price_id}}" size="mini" data-price-id="{{quote.price_id}}" bindtap="openPrice">查看原价 {{quote.price_id}}</button>
+              <button id="udi-quote-{{quote.price_id}}" size="mini" data-price-id="{{quote.price_id}}" bindtap="openUdiQuote">查看原价 {{quote.price_id}}</button>
             </view>
           </view>
         </view>
       </block>
     </block>
   </block>
+
+  <view wx:if="{{mode === 'udi-quote'}}" class="heading">部件报价</view>
+  <view wx:if="{{udiQuote}}" class="card">
+    <view class="title">{{udiQuote.subject}}</view>
+    <view>{{udiQuote.price_type}} · {{udiQuote.region}}</view>
+    <view class="amount">{{udiQuote.amount}} 元</view>
+    <view>{{udiQuote.unit || '计价单位未披露'}}</view>
+    <view>{{udiQuote.effective_date_text || '适用期未披露'}}</view>
+    <view wx:if="{{udiQuote.service_fee_basis}}">{{udiQuote.service_fee_basis}}</view>
+    <view class="muted">价格编码 {{udiQuote.price_id}}</view>
+    <view wx:if="{{udiQuote.attachment}}" class="section-title">报价原件</view>
+    <view wx:if="{{udiQuote.attachment}}">{{udiQuote.attachment.title}} · {{udiQuote.attachment.location}}</view>
+    <button wx:if="{{udiQuote.attachment.url}}" id="udi-quote-source" size="mini" bindtap="copyUdiSource"
+      data-url="{{udiQuote.attachment.url}}">复制报价原件链接</button>
+  </view>
 
   <view wx:if="{{mode === 'price-systems'}}" class="heading">报价关联的具体系统</view>
   <view wx:if="{{loading}}" id="catalog-loading" class="state state-info">{{mode === 'udi' ? '正在查询国家 UDI…' : '正在查询目录…'}}</view>

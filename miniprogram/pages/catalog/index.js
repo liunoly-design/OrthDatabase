@@ -11,7 +11,8 @@
 /** @typedef {SystemResponse["system"]["members"][number]} Member */
 /** @typedef {Pick<ProductResponse["systems"][number], "system"> & {members: Keyed<Member>[]}} ProductSystem */
 /** @typedef {import("../../../contracts/udi-source-v1").UdiSourceLookup} UdiSourceLookup */
-/** @typedef {"home" | "systems" | "products" | "price-systems" | "system" | "product" | "udi"} Mode */
+/** @typedef {import("../../../contracts/catalog-web-v1").WebPriceDetail} WebPriceDetail */
+/** @typedef {"home" | "systems" | "products" | "price-systems" | "system" | "product" | "udi" | "udi-quote"} Mode */
 
 const path = "/pages/catalog/index";
 const pricePath = "/pages/price/index";
@@ -87,6 +88,7 @@ Page({
     udiSample: false,
     udiResult: /** @type {UdiSourceLookup | null} */ (null),
     priceId: "",
+    udiQuote: /** @type {WebPriceDetail | null} */ (null),
     key: { namespace: "", value: "" },
     kind: /** @type {"component" | "product_spec"} */ ("component"),
     systems: /** @type {Keyed<CatalogSystemSummary>[]} */ ([]),
@@ -112,6 +114,9 @@ Page({
       const keyword = di?.trim() ?? "";
       this.setData({ mode, keyword, udiSample: scope === "sample" });
       if (keyword) this.lookupUdi(keyword);
+    } else if (mode === "udi-quote" && price_id) {
+      this.setData({ mode, priceId: price_id });
+      this.loadUdiQuote();
     } else if (mode === "systems" || mode === "products") {
       this.setData({ mode });
       this.loadList();
@@ -151,6 +156,20 @@ Page({
       } else {
         this.setData({ error: "暂时无法查询国家 UDI。" });
       }
+    } finally {
+      this.setData({ loading: false });
+    }
+  },
+
+  async loadUdiQuote() {
+    this.setData({ loading: true, error: "" });
+    try {
+      /** @type {WebPriceDetail | null} */
+      const price = await requestCatalog("/quotes/" + encodeURIComponent(this.data.priceId));
+      if (price?.subject_kind === "component") this.setData({ udiQuote: price });
+      else this.setData({ empty: "暂无该编码对应的部件报价。" });
+    } catch {
+      this.setData({ error: "暂时无法读取部件报价。" });
     } finally {
       this.setData({ loading: false });
     }
@@ -263,6 +282,7 @@ Page({
   retry() {
     const { mode, nextCursor } = this.data;
     if (mode === "udi") return this.lookupUdi(this.data.keyword);
+    if (mode === "udi-quote") return this.loadUdiQuote();
     if (nextCursor) return this.more();
     if (mode === "system" || mode === "product") return this.loadDetail();
     return this.loadList();
@@ -283,6 +303,11 @@ Page({
   /** @param {WechatMiniprogram.TouchEvent} event */
   openPrice(event) {
     navigate(pricePath + "?" + queryString({ price_id: event.currentTarget.dataset.priceId }));
+  },
+
+  /** @param {WechatMiniprogram.TouchEvent} event */
+  openUdiQuote(event) {
+    navigate(path + "?" + queryString({ mode: "udi-quote", price_id: event.currentTarget.dataset.priceId }));
   },
 
   /** @param {WechatMiniprogram.TouchEvent} event */

@@ -12,6 +12,7 @@ import { createApplicationApp } from "../src/application/app.ts";
 import { createGovernanceApi, governanceApiPath } from "../src/governance-api.ts";
 import { importUdiArchive } from "../src/udi-source-worker.ts";
 import { httpBase } from "./catalog-integration.ts";
+import { withMiniPreview } from "./mini-preview.ts";
 import { testDatabase } from "./postgres.ts";
 
 const exec = promisify(execFile);
@@ -372,6 +373,16 @@ test("来源版本发布与回退同时暂停和恢复 GB-6 联查，旧部件�
   await check(full.release_id, "verified", "6");
   const canonical = (await browse(uri + candidate.di, 200, cookie)).items[0].system_id;
   await browse("/api/v1/catalog/archive/udi/nmpa/" + canonical, 200, cookie);
+  await withMiniPreview(app, async ({ open, settle, navigation, requested }) => {
+    const { view } = await open("/pages/catalog/index?mode=udi&di=" + candidate.di);
+    const quote = view.querySelector("#udi-quote-" + candidate.component_price_id);
+    assert.ok(quote);
+    quote.dispatchEvent("tap");
+    await settle();
+    const { view: quoteView } = await open(navigation()!);
+    assert.match(requested()!, /\/catalog\/quotes\/cp_hb_gh_hd2024_1_9734$/);
+    assert.match(quoteView.dom?.textContent ?? "", /2600\.00 元.*AA9734/s);
+  });
   await browse(uri + "26941397814932", 401, cookie);
   const carton = await browse(uri + "26941397814932");
   assert.equal(carton.items[0].matched_kind, "package");
