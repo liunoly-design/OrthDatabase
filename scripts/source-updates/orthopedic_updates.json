@@ -1,0 +1,549 @@
+{
+  "joint-first": {
+    "source": "national-orthopedic",
+    "title": "人工关节首轮",
+    "missing": "已核正式资格及 721 个带价系统。专项增补按原公告独立登记。",
+    "evidence": [
+      [
+        "国家中选资格及口径",
+        "national/audit-awards.json"
+      ],
+      [
+        "首轮带价系统和供应原件",
+        "national/hubei-disclosures/README.md"
+      ],
+      [
+        "历史执行和续签原件",
+        "national/joint-first-followup/README.md"
+      ],
+      [
+        "721 个带价系统及来源行 SQLite",
+        "national/hubei-disclosures/joint-2022-first-priced.sqlite3"
+      ],
+      [
+        "国家首轮正式资格原页",
+        "national/raw/show14378.html"
+      ]
+    ],
+    "notices": [
+      "https://hc.tjmpc.cn:10128/public/show14378.html"
+    ]
+  },
+  "joint-renewal": {
+    "source": "national-orthopedic",
+    "title": "人工关节接续首批",
+    "missing": "已核 167 条中选结果及 2024–2025 历版供应。20260915 整版单独追补。",
+    "evidence": [
+      [
+        "国家价格对账",
+        "national/audit-awards.json"
+      ],
+      [
+        "历版供应原件与品规",
+        "national/joint-supply-2024-2025/README.md"
+      ],
+      [
+        "采购规则和各地约定量",
+        "national/joint-renewal-demand-2024/README.md"
+      ],
+      [
+        "国家正式中选结果原页",
+        "national/raw/show14438.html"
+      ],
+      [
+        "20241115 供应原始工作簿",
+        "national/raw/joint-2024-hubei-20241115-supply.xlsx"
+      ]
+    ],
+    "notices": [
+      "https://hc.tjmpc.cn:10128/public/show14438.html"
+    ]
+  },
+  "joint-20260915": {
+    "source": "national-orthopedic",
+    "title": "人工关节 20260915",
+    "missing": "整版系统、产品及规格型号表待取。5 个官方增补系统已经核验。",
+    "evidence": [
+      [
+        "5 个增补系统及 24 条部件关系",
+        "national/joint-20260915-system-component-price-reconciliation/README.md"
+      ],
+      [
+        "吉林执行公告原页",
+        "provinces/吉林/official-column/notices/3678435.html"
+      ],
+      [
+        "5 个系统正式增补原件",
+        "national/raw/show14558-202609152219337249.docx"
+      ],
+      [
+        "逐项系统价格复算",
+        "national/joint-20260915-system-component-price-reconciliation/system-price-calculations.csv"
+      ]
+    ],
+    "notices": [
+      "https://hc.tjmpc.cn:10128/public/show14558.html",
+      "https://www.ggzyzx.jl.gov.cn/jyxx/yxcg/hc/202610/t20261013_3678435.html"
+    ],
+    "watch": [
+      "https://hc.tjmpc.cn:10128/public/0-1.html",
+      "人工关节.*(?:20260915|清单更新|增补产品)",
+      14558
+    ],
+    "known_attachments": {
+      "https://hc.tjmpc.cn:10128/upload/202609/15/202609152219337249.docxn": "national/raw/show14558-202609152219337249.docx"
+    }
+  },
+  "spine-first": {
+    "source": "national-orthopedic",
+    "title": "骨科脊柱首轮",
+    "missing": "已核 520 条正式价、首轮实施材料和 2023–2025 供应版。20260806 整版单独追补。",
+    "evidence": [
+      [
+        "国家中选价对账",
+        "national/audit-awards.json"
+      ],
+      [
+        "早期供应与原件",
+        "national/spine-supply-2023-versions/README.md"
+      ],
+      [
+        "2025 三版供应原件与品规",
+        "national/spine-supply-2025/README.md"
+      ],
+      [
+        "国家 520 条正式中选结果原页",
+        "national/raw/show14403.html"
+      ],
+      [
+        "三版供应清单原件名、哈希和价格统计",
+        "national/spine-supply-2025/source-audit.json"
+      ]
+    ],
+    "notices": [
+      "https://hc.tjmpc.cn:10128/public/show14403.html"
+    ]
+  },
+  "spine-20260806": {
+    "source": "national-orthopedic",
+    "title": "骨科脊柱 20260806",
+    "missing": "同版官方整包以及系统、产品和规格型号原表待取。广西及湖北部分价格旁证已单列。",
+    "evidence": [
+      [
+        "供应版公开线索",
+        "national/spine-sports-2026-source-check/README.md"
+      ],
+      [
+        "湖北同项目部分价格对照",
+        "national/spine-2026-august-hubei-cross-price-evidence/README.md"
+      ],
+      [
+        "广西调价原表",
+        "national/spine-2026-guangxi-price-updates/README.md"
+      ]
+    ],
+    "notices": [],
+    "watch": [
+      "https://hc.tjmpc.cn:10128/public/0-1.html",
+      "骨科脊柱.*20260806",
+      14550
+    ]
+  },
+  "spine-next": {
+    "source": "national-orthopedic",
+    "title": "骨科脊柱 2026 接续",
+    "missing": "已核筹备公示。本次仍须查正式中选结果和带价附件。",
+    "evidence": [
+      [
+        "正式原页与日程核验",
+        "national/2026-november-followup/recheck/2026-11-30-show14568-audit.json"
+      ]
+    ],
+    "notices": [
+      "https://hc.tjmpc.cn:10128/public/show14568.html"
+    ],
+    "watch": [
+      "https://hc.tjmpc.cn:10128/public/0-1.html",
+      "(?:骨科脊柱|脊柱类).*?(?:中选结果|拟中选|接续采购|产品信息公示|组建)",
+      14568
+    ]
+  },
+  "sports-first": {
+    "source": "national-orthopedic",
+    "title": "运动医学首轮",
+    "missing": "已核 390 条正式中选价与历史供应。新版供应按版次单独追补。",
+    "evidence": [
+      [
+        "国家原件及运动医学统计",
+        "docs/国家骨科集采公开原件核验.md"
+      ],
+      [
+        "湖北历史价格和供应原件",
+        "national/hubei-disclosures/README.md"
+      ],
+      [
+        "2025 历版供应明细",
+        "national/sports-supply-2025/README.md"
+      ],
+      [
+        "原始附件一 · 正式中选结果",
+        "national/raw/show14424-202312131741021926.docx"
+      ],
+      [
+        "原始附件二 · 中选供应清单",
+        "national/raw/show14424-202312131741245146.docx"
+      ]
+    ],
+    "notices": [
+      "https://hc.tjmpc.cn:10128/public/show14424.html"
+    ],
+    "known_attachments": {
+      "https://hc.tjmpc.cn:10128/upload/202312/13/202312131741021926.docxn": "national/raw/show14424-202312131741021926.docx",
+      "https://hc.tjmpc.cn:10128/upload/202312/13/202312131741245146.docxn": "national/raw/show14424-202312131741245146.docx"
+    }
+  },
+  "sports-20260915": {
+    "source": "national-orthopedic",
+    "title": "运动医学 20260915",
+    "missing": "吉林已公告执行。与人工晶体合并发布的完整工作簿仍待取。两类按原表分别统计。",
+    "evidence": [
+      [
+        "吉林执行公告原页",
+        "provinces/吉林/official-column/notices/3678434.html"
+      ],
+      [
+        "9 月 15 日跨地区挂网样本核验",
+        "national/sports-20260915-yunnan-listing-crosscheck/README.md"
+      ]
+    ],
+    "notices": [
+      "https://www.ggzyzx.jl.gov.cn/jyxx/yxcg/hc/202610/t20261013_3678434.html"
+    ],
+    "watch": [
+      "https://hc.tjmpc.cn:10128/public/0-1.html",
+      "运动医学.*20260915",
+      14552
+    ],
+    "portal": true
+  },
+  "sports-20261201": {
+    "source": "national-orthopedic",
+    "title": "运动医学 20261201",
+    "missing": "国家已公布两项运动医学增补、28 个型号。运动医学及人工晶体合并供应整版未取得。",
+    "evidence": [
+      [
+        "两项正式增补文件与明细",
+        "national/2026-november-followup/recheck/december-notices/README.md"
+      ],
+      [
+        "新版工作簿公开线索",
+        "national/spine-sports-2026-source-check/README.md"
+      ],
+      [
+        "两省既有品规与本轮新型号的区分",
+        "national/sports-20261201-xinjiang-registered-product-reconciliation/README.md"
+      ],
+      [
+        "国家两项增补原附件",
+        "national/2026-november-followup/recheck/december-notices/sports-14569-attachment-2.docx"
+      ],
+      [
+        "正式增补的逐格核验",
+        "national/2026-november-followup/recheck/december-notices/sports-14569-price-audit.json"
+      ]
+    ],
+    "notices": [
+      "https://hc.tjmpc.cn:10128/public/show14569.html"
+    ],
+    "watch": [
+      "https://hc.tjmpc.cn:10128/public/0-1.html",
+      "运动医学.*(?:20261201|供应清单|增补产品)",
+      14569
+    ],
+    "known_attachments": {
+      "https://hc.tjmpc.cn:10128/upload/202612/01/202612011850101885.docxn": "national/2026-november-followup/recheck/december-notices/sports-14569-attachment-2.docx"
+    }
+  },
+  "sports-next": {
+    "source": "national-orthopedic",
+    "title": "运动医学 2026 接续",
+    "missing": "已核筹备公示。本次仍须查正式中选结果和带价附件。",
+    "evidence": [
+      [
+        "正式原页与日程核验",
+        "national/2026-november-followup/recheck/2026-11-30-show14568-audit.json"
+      ]
+    ],
+    "notices": [
+      "https://hc.tjmpc.cn:10128/public/show14568.html"
+    ],
+    "watch": [
+      "https://hc.tjmpc.cn:10128/public/0-1.html",
+      "运动医学.*?(?:中选结果|拟中选|接续采购|产品信息公示|组建)",
+      14568
+    ]
+  },
+  "trauma-league-2022": {
+    "source": "jjj-orthopedic",
+    "title": "骨科创伤十二省联盟",
+    "missing": "已核 21,065 个带价品规。各地协议量、价格增补按原件另列。",
+    "evidence": [
+      [
+        "带价原始供应表和重庆官方档案",
+        "provinces/chongqing-medical-bureau/README.md"
+      ],
+      [
+        "青海原件、协议量与补充证据",
+        "national/qinghai-trauma-2022/README.md"
+      ],
+      [
+        "十二省联盟中选供货品规原表",
+        "national/qinghai-trauma-2022/raw/supply.xlsx"
+      ],
+      [
+        "青海协议量附件",
+        "national/qinghai-trauma-2022/raw/allocation.xlsx"
+      ]
+    ],
+    "notices": [
+      "https://ybj.qinghai.gov.cn/2022-03/23/c_1211618646.htm"
+    ],
+    "known_attachments": {
+      "https://ybj.qinghai.gov.cn/1211618646_16480037156591n.xlsx": "national/qinghai-trauma-2022/raw/supply.xlsx",
+      "https://ybj.qinghai.gov.cn/1211618646_16480038241781n.xlsx": "national/qinghai-trauma-2022/raw/allocation.xlsx"
+    }
+  },
+  "trauma-jjj-2022": {
+    "source": "jjj-orthopedic",
+    "title": "京津冀骨科创伤 2022",
+    "missing": "已核 20,858 条。历史增补和新一轮按各自项目留档。",
+    "evidence": [
+      [
+        "天津中选价及执行附件",
+        "provinces/天津/official-portal/README.md"
+      ],
+      [
+        "历期联盟通知原页和核验",
+        "national/jing-jin-ji-official/README.md"
+      ],
+      [
+        "天津 20,858 条带价对账",
+        "provinces/天津/official-portal/trauma-2022-priced-audit.json"
+      ],
+      [
+        "京津冀 2022 正式中选价原件",
+        "provinces/天津/official-portal/attachments/350b9067703d4af43f.xlsx"
+      ]
+    ],
+    "notices": [
+      "https://www.tjmpc.cn/website/home/infoPage?NEWSID=5d83ea37634a46c49d83e70ce0dbf364&NEWSCOLUMNID=1d597a6a11e546a2bc09e68e3a53bb85"
+    ],
+    "known_attachments": {
+      "https://www.tjmpc.cn/YCWebSiteFile/AttachFile/20220309174000445(file)%E9%99%84%E4%BB%B6%EF%BC%9A%E4%BA%AC%E6%B4%A5%E5%86%80%E2%80%9C3%E5%8A%A0N%E2%80%9D%E8%81%94%E7%9B%9F%E9%AA%A8%E7%A7%91%E5%88%9B%E4%BC%A4%E7%B1%BB%E5%8C%BB%E7%94%A8%E8%80%97%E6%9D%90%E5%B8%A6%E9%87%8F%E8%81%94%E5%8A%A8%E9%87%87%E8%B4%AD%E4%B8%AD%E9%80%89%E7%BB%93%E6%9E%9C.xlsx": "provinces/天津/official-portal/attachments/350b9067703d4af43f.xlsx"
+    }
+  },
+  "trauma-alliance-2024": {
+    "source": "jjj-orthopedic",
+    "title": "骨科创伤 LH-HD2023-12",
+    "missing": "原始轮次正式中选价 215 条。2025 历版供应已核，20260908 整版单独补。",
+    "evidence": [
+      [
+        "215 条正式中选结果对账",
+        "national/trauma-2024-cross-publications/audit.json"
+      ],
+      [
+        "2025 四版供应原表",
+        "national/trauma-supply-2025/README.md"
+      ],
+      [
+        "天津 215 条正式价格原件",
+        "provinces/天津/省际联盟骨科创伤类医用耗材集中带量采购中选结果.pdf"
+      ],
+      [
+        "2025 历版价格来源行与原件索引",
+        "national/trauma-supply-2025/sources.json"
+      ]
+    ],
+    "notices": [
+      "https://hc.tjmpc.cn:17059/public/show17428.html"
+    ]
+  },
+  "trauma-20260908": {
+    "source": "jjj-orthopedic",
+    "title": "骨科创伤 20260908",
+    "missing": "吉林官方公告指向招采系统，完整价表和规格表待取。广西 5 条调价按地方执行单列。",
+    "evidence": [
+      [
+        "整版缺口和广西部分调价",
+        "national/trauma-20260908/full-edition-coverage-2026-12-06.json"
+      ],
+      [
+        "吉林执行公告原页",
+        "national/trauma-20260908/jilin-execution.html"
+      ],
+      [
+        "广西五条调价的原表位置与金额",
+        "national/trauma-20260908/guangxi-price-adjustments.json"
+      ]
+    ],
+    "notices": [
+      "https://www.ggzyzx.jl.gov.cn/jyxx/yxcg/hc/202610/t20261012_3678077.html"
+    ],
+    "watch": [
+      "https://hc.tjmpc.cn:17059/public/0-1.html",
+      "骨科创伤.*20260908",
+      18450
+    ],
+    "portal": true
+  },
+  "trauma-rules": {
+    "source": "jjj-orthopedic",
+    "title": "骨科创伤 LH-HD2026-2 规则",
+    "missing": "已核 130 项价格规则及后来更正的扣量比例。后续关注规则更正。",
+    "evidence": [
+      [
+        "采购通知、原图和 130 项核验",
+        "national/trauma-renewal-2026/2026-11-30-price-rules/README.md"
+      ],
+      [
+        "更正的五档扣量比例原图",
+        "national/trauma-renewal-2026/2026-11-30-price-rules/deduction-table-correction/README.md"
+      ],
+      [
+        "130 条价格规则及原表定位 SQLite",
+        "national/trauma-renewal-2026/2026-11-30-price-rules/prices.sqlite3"
+      ],
+      [
+        "扣量比例更正原图",
+        "national/trauma-renewal-2026/2026-11-30-price-rules/deduction-table-correction/official-deduction-table.png"
+      ]
+    ],
+    "notices": [
+      "https://hc.tjmpc.cn:17059/public/show18506.html",
+      "https://hc.tjmpc.cn:17059/public/show18507.html"
+    ],
+    "watch": [
+      "https://hc.tjmpc.cn:17059/public/0-1.html",
+      "骨科创伤.*(?:更正|培训|LH-HD2026-2)",
+      18506
+    ]
+  },
+  "trauma-next": {
+    "source": "jjj-orthopedic",
+    "title": "骨科创伤 LH-HD2026-2 中选价",
+    "missing": "项目处于通知及培训阶段，待正式中选价和带价附件。规则表另外归档。",
+    "evidence": [
+      [
+        "采购规则与采购阶段",
+        "national/trauma-renewal-2026/2026-11-30-price-rules/README.md"
+      ]
+    ],
+    "notices": [],
+    "watch": [
+      "https://hc.tjmpc.cn:17059/public/0-1.html",
+      "骨科创伤.*(?:中选结果|中选产品清单|询价结果|LH-HD2026-2|拟中选)",
+      18506
+    ]
+  },
+  "cement-first": {
+    "source": "jjj-orthopedic",
+    "title": "京津冀 3+N 联盟关节骨水泥中选",
+    "missing": "联盟正式表与江苏执行原表的 30 条中选价逐项一致。后续供应版次单独跟踪。",
+    "evidence": [
+      [
+        "江苏执行原件、核验及云南价格对照",
+        "national/nantong-joint-cement-2023/README.md"
+      ],
+      [
+        "湖南带价执行与原件",
+        "national/hunan-joint-cement-2023/README.md"
+      ],
+      [
+        "联盟 30 条正式结果 PDF",
+        "national/jing-jin-ji-official/raw/show16423-202306121805189833.pdf"
+      ],
+      [
+        "可核对的价格和单元格 CSV",
+        "national/nantong-joint-cement-2023/nantong-awarded-prices.csv"
+      ]
+    ],
+    "notices": [
+      "https://hc.tjmpc.cn:17059/public/show16423.html"
+    ],
+    "known_attachments": {
+      "https://hc.tjmpc.cn:17059/upload/202306/12/202306121805189833.pdf": "national/jing-jin-ji-official/raw/show16423-202306121805189833.pdf",
+      "https://hc.tjmpc.cn:17059/upload/202306/12/202306121804560527.pdf": "national/jing-jin-ji-official/raw/show16423-202306121804560527.pdf"
+    }
+  },
+  "cement-20260806": {
+    "source": "jjj-orthopedic",
+    "title": "关节骨水泥 20260806 供应整版",
+    "missing": "吉林正式公告指向省招采中选清单。官方整版和报数待取得。",
+    "evidence": [
+      [
+        "吉林原公告及同版缺口说明",
+        "national/nantong-joint-cement-2023/README.md"
+      ]
+    ],
+    "notices": [
+      "https://www.ggzyzx.jl.gov.cn/jyxx/yxcg/hc/202609/t20260901_3667247.html"
+    ],
+    "watch": [
+      "https://hc.tjmpc.cn:17059/public/0-1.html",
+      "骨水泥.*20260806",
+      18450
+    ],
+    "portal": true
+  },
+  "trauma-20260624": {
+    "source": "jjj-orthopedic",
+    "title": "骨科创伤 20260624 供应整版",
+    "missing": "湖北已核 219 个增补品规及历史价旁证。20260624 同版中选价格与完整清单仍待取。",
+    "evidence": [
+      [
+        "湖北部分品规及历史价格对照",
+        "national/trauma-202606-provincial-evidence/README.md"
+      ]
+    ],
+    "notices": [],
+    "watch": [
+      "https://hc.tjmpc.cn:17059/public/0-1.html",
+      "骨科创伤.*20260624",
+      18300
+    ]
+  },
+  "trauma-shanghai-2025": {
+    "source": "jjj-orthopedic",
+    "title": "上海独立骨科创伤中选及增补",
+    "missing": "已核 1,613 个不同带价采购单元。后续季度增补核实正式公告和原件后追加。",
+    "evidence": [
+      [
+        "上海独立采购及历次增补",
+        "provinces/上海/README.md"
+      ],
+      [
+        "原件位置及金额对账",
+        "provinces/上海/orthopedic-prices-audit.json"
+      ],
+      [
+        "正式中选 · 官方原件",
+        "provinces/上海/2025-02-10_上海市骨科创伤类医用耗材集中带量采购中选结果.pdf"
+      ],
+      [
+        "拟中选 · 官方原件",
+        "provinces/上海/2026-11-26_上海市骨科创伤类医用耗材集中带量采购2026年第三季度增补拟中选产品.pdf"
+      ]
+    ],
+    "notices": [
+      "https://www.smpaa.cn/xxgk/gggs/2025/02/10/16027.shtml",
+      "https://www.smpaa.cn/xxgk/gggs/2026/11/26/26343.shtml"
+    ],
+    "allowed": [
+      "https://smpaa.cn/"
+    ],
+    "known_attachments": {
+      "https://www.smpaa.cn/xxgk/gggs/files/file13667.pdf": "provinces/上海/2025-02-10_上海市骨科创伤类医用耗材集中带量采购中选结果.pdf",
+      "https://www.smpaa.cn/mhwz/docResource/docFiles/20261126/%E9%99%84%E4%BB%B6%EF%BC%9A%E4%B8%8A%E6%B5%B7%E5%B8%82%E9%AA%A8%E7%A7%91%E5%88%9B%E4%BC%A4%E7%B1%BB%E5%8C%BB%E7%94%A8%E8%80%97%E6%9D%90%E9%9B%86%E4%B8%AD%E5%B8%A6%E9%87%8F%E9%87%87%E8%B4%AD2026%E5%B9%B4%E7%AC%AC%E4%B8%89%E5%AD%A3%E5%BA%A6%E5%A2%9E%E8%A1%A5%E6%8B%9F%E4%B8%AD%E9%80%89%E4%BA%A7%E5%93%81_202611261795676825652.pdf": "provinces/上海/2026-11-26_上海市骨科创伤类医用耗材集中带量采购2026年第三季度增补拟中选产品.pdf"
+    }
+  }
+}

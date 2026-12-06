@@ -1,0 +1,394 @@
+{
+  "columns": {
+    "joint-first": "首轮",
+    "joint-renewal": "接续首批",
+    "joint-20260915": "20260915",
+    "spine-first": "首轮",
+    "spine-20260806": "20260806",
+    "spine-next": "2026 接续",
+    "sports-first": "首轮",
+    "sports-20261201": "20261201",
+    "sports-next": "2026 接续",
+    "lens-first": "首轮",
+    "lens-next": "2026 接续",
+    "trauma-league-2022": "十二省 · 2022",
+    "trauma-jjj-2022": "京津冀 · 2022",
+    "trauma-alliance-2024": "省际 · 2024",
+    "trauma-20260908": "20260908",
+    "trauma-rules": "2026 接续规则",
+    "trauma-next": "2026 接续中选"
+  },
+  "regions": {
+    "北京": "beijing-medical-insurance",
+    "天津": "tianjin-procurement",
+    "河北": "hebei-medical-insurance",
+    "山西": "shanxi-procurement",
+    "内蒙古": "neimenggu-procurement",
+    "辽宁": "liaoning-adjustments",
+    "吉林": "jilin-procurement",
+    "黑龙江": "heilongjiang-procurement",
+    "上海": "shanghai-procurement",
+    "江苏": "jiangsu-procurement",
+    "浙江": "zhejiang-procurement",
+    "安徽": "anhui-procurement",
+    "福建": "fujian-procurement",
+    "江西": "jiangxi-medical-insurance",
+    "山东": "shandong-procurement",
+    "河南": "henan-procurement",
+    "湖北": "hubei-procurement",
+    "湖南": "hunan-procurement",
+    "广东": "guangdong-procurement",
+    "广西": "guangxi-procurement",
+    "海南": "hainan-procurement",
+    "重庆": "chongqing-medical-insurance",
+    "四川": "sichuan-procurement",
+    "贵州": "guizhou-procurement",
+    "云南": "yunnan-consumables",
+    "西藏": "tibet-procurement",
+    "陕西": "shaanxi-procurement",
+    "甘肃": "gansu-medical-insurance",
+    "青海": "qinghai-procurement",
+    "宁夏": "ningxia-procurement",
+    "新疆": "xinjiang-price-query",
+    "新疆生产建设兵团": "xinjiang-corps-notices"
+  },
+  "details": {
+    "udi": ["nmpa-udi-packages", "native", "update-day", "@today"],
+    "udi-day": ["nmpa-udi-queries", "native", "december-6", "--audit-existing"],
+    "nhsa-27": ["nhsa-code-notices"],
+    "nhsa-20": ["nhsa-code-notices", "item"],
+    "yunnan-directory": ["yunnan-consumables", "native", "snapshot", "--snapshot", "@today"],
+    "xinjiang-current": ["xinjiang-price-query", "manual"],
+    "sichuan-reference-2023": ["sichuan-procurement", "native", "verify-centralized-2023"],
+    "tibet-reference": ["tibet-price-query", "manual"],
+    "guizhou-pooled": ["guizhou-catalogue", "native", "snapshot", "--snapshot", "@today"],
+    "guizhou-26": ["guizhou-procurement", "manual"],
+    "ningxia-adjustment": ["ningxia-adjustments", "native", "snapshot", "--output", ".orth-data/provinces/宁夏/public-adjustments/snapshots/@today", "--preserve-responses"],
+    "beijing-download": ["beijing-medical-insurance", "manual"],
+    "hubei-batch-11": ["hubei-hall", "item"],
+    "yichang-1001438": ["publisher-data-yichang-gov-cn", "manual"],
+    "yichang-1001434": ["publisher-data-yichang-gov-cn", "manual"]
+  },
+  "historical_verify": ["joint-first", "joint-renewal", "spine-first", "sports-first"],
+  "coverage_actions": {
+    "joint-first": ["hubei-procurement", "native", "verify-joint-first-prices"],
+    "trauma-league-2022": ["qinghai-procurement", "native", "verify-trauma-league-2022"],
+    "trauma-jjj-2022": ["jjj-orthopedic", "native", "verify-trauma-jjj-2022"],
+    "trauma-alliance-2024": ["jjj-orthopedic", "native", "verify-trauma-alliance-2024"]
+  },
+  "coverage_evidence": "进度看板/集采价格适用范围.md",
+  "coverage": {
+    "joint-first": {
+      "scope": "national",
+      "price_date": "2021-09-18",
+      "source": "https://www.nhsa.gov.cn/art/2022/3/31/art_104_8044.html",
+      "count_audit": ["national/hubei-disclosures/joint-2022-first-audit.json", "unique_awarded_system_codes", "unique_awarded_system_codes_with_price"],
+      "record": {
+        "title": "首轮带价中选系统",
+        "unit": "个带价中选系统",
+        "note": "按国家联采办 0623 下发原表去重，带价系统与次年目录同价。115 条正式资格另在集采品类视图保留。",
+        "evidence": "national/hubei-disclosures/README.md",
+        "url": "https://www.hbyxjzcg.cn/drug/show18270.html"
+      }
+    },
+    "joint-renewal": {
+      "scope": "national",
+      "price_date": "2024-05-24",
+      "source": "https://www.nhsa.gov.cn/art/2022/3/31/art_104_8044.html"
+    },
+    "joint-20260915": {
+      "scope": "national",
+      "price_confirmed": true,
+      "source": "https://www.nhsa.gov.cn/art/2022/3/31/art_104_8044.html"
+    },
+    "spine-first": {
+      "scope": "national",
+      "price_date": "2022-09-30",
+      "source": "https://www.nhsa.gov.cn/art/2023/9/22/art_52_11322.html"
+    },
+    "spine-20260806": {
+      "scope": "national",
+      "source": "https://www.nhsa.gov.cn/art/2023/9/22/art_52_11322.html"
+    },
+    "spine-next": {
+      "scope": "national",
+      "source": "https://www.nhsa.gov.cn/art/2023/9/22/art_52_11322.html"
+    },
+    "sports-first": {
+      "scope": "national",
+      "price_date": "2023-12-13",
+      "source": "https://www.nhsa.gov.cn/col/col149/index.html"
+    },
+    "lens-first": {
+      "scope": "national",
+      "price_date": "2023-12-13",
+      "source": "https://hc.tjmpc.cn:10128/public/show14424.html"
+    },
+    "lens-next": {
+      "scope": "national",
+      "source": "https://hc.tjmpc.cn:10128/public/show14568.html"
+    },
+    "sports-20261201": {
+      "scope": "national",
+      "source": "https://www.nhsa.gov.cn/col/col149/index.html"
+    },
+    "sports-next": {
+      "scope": "national",
+      "source": "https://www.nhsa.gov.cn/col/col149/index.html"
+    },
+    "trauma-league-2022": {
+      "scope": "alliance",
+      "members": [
+        "河南",
+        "山西",
+        "江西",
+        "湖北",
+        "重庆",
+        "贵州",
+        "云南",
+        "广西",
+        "宁夏",
+        "青海",
+        "湖南",
+        "河北"
+      ],
+      "source": "https://ybj.qinghai.gov.cn/2022-03/23/c_1211618646.htm"
+    },
+    "trauma-jjj-2022": {
+      "scope": "alliance",
+      "members": [
+        "天津",
+        "内蒙古",
+        "辽宁",
+        "吉林",
+        "黑龙江",
+        "浙江",
+        "安徽",
+        "福建",
+        "山东",
+        "广东",
+        "海南",
+        "四川",
+        "西藏",
+        "陕西",
+        "甘肃",
+        "新疆",
+        "新疆生产建设兵团"
+      ],
+      "source": "https://www.tjmpc.cn/website/home/infoPage?NEWSCOLUMNID=1d597a6a11e546a2bc09e68e3a53bb85&NEWSID=62e4f5a44d8b4114b1646e4abcd6b7a4"
+    },
+    "trauma-alliance-2024": {
+      "scope": "alliance",
+      "members": [
+        "天津",
+        "河北",
+        "山西",
+        "内蒙古",
+        "辽宁",
+        "吉林",
+        "黑龙江",
+        "安徽",
+        "福建",
+        "江西",
+        "山东",
+        "河南",
+        "湖北",
+        "湖南",
+        "广东",
+        "广西",
+        "海南",
+        "重庆",
+        "四川",
+        "贵州",
+        "云南",
+        "西藏",
+        "陕西",
+        "甘肃",
+        "青海",
+        "宁夏",
+        "新疆",
+        "新疆生产建设兵团"
+      ],
+      "source": "https://hc.tjmpc.cn:17059/public/show17428.html"
+    },
+    "trauma-20260908": {
+      "scope": "alliance",
+      "price_confirmed": true,
+      "members": [
+        "吉林",
+        "广西"
+      ],
+      "source": "https://www.ggzyzx.jl.gov.cn/jyxx/yxcg/hc/202610/t20261012_3678077.html",
+      "membership_partial": true
+    },
+    "trauma-rules": {
+      "scope": "alliance",
+      "members": [
+        "四川",
+        "内蒙古",
+        "上海"
+      ],
+      "source": "https://hc.tjmpc.cn:17059/public/show18506.html",
+      "membership_partial": true,
+      "rules_only": true
+    },
+    "trauma-next": {
+      "scope": "alliance",
+      "members": [
+        "四川",
+        "内蒙古",
+        "上海"
+      ],
+      "source": "https://hc.tjmpc.cn:17059/public/show18506.html",
+      "membership_partial": true
+    }
+  },
+  "cells": {
+    "北京": {
+      "joint-first": ["partial", "national/beijing-joint-first-round-year2-caps/README.md", "存有次年执行价格高线。"],
+      "joint-renewal": ["partial", "national/beijing-spine-joint-execution/README.md", "已核非中选系统及部件高线。"],
+      "spine-first": ["partial", "national/beijing-spine-joint-execution/README.md", "已核非中选部件高线及规则。"],
+      "joint-20260915": ["partial", "national/2026-november-followup/historical-source-access/2026-11-30-september-public-sources.json", "已定位北京更新线索，完整原件待取。"]
+    },
+    "天津": {
+      "spine-first": ["complete", "provinces/天津/official-portal/README.md", "官方执行附表 520 条中选结果。", "https://ylbz.tj.gov.cn/xwzx/tzgg/202303/W020230324620747143312.pdf"],
+      "trauma-jjj-2022": ["complete", "provinces/天津/official-portal/README.md", "牵头部门正式中选价 20,858 行。"],
+      "trauma-alliance-2024": ["complete", "provinces/天津/official-portal/trauma-2023-candidate-audit.json", "正式公布表核对跨省 215 个中选价。"]
+    },
+    "山西": {
+      "joint-first": ["complete", "national/shanxi-joint-first-2022/README.md", "115 个中选序号和 29 项价格高线已核验。"],
+      "spine-first": ["complete", "docs/省级医用耗材价格公开来源核验.md", "正式价 520 条与国家一致。"],
+      "sports-first": ["complete", "docs/国家骨科集采公开原件核验.md", "运动医学 390 条，正式执行含省级支付类别。", "https://ybj.shanxi.gov.cn/xxfb/xxgkml/202406/t20240620_9592177.html"]
+    },
+    "内蒙古": {
+      "trauma-next": ["partial", "national/trauma-renewal-2026/README.md", "已核填报公告和四类产品范围。"],
+      "joint-first": ["complete", "national/neimenggu-joint-eight-classes-2023/README.md", "115 条正式中选资格与国家逐项一致。"],
+      "spine-first": ["complete", "docs/国家骨科集采公开原件核验.md", "四份首轮执行附件及价格原件已核验。"]
+    },
+    "辽宁": {
+      "joint-renewal": ["complete", "national/liaoning-joint-renewal-2024/README.md", "省级接续中选供应原件及品规映射已核。"]
+    },
+    "吉林": {
+      "joint-renewal": ["partial", "national/jilin-joint-renewal-2024/README.md", "已归档机构协议量。"],
+      "joint-20260915": ["partial", "national/2026-november-followup/historical-source-access/2026-11-30-september-public-sources.json", "官方执行公告已存，整版指向招采系统。", "https://www.ggzyzx.jl.gov.cn/jyxx/yxcg/hc/202610/t20261013_3678435.html"],
+      "spine-first": ["partial", "provinces/吉林/README.md", "已经核验首轮准备期协议量。"],
+      "trauma-jjj-2022": ["partial", "national/jilin-trauma-2022/README.md", "官方执行公告和采购单元已核。"],
+      "trauma-20260908": ["partial", "national/trauma-20260908/evidence.json", "已有发布通知，产品明细指向省招采系统。", "https://www.ggzyzx.jl.gov.cn/jyxx/yxcg/hc/202610/t20261012_3678077.html"]
+    },
+    "黑龙江": {
+      "joint-renewal": ["complete", "national/joint-supply-2024-2025/README.md", "下发的三版历史接续供应清单已交叉核验。"],
+      "spine-first": ["complete", "national/spine-supply-2025/README.md", "首轮三版后续中选与未中选供应原件已双读。"],
+      "sports-first": ["complete", "national/sports-supply-2025/README.md", "首轮执行四版历史供应原件已核。"]
+    },
+    "上海": {
+      "trauma-next": ["partial", "national/trauma-renewal-2026/README.md", "填报公告已存，后续正式中选价格待发布。"],
+      "joint-first": ["partial", "provinces/上海/README.md", "已存首轮执行文件。"],
+      "joint-20260915": ["partial", "national/2026-november-followup/historical-source-access/2026-11-30-september-public-sources.json", "可定位版次和附件名，工作簿待取。"]
+    },
+    "浙江": {
+      "joint-first": ["complete", "national/zhejiang-historical-published-prices/README.md", "首轮 115 条资格与国家一致，另核验部件及价格。"],
+      "joint-20260915": ["partial", "national/joint-20260915-system-component-price-reconciliation/README.md", "当地执行附件的五个增补系统价格已核，整版待取。"]
+    },
+    "福建": {
+      "joint-first": ["complete", "national/quanzhou-spine-2023/README.md", "泉州转发执行附件核实 115 条首轮中选资格。"],
+      "joint-renewal": ["complete", "national/fujian-joint-renewal/README.md", "164 个省级执行系统与国家正式结果核实。", "https://ybj.fj.gov.cn/zfxxgkzl/fdzdgknr/qtyzdgkzfxx/202409/t20240918_6523431.htm"],
+      "spine-first": ["complete", "national/fujian-spine-2023/README.md", "520 条省级中选金额全部与国家原表一致。", "https://ybj.fujian.gov.cn/zfxxgkzl/fdzdgknr/zcwj/202304/t20230419_6151280.htm"],
+      "sports-first": ["complete", "provinces/福建/orthopedic-execution/README.md", "混合附件内 390 条正式运动医学带价结果逐行核验。"],
+      "trauma-jjj-2022": ["partial", "provinces/福建/orthopedic-execution/README.md", "独立核验 20,858 条执行资格及其与天津带价表的关系。"],
+      "trauma-alliance-2024": ["complete", "provinces/福建/orthopedic-execution/README.md", "215 条省级执行行与正式中选价一一对应。", "https://ybj.fujian.gov.cn/zfxxgkzl/fdzdgknr/qtyzdgkzfxx/202406/t20240618_6469515.htm"]
+    },
+    "江西": {
+      "sports-first": ["complete", "national/jiangxi-sports-lenses-2024-first-year/README.md", "首年执行的 390 条运动医学中选价与国家记录逐行一致。"]
+    },
+    "山东": {
+      "spine-first": ["complete", "national/shandong-spine-2023/README.md", "临沂、济南及烟台各版本执行附表 520 个价格均核验。"]
+    },
+    "河南": {
+      "spine-first": ["complete", "national/henan-spine-2023-execution/README.md", "河南首轮官方价格与规则原件已核验。"]
+    },
+    "湖北": {
+      "joint-first": ["complete", "national/hubei-disclosures/README.md", "联采办首轮下发目录中的资格与价格已核。"],
+      "joint-renewal": ["complete", "national/hubei-disclosures/README.md", "历史接续供应原表及价格已核。"],
+      "joint-20260915": ["partial", "national/joint-20260915-system-component-price-reconciliation/README.md", "已核湖北五个增补系统对应的 24 条部件关系。"],
+      "spine-first": ["partial", "national/hubei-spine-first-execution/README.md", "有首轮执行原件，公告所指品规清单旧址不可用。"],
+      "spine-20260806": ["partial", "national/spine-2026-august-hubei-cross-price-evidence/README.md", "8 月同项目部分价格可回查，整版待取。"],
+      "sports-first": ["complete", "national/hubei-disclosures/README.md", "历史执行工作簿的中选及非中选原表已逐行核对。"],
+      "trauma-league-2022": ["complete", "national/hubei-disclosures/README.md", "2022 年十二省中选及供应价格原件已归档。"]
+    },
+    "湖南": {
+      "joint-first": ["complete", "national/hunan-joint-year2-2023/README.md", "省执行价格和协议量工作簿已核验。"],
+      "joint-renewal": ["complete", "docs/国家骨科集采公开原件核验.md", "167 条正式中选价逐条核验。", "https://ybj.hunan.gov.cn/ybj/first113541/firstF/f3113607/202409/t20240919_33458275.html"],
+      "spine-first": ["complete", "docs/国家骨科集采公开原件核验.md", "520 条正式中选价逐条核验。", "https://ybj.hunan.gov.cn/ybj/first113541/firstF/f3113607/202304/t20230421_29319997.html"],
+      "trauma-league-2022": ["complete", "national/hunan-trauma-2022/README.md", "中选、带价供货及协议量三张原表均核验。"]
+    },
+    "广东": {
+      "joint-first": ["complete", "national/guangdong-joint-2022-2023/README.md", "115 条执行资格及 721 个系统的价格可回查。"],
+      "joint-renewal": ["complete", "national/jiangmen-joint-trauma-2024/README.md", "164 条本地正式结果已核。"],
+      "spine-first": ["complete", "national/jiangmen-spine-2023/README.md", "该次执行价格和首年协议量已核。"],
+      "sports-first": ["complete", "national/jiangmen-sports-2024/README.md", "正式执行 ZIP 中的部件原表、品规及协议量已核。"],
+      "trauma-jjj-2022": ["complete", "provinces/广东/official-trading/README.md", "公开原表 20,858 行与牵头方逐行一致。"],
+      "trauma-alliance-2024": ["complete", "national/jiangmen-joint-trauma-2024/README.md", "当地 215 条正式创伤中选结果已核。"]
+    },
+    "广西": {
+      "joint-renewal": ["complete", "provinces/广西/orthopedic-execution/README.md", "167 个带价系统与国家结果一致。"],
+      "spine-20260806": ["partial", "national/spine-2026-guangxi-price-updates/README.md", "已核执行调价原表，整版待取。"],
+      "sports-first": ["complete", "provinces/广西/orthopedic-execution/README.md", "390 条正式中选与 1,066 条供应记录逐行核验。"],
+      "trauma-20260908": ["partial", "national/trauma-2026-guangxi-price-updates/README.md", "已核同版 5 条执行调价，整版待取。"]
+    },
+    "海南": {
+      "joint-renewal": ["complete", "provinces/海南/official-procurement/README.md", "接续年度价格和规格型号原件已核。"],
+      "trauma-alliance-2024": ["complete", "national/hainan-trauma-cement-2025-execution/README.md", "当地 215 条创伤中选价格已核验。"]
+    },
+    "重庆": {
+      "joint-first": ["complete", "national/neimenggu-joint-eight-classes-2023/README.md", "重庆执行 PDF 的 115 条中选资格与国家一致。"],
+      "joint-renewal": ["complete", "provinces/chongqing-medical-bureau/README.md", "市医保局执行公告的中选价格已归档。"],
+      "spine-first": ["complete", "provinces/chongqing-medical-bureau/README.md", "520 条正式中选金额同国家结果。"],
+      "trauma-league-2022": ["complete", "provinces/chongqing-medical-bureau/README.md", "21,065 个带价品规与湖北原表逐项对照。"],
+      "trauma-alliance-2024": ["complete", "provinces/chongqing-medical-bureau/README.md", "市级执行原件有 215 条中选价。"]
+    },
+    "四川": {
+      "spine-first": ["complete", "provinces/四川/spine-2023/README.md", "四川官方执行附件 520 个中选价与国家逐项一致。"],
+      "spine-next": ["partial", "national/spine-sports-2026-preparation/sichuan.json", "已核历史采购价量填报公告。", "https://www.scyxzbcg.cn/webPortal/detail.html?CatalogId=2&infoId=219611"],
+      "sports-next": ["partial", "national/spine-sports-2026-preparation/sichuan.json", "已核历史采购价量填报公告。", "https://www.scyxzbcg.cn/webPortal/detail.html?CatalogId=2&infoId=219611"],
+      "trauma-next": ["partial", "national/qionglai-trauma-demand-2026/README.md", "需求量与参考工作簿已核，正式价格待公布。"]
+    },
+    "云南": {
+      "joint-20260915": ["partial", "national/joint-20260915-system-component-price-reconciliation/README.md", "云南挂网价支撑 5 个增补系统复算，整版待取。"],
+      "trauma-league-2022": ["partial", "national/yunnan-trauma-first-alliance/README.md", "已核联盟原表中云南地区 2,114 条协议量。"]
+    },
+    "西藏": {
+      "spine-first": ["complete", "provinces/西藏/official-portal/README.md", "已存 520 行中选价及省区支付相关规则。"]
+    },
+    "陕西": {
+      "trauma-jjj-2022": ["partial", "docs/国家骨科集采公开原件核验.md", "核验 20,858 条当地资格，价格来自同轮天津正式表。"],
+      "trauma-alliance-2024": ["complete", "provinces/hebei-jiangxi-shaanxi/shaanxi/full-official-notice-catalogue/trauma-execution-2024/README.md", "执行原件的中选部件、价格及规格可回查。"]
+    },
+    "甘肃": {
+      "joint-first": ["partial", "national/gansu-implementation/README.md", "官方盖章执行文件和固定支付标准已存。"],
+      "spine-first": ["partial", "national/gansu-implementation/README.md", "已归档执行通知。"],
+      "sports-first": ["partial", "national/gansu-implementation/README.md", "已归档首轮执行通知。"]
+    },
+    "青海": {
+      "joint-renewal": ["partial", "national/qinghai-joint-renewal-2024/README.md", "已核当地非中选限价。"],
+      "spine-first": ["complete", "national/spine-2023-yantai-qinghai/README.md", "520 个中选金额与国家原表逐项相同。"],
+      "sports-first": ["complete", "national/qinghai-sports-2024/README.md", "正式供应原件部件价与规格型号已核。"],
+      "trauma-league-2022": ["complete", "national/qinghai-trauma-2022/README.md", "21,065 个带价品规与湖北原表逐项一致。", "https://ybj.qinghai.gov.cn/2022-03/23/c_1211618646.htm"]
+    },
+    "宁夏": {
+      "spine-first": ["complete", "provinces/宁夏/official-column/orthopedic-history-2022-2023/README.md", "520 条中选结果及机构协议量核验。"],
+      "trauma-league-2022": ["partial", "provinces/宁夏/official-column/orthopedic-history-2022-2023/ybj-publication/trauma-2022-cross-publication-audit.json", "双出处核验 2,040 条中选结果，未以此认定整版供应品规完成。"],
+      "trauma-alliance-2024": ["complete", "provinces/宁夏/README.md", "正式中选部件和带价供应品规已核验。"]
+    },
+    "新疆": {
+      "joint-renewal": ["complete", "provinces/xinjiang-public/README.md", "新疆接续执行的 167 条中选价已核。"],
+      "spine-first": ["complete", "docs/省级医用耗材价格公开来源核验.md", "新疆首次执行附表核验 520 行，价格规则保留原文。"],
+      "sports-20261201": ["partial", "national/sports-20261201-xinjiang-registered-product-reconciliation/README.md", "已核注册证和省级样本，整版待取。"],
+      "trauma-20260908": ["partial", "national/20260915-20260908-xinjiang-award-crosscheck/README.md", "核验新疆现行价格与广西同码同价。新疆原页面未标明整版，适用范围待确认。"]
+    },
+    "新疆生产建设兵团": {
+      "joint-first": ["complete", "provinces/xinjiang-corps-public/initial-2022-award-audit.json", "兵团执行附件 115 条首轮中选资格与国家逐项一致。"],
+      "joint-renewal": ["partial", "provinces/xinjiang-corps-public/README.md", "已有兵地联合执行通知，专项当地品规指向平台。"],
+      "spine-first": ["partial", "provinces/xinjiang-corps-public/README.md", "联合执行范围已确认。"]
+    }
+  }
+}

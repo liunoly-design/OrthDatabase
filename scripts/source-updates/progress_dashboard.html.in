@@ -1,0 +1,1392 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="progress-token" content="PROGRESS_TOKEN">
+<meta name="progress-revision" content="PROGRESS_REVISION">
+<title>医用耗材价格 · 采集进度</title>
+<!-- DATA_SHA -->
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f8fafc;
+  --surface: #fff;
+  --ink: #1e293b;
+  --muted: #5a6a7f;
+  --border: #ccd8e7;
+  --quiet: #e7eef7;
+  --blue: #286bcc;
+  --navy: #15468e;
+  --green: #18734b;
+  --amber: #895100;
+  --red: #b42332;
+  font: 16px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--paper); color: var(--ink); }
+::selection { background: #dbe8fc; color: var(--navy); }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; }
+a { color: var(--navy); text-underline-offset: .22em; }
+button, input, select { font: inherit; color: inherit; }
+button, select { cursor: pointer; }
+button, input, select { border: 1px solid #a5b4c7; border-radius: 7px; background: var(--surface); }
+button:hover, select:hover { border-color: var(--blue); }
+.wrap { width: min(100% - 64px, 1200px); margin-inline: auto; }
+.mast { background: var(--surface); border-block-end: 1px solid var(--border); }
+.mast .wrap { display: flex; min-height: 58px; align-items: center; justify-content: space-between; gap: 12px; }
+.mast strong { color: var(--navy); font-size: .9rem; }
+.mast a { font-size: .85rem; }
+.intro { display: flex; justify-content: space-between; gap: 24px; align-items: end; padding-block: 38px 24px; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(1.85rem, 4vw, 2.85rem); line-height: 1.15; letter-spacing: -.035em; }
+h2 { font-size: 1.3rem; line-height: 1.3; }
+.intro p { margin-block-start: 11px; color: var(--muted); }
+.sync { display: flex; align-items: center; justify-content: start; gap: 12px; color: var(--muted); white-space: nowrap; font-size: .81rem; }
+.sync button { padding: 6px 11px; color: var(--navy); }
+.nav { display: grid; grid-template-columns: repeat(5, 1fr); border-block: 1px solid var(--border); background: var(--surface); }
+.nav a { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 15px 20px; text-decoration: none; border-block-end: 3px solid transparent; color: var(--ink); font-weight: 650; }
+.nav a + a { border-inline-start: 1px solid var(--border); }
+.nav a[aria-current] { background: #eef4fd; color: var(--navy); border-block-end-color: var(--blue); }
+.nav a:hover { background: #eef4fd; }
+.nav small { color: var(--muted); font-weight: 500; font-size: .77rem; }
+.section-header { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: end; gap: 16px; margin-block: 25px 16px; }
+.section-header p { color: var(--muted); margin-block-start: 5px; font-size: .9rem; }
+.scope-chart { display: grid; gap: 5px; margin-block: 0 19px; }
+.scope-chart a { display: grid; grid-template-columns: minmax(100px, 260px) minmax(64px, 330px) max-content; align-items: center; gap: 13px; min-height: 28px; text-decoration: none; font-size: .86rem; }
+.scope-chart a:hover .scope-name { text-decoration: underline; }
+.scope-chart span:last-child { color: var(--muted); }
+.scope-name small { font-size: .76rem; color: var(--muted); font-weight: 500; margin-inline-start: 6px; }
+.status-chart { display: flex; block-size: 8px; overflow: hidden; border-radius: 3px; background: var(--quiet); }
+.status-chart i { min-inline-size: 0; }
+.status-chart .complete { background: var(--green); }
+.status-chart .pending { background: #a6b9d6; }
+.status-chart .partial { background: var(--blue); }
+.status-chart .difference { background: var(--red); }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.filters input { inline-size: min(12.5rem, 100%); min-inline-size: 0; }
+.filters input, .filters select { min-height: 38px; padding: 6px 9px; font-size: .86rem; }
+input::placeholder { color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+table { width: 100%; border-collapse: collapse; border-block: 1px solid var(--border); table-layout: fixed; background: var(--surface); }
+th, td { padding: 13px 15px; vertical-align: top; border-block-end: 1px solid #dbe4ef; text-align: start; }
+th { background: #edf2f8; color: #405271; font-size: .8rem; font-weight: 700; }
+tbody tr:last-child td { border-block-end: 0; }
+tr:hover td { background: #fbfdff; }
+.item { width: 34%; }
+.number-cell { width: 16%; }
+.result { width: 18%; }
+.unit { width: 16%; }
+.item-title { font-weight: 680; line-height: 1.4; }
+.subtle { display: block; color: var(--muted); font-size: .78rem; margin-block: 3px 0; }
+.number { font-variant-numeric: tabular-nums; font-weight: 650; white-space: nowrap; }
+td.unit { font-size: .83rem; }
+.state { font-size: .77rem; padding: 2px 7px; display: inline-block; border-radius: 4px; font-weight: 650; white-space: nowrap; }
+.complete { color: var(--green); background: #e7f4ec; }
+.partial { color: var(--navy); background: #e8f0fc; }
+.difference { color: var(--red); background: #fcecef; }
+.blocked { color: var(--amber); background: #fcf1dc; }
+.pending, .archived { color: #425775; background: #edf2f8; }
+meter { display: block; min-inline-size: 4.2rem; inline-size: 100%; max-inline-size: 110px; block-size: 7px; margin-block: 8px 3px; appearance: none; }
+meter::-webkit-meter-bar { border: 0; border-radius: 3px; background: var(--quiet); }
+meter::-webkit-meter-optimum-value { background: var(--blue); border-radius: 3px; }
+[data-state="complete"] meter::-webkit-meter-optimum-value { background: var(--green); }
+meter::-moz-meter-bar { background: var(--blue); border-radius: 3px; }
+[data-state="complete"] meter::-moz-meter-bar { background: var(--green); }
+details { margin-block-start: 6px; font-size: .79rem; color: var(--muted); }
+summary { cursor: pointer; width: fit-content; color: var(--navy); }
+details p { padding-block: 5px; }
+details a { display: inline-block; margin-inline-end: 11px; }
+.empty { padding: 28px 15px; color: var(--muted); }
+aside { padding-block: 20px 33px; font-size: .84rem; color: var(--muted); }
+aside p + p { margin-block-start: 8px; }
+.matrix-title { margin: 25px 0 12px; display: flex; gap: 12px; justify-content: space-between; align-items: start; flex-wrap: wrap; }
+.matrix-title p { margin-block-start: 5px; color: var(--muted); font-size: .9rem; }
+.view-switch { display: flex; gap: 4px; }
+.view-switch button { padding: 5px 9px; font-size: .81rem; }
+.view-switch button[aria-pressed="true"] { color: var(--navy); background: #eef4fd; border-color: var(--blue); font-weight: 650; }
+.matrix-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-block: 10px 13px; font-size: .85rem; }
+.matrix-legend span { padding: 3px 8px; border-radius: 4px; }
+.matrix-scroll { overflow: auto; max-block-size: 72vh; border: 1px solid var(--border); }
+.matrix-table { min-width: 825px; font-size: .76rem; table-layout: fixed; border: 0; border-collapse: separate; border-spacing: 0; }
+.matrix-table th, .matrix-table td { padding: 2px; vertical-align: middle; text-align: center; border-inline-end: 1px solid #e0e8f2; }
+.matrix-table thead th { position: sticky; z-index: 2; padding: 5px 2px; line-height: 1.2; font-size: .74rem; overflow-wrap: anywhere; }
+.matrix-table thead tr:first-child th { top: 0; height: 29px; }
+.matrix-table thead tr:nth-child(2) th { top: 29px; height: 39px; background: #f5f8fc; }
+.matrix-table .matrix-rowhead { width: 104px; position: sticky; inset-inline-start: 0; z-index: 1; text-align: start; padding: 3px 7px; }
+.matrix-table .matrix-project { width: 105px; padding: 3px 7px; text-align: start; }
+.price-matrix { min-width: calc(216px + var(--price-columns, 19) * 124px); }
+.price-matrix thead { position: sticky; inset-block-start: 0; z-index: 3; }
+.price-matrix thead th { position: static; }
+.price-matrix .matrix-rowhead { width: 116px; border-inline-end: 2px solid var(--border); }
+.price-matrix .matrix-project { width: 100px; text-align: center; }
+.price-matrix .matrix-cell { min-height: 48px; padding: 4px 2px; }
+.price-matrix .matrix-cell small { white-space: nowrap; }
+.price-matrix .price-line { display: flex; justify-content: space-between; gap: 4px; padding-inline: 4px; font-size: .68rem; }
+.price-matrix .price-line time { font-variant-numeric: tabular-nums; }
+.price-matrix .price-line + .price-line { margin-block-start: 3px; }
+.price-matrix .matrix-rowhead button { background: transparent; border: 0; padding: 4px 0; color: var(--navy); text-align: start; font-weight: inherit; }
+.price-matrix .class-code { display: block; color: var(--muted); font-size: .65rem; letter-spacing: .02em; }
+.price-matrix .class-name { display: block; word-break: normal; }
+.price-matrix .bone-toggle { padding: 2px 5px; font-weight: 700; color: var(--navy); border-color: var(--border); }
+.price-sources { margin-block: 14px 20px; padding: 0; list-style: none; }
+.price-sources li { padding: 10px 0; border-block-start: 1px solid var(--border); }
+.price-sources li > button { display: block; max-width: 100%; text-align: start; margin-block-end: 5px; }
+.price-sources li > span { display: block; font-size: .81rem; color: var(--muted); }
+.province-catalogues > details { border-block-end: 1px solid var(--border); background: var(--surface); padding: 0 14px; }
+.province-catalogues > details:first-child { border-block-start: 1px solid var(--border); }
+.province-catalogues summary { padding-block: 12px; cursor: pointer; color: var(--navy); font-weight: 650; }
+.province-catalogues .price-sources { margin-block-start: 0; }
+.code-search { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-block: 12px; }
+.code-search label { display: grid; gap: 3px; flex: 1 1 220px; font-size: .84rem; }
+.code-search input, .code-search button { min-height: 37px; padding: 4px 8px; }
+.code-search input { width: 100%; }
+.code-results { overflow-wrap: anywhere; }
+.code-results li + li { margin-block-start: 6px; }
+.code-browser { margin-block: 12px; }
+.code-browser select { margin-inline-start: 8px; padding: 4px; }
+.code-browser-list { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-block: 8px; padding: 0; list-style: none; }
+.code-browser-list button { padding: 3px 5px; font: .73rem ui-monospace, monospace; color: var(--navy); }
+.matrix-table thead tr .matrix-rowhead { z-index: 3; }
+.matrix-table tbody th { background: #f5f8fc; }
+.matrix-table .matrix-cell { width: 100%; min-height: 26px; border: 1px solid transparent; border-radius: 3px; padding: 1px; font-size: .71rem; line-height: 1.2; white-space: nowrap; }
+#matrix-table[data-view="local"] { min-width: calc(210px + var(--round-count) * 87px); }
+#matrix-table[data-view="local"] .matrix-cell { min-height: 39px; }
+.matrix-cell small { display: block; margin-top: 2px; font-size: .66rem; font-variant-numeric: tabular-nums; }
+.matrix-table .matrix-cell:hover { border-color: currentColor; }
+.matrix-table .matrix-cell:focus-visible { outline-offset: -2px; }
+.matrix-complete { color: #155b3b; background: #d9efdf; }
+.matrix-waiting { color: #684100; background: #fbe8b2; }
+.matrix-new { color: #932032; background: #f7dce1; }
+.matrix-na { color: #53667c; background: #eff3f8; }
+.matrix-unknown { color: #425775; background: #e2eaf4; }
+.update-btn { margin-block-start: 5px; padding: 3px 9px; font-size: .78rem; font-weight: 640; color: var(--navy); }
+dialog { position: fixed; inset: 0 0 0 auto; margin: 0; max-width: 100%; width: min(100vw, 480px); max-height: 100%; height: 100%; padding: 22px; border: 0; border-inline-start: 1px solid var(--border); color: var(--ink); background: var(--surface); overflow: auto; }
+dialog::backdrop { background: #14223755; }
+.detail-head { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 9px; margin-bottom: 13px; }
+.detail-head button, .detail-run { padding: 6px 11px; }
+.detail-run { color: white; background: var(--navy); border-color: var(--navy); font-weight: 650; }
+.detail-run:disabled { opacity: .56; cursor: default; }
+.detail-copy { margin: 10px 0; color: var(--muted); font-size: .9rem; }
+.detail-sources { display: flex; flex-wrap: wrap; gap: 9px 13px; margin-block: 12px 20px; }
+.detail-code, .detail-log { display: block; padding: 9px; background: var(--paper); overflow-wrap: anywhere; white-space: pre-wrap; font-size: .78rem; }
+.detail-log { max-height: 280px; overflow: auto; }
+#job-status { min-height: 1.5em; }
+@media (max-width: 860px) {
+  .intro { align-items: start; flex-direction: column; }
+  .section-header { grid-template-columns: 1fr; }
+  .wrap { width: calc(100% - 40px); }
+  .nav a { padding-inline: 11px; }
+}
+@media (max-width: 1020px) {
+  .nav a { flex-direction: column; align-items: start; gap: 2px; }
+}
+@media (max-width: 610px) {
+  .wrap { width: calc(100% - 28px); }
+  .intro { padding-block: 24px 18px; }
+  .nav a { flex-direction: column; align-items: start; gap: 1px; font-size: .88rem; padding-block: 8px; }
+  .nav small { font-size: .7rem; }
+  .section-header { margin-block-start: 19px; }
+  .filters input { inline-size: 100%; }
+  .filters select { max-inline-size: 100%; }
+  .scope-chart a { grid-template-columns: minmax(7.5rem, 1.05fr) minmax(20px, 1fr) 4.8rem; gap: 7px; }
+  .scope-name small { display: block; margin-inline-start: 0; }
+  #detail-table, #detail-table tbody { display: block; }
+  #detail-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #detail-table tbody tr { display: grid; grid-template-columns: 1fr 1fr; border-block-end: 1px solid var(--border); padding: 10px 11px; }
+  #detail-table tbody tr:last-child { border-block-end: 0; }
+  #detail-table tbody td { padding: 4px; border: 0; }
+  #detail-table td:first-child, #detail-table td:nth-child(4), #detail-table td.empty { grid-column: 1 / -1; }
+  #detail-table td.number::before { display: block; content: attr(data-caption); color: var(--muted); font-size: .76rem; font-weight: 500; }
+  #detail-table td.unit { color: var(--muted); font-size: .76rem; padding-block-start: 0; }
+  #detail-table td:nth-child(5) { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; }
+  meter { margin: 0; width: 65px; }
+  td:nth-child(5) .subtle { margin: 0; }
+}
+</style>
+</head>
+<body>
+<header class="mast"><div class="wrap">
+  <strong>医用耗材 · 数据归档</strong>
+  <a href="PROGRESS_ARCHIVE_LINK">打开归档总目录</a>
+</div></header>
+<main class="wrap">
+  <div class="intro">
+    <div>
+      <h1>医用耗材价格 · 采集进度</h1>
+      <p>查看各地区已采到的耗材品类，并核对地方目录、国采和联盟价格。</p>
+    </div>
+    <div class="sync">
+      <time datetime="PROGRESS_TIMESTAMP">更新于 <span id="timestamp"></span></time>
+      <button type="button" id="reload">刷新</button>
+    </div>
+  </div>
+  <nav class="nav" aria-label="看板范围">
+    <a href="#matrix" data-group="matrix">地方执行档案 <small id="matrix-meta"></small></a>
+    <a href="#procurement" data-group="procurement">国采与联盟 <small id="procurement-meta"></small></a>
+    <a href="#national" data-group="national">全国数据库 <small id="national-meta"></small></a>
+    <a href="#province" data-group="province">省级明细 <small id="province-meta"></small></a>
+    <a href="#category" data-group="category">集采明细 <small id="category-meta"></small></a>
+  </nav>
+  <section id="province-price-view" aria-labelledby="province-price-title">
+    <div class="matrix-title">
+      <div>
+        <h2 id="province-price-title">地方执行档案</h2>
+        <p>省份 × 产品类别。点格子查看按目录归档的价格、正式生效日和产品 C 码。</p>
+      </div>
+      <label>地区 <select id="price-area" aria-label="筛选价格矩阵地区"></select></label>
+    </div>
+    <div class="matrix-legend" aria-label="省级价格状态图例">
+      <span class="matrix-complete">有价 · 国采、联盟或省采</span>
+      <span class="matrix-waiting">待核 · 目录或政策有线索</span>
+      <span class="matrix-new">未采 · 本地暂无价格</span>
+    </div>
+    <div class="matrix-scroll" tabindex="0" aria-label="全省耗材价格矩阵，可滚动">
+      <table class="matrix-table price-matrix" id="province-price-table" aria-labelledby="province-price-title"></table>
+    </div>
+  </section>
+  <section id="matrix-view" aria-labelledby="matrix-title" hidden>
+    <div class="matrix-title">
+      <div>
+        <h2 id="matrix-title">国采与联盟轮次</h2>
+        <p id="matrix-explanation"></p>
+      </div>
+      <div class="view-switch" role="group" aria-label="矩阵统计口径">
+        <button type="button" data-view="coverage" aria-pressed="true">中选价覆盖</button>
+        <button type="button" data-view="local" aria-pressed="false">各地落地日期</button>
+      </div>
+    </div>
+    <div class="matrix-legend" aria-label="状态图例" id="matrix-legend"></div>
+    <div class="matrix-scroll" tabindex="0" aria-label="集采进度矩阵，可滚动">
+      <table class="matrix-table" id="matrix-table" aria-labelledby="matrix-title"></table>
+    </div>
+  </section>
+  <section id="catalogue-view" aria-labelledby="catalogue-title" hidden>
+    <div class="matrix-title">
+      <div>
+        <h2 id="catalogue-title">省级价格来源</h2>
+        <p>按省份和原始目录查看。每个来源都有采集情况、更新设定和代码。</p>
+      </div>
+      <label>地区 <select id="catalogue-area" aria-label="筛选价格来源地区"></select></label>
+    </div>
+    <div class="province-catalogues" id="province-catalogues"></div>
+  </section>
+  <section id="detail-view" aria-labelledby="scope-title" hidden>
+    <div class="section-header">
+      <div>
+        <h2 id="scope-title"></h2>
+        <p id="scope-note"></p>
+      </div>
+      <div class="filters">
+        <label class="sr-only" for="query">搜索项目</label>
+        <input id="query" type="search" placeholder="搜索项目或版次">
+        <label class="sr-only" for="area">选择地区或品类</label>
+        <select id="area"></select>
+        <label class="sr-only" for="status">筛选核验状态</label>
+        <select id="status"></select>
+      </div>
+    </div>
+    <div class="scope-chart" id="scope-chart" role="group" hidden></div>
+    <p class="sr-only" aria-live="polite" id="match-count"></p>
+    <table id="detail-table" role="table" aria-labelledby="scope-title">
+      <thead role="rowgroup"><tr role="row">
+        <th role="columnheader" scope="col" class="item">项目 / 版本</th>
+        <th role="columnheader" scope="col" class="number-cell">官方数量</th>
+        <th role="columnheader" scope="col" class="number-cell">本地采集</th>
+        <th role="columnheader" scope="col" class="unit">统计口径</th>
+        <th role="columnheader" scope="col" class="result">核验状态 / 进度</th>
+      </tr></thead>
+      <tbody role="rowgroup" id="rows"></tbody>
+    </table>
+  </section>
+  <aside aria-label="统计说明">
+    <p>官方数取自对应公告、官方原附件或官网快照。同一行按相同口径对照。历版去重、预览样本、从其他批次补得的价格和第三方索引只作补充证据。</p>
+    <p>“已收齐”对应所列目录、批次或附件。各地正数金额行、支付标准和中选品规的统计单位各异，全国覆盖率仍待同口径全量数据确认。 <a href="PROGRESS_UPDATE_LINK">更新说明</a></p>
+    <p>共用同一本地归档的两个采集聊天。 <a href="codex://threads/01a21dc4-798a-7430-a9b7-b7bcd045f512">12 月 5 日旧任务</a> · <a href="codex://threads/01a24427-bd0e-7e23-9494-e91f026481c9">12 月 6 日续采任务</a></p>
+  </aside>
+</main>
+<dialog id="update-detail" aria-labelledby="detail-title">
+  <div class="detail-head">
+    <h2 id="detail-title"></h2>
+    <button type="button" id="close-detail" aria-label="关闭项目详情">关闭</button>
+  </div>
+  <div id="detail-body"></div>
+  <p id="job-status" class="detail-copy" role="status"></p>
+  <details id="job-details" hidden><summary>运行输出</summary><pre id="job-log" class="detail-log"></pre></details>
+</dialog>
+<noscript><p class="wrap">请启用浏览器的 JavaScript 查看看板。</p></noscript>
+<script type="application/json" id="progress-data">/* PROGRESS_DATA */</script>
+<script type="application/json" id="matrix-data">/* MATRIX_DATA */</script>
+<script>
+'use strict';
+
+function readProgress() {
+  try {
+    const data = JSON.parse(document.getElementById('progress-data').textContent);
+    if (!Array.isArray(data) || data.length === 0) throw new Error('No progress records');
+    return data;
+  } catch (error) {
+    document.querySelector('nav').hidden = true;
+    document.getElementById('matrix-view').hidden = true;
+    document.getElementById('province-price-view').hidden = true;
+    document.querySelector('.sync').hidden = true;
+    document.getElementById('detail-view').hidden = false;
+    document.querySelector('.filters').hidden = true;
+    document.getElementById('detail-table').hidden = true;
+    document.getElementById('scope-title').textContent = '看板数据暂未读取';
+    document.getElementById('scope-note').textContent = '请从归档总目录重新打开看板。';
+    throw error;
+  }
+}
+
+const rows = readProgress();
+const matrix = JSON.parse(document.getElementById('matrix-data').textContent);
+const priceMatrix = matrix.province_price;
+const token = document.querySelector('meta[name="progress-token"]').content;
+const revision = document.querySelector('meta[name="progress-revision"]').content;
+const label = {
+  complete: '已收齐', partial: '部分采集', difference: '数量有差', blocked: '下载受阻',
+  pending: '待取得', archived: '已核部分来源',
+};
+const scopes = {
+  national: ['全国数据对账', '国家药监局 UDI 和国家医保局耗材编码。', '全部机构'],
+  category: ['集采品类与版次', '历史中选结果、待补整版供应清单和接续价格。创伤含省际联盟。', '全部品类'],
+};
+const fmt = new Intl.NumberFormat('zh-CN');
+const pct = new Intl.NumberFormat('zh-CN', {style: 'percent', maximumFractionDigits: 2});
+const byId = id => document.getElementById(id);
+const areaFilter = byId('area');
+const statusFilter = byId('status');
+const query = byId('query');
+let group = 'matrix';
+let showBone = new URL(location.href).searchParams.get('bone') === '1';
+let matrixView = new URL(location.href).searchParams.get('view') === 'coverage' ? 'coverage' : 'local';
+let runs = {};
+let running = null;
+let selected = null;
+let pollTimer;
+
+function make(tag, content, className) {
+  const el = document.createElement(tag);
+  if (content !== undefined) el.textContent = content;
+  if (className) el.className = className;
+  return el;
+}
+
+function link(title, href) {
+  const el = make('a', title);
+  el.href = href;
+  return el;
+}
+
+function options(select, entries) {
+  select.replaceChildren(...entries.map(([value, name]) => new Option(name, value)));
+}
+
+function displayNumber(n, unknown = '待核验') {
+  return n === null ? unknown : fmt.format(n);
+}
+
+function cell(tr, cls) {
+  const td = make('td', undefined, cls);
+  td.setAttribute('role', 'cell');
+  tr.append(td);
+  return td;
+}
+
+function updateButton(item) {
+  const button = make('button', item.delta ? '补采与日志' : '更新', 'update-btn');
+  button.type = 'button';
+  button.setAttribute('aria-label', `${item.delta ? '补采与日志' : '更新'} ${item.title}`);
+  button.addEventListener('click', () => openDetail(item.id));
+  return button;
+}
+
+function renderRow(item) {
+  const tr = make('tr');
+  tr.setAttribute('role', 'row');
+  tr.dataset.state = item.status;
+  tr.dataset.id = item.id;
+  const details = make('details');
+  details.append(make('summary', '口径与来源'), make('p', item.note), link('核验记录', item.href));
+  if (item.url) details.append(link('官方页面', item.url));
+  cell(tr).append(make('div', item.title, 'item-title'),
+    make('span', `${item.area} · ${item.version}`, 'subtle'), details);
+  const official = cell(tr, 'number');
+  official.dataset.caption = '官方数量';
+  official.textContent = displayNumber(item.official, '—');
+  if (item.official === null) {
+    official.setAttribute('aria-label', '暂无同口径官方数量');
+    official.title = '暂无同口径官方数量';
+  }
+  const collected = cell(tr, 'number');
+  collected.dataset.caption = '本地采集';
+  collected.textContent = displayNumber(item.collected, item.status === 'pending' ? '待取得' : '待核验');
+  cell(tr, 'unit').textContent = item.unit;
+  const result = cell(tr);
+  result.append(make('span', label[item.status], `state ${item.status}`));
+  const action = make('div');
+  action.append(updateButton(item));
+  if (item.delta?.last.headline) result.append(make('span', item.delta.last.headline, 'subtle'));
+  if (item.official === null || item.collected === null) {
+    result.append(action);
+    return tr;
+  }
+
+  const gap = item.official - item.collected;
+  if (item.official > 0 && (item.status === 'complete' || item.status === 'partial')) {
+    const meter = make('meter');
+    meter.min = 0;
+    meter.max = item.official;
+    meter.value = item.collected;
+    const share = pct.format(item.collected / item.official);
+    meter.setAttribute('aria-label', `本地已采集 ${share}`);
+    result.append(meter, make('span', share, 'subtle'));
+  }
+
+  if (gap !== 0) {
+    result.append(make('span', `${gap > 0 ? '少' : '多'} ${fmt.format(Math.abs(gap))}`, 'subtle'));
+  }
+  result.append(action);
+  return tr;
+}
+
+function redraw() {
+  const text = query.value.trim().toLowerCase();
+  const matches = rows.filter(row => row.group === group &&
+    (!areaFilter.value || row.area === areaFilter.value) &&
+    (!statusFilter.value || row.status === statusFilter.value) &&
+    (!text || [row.title, row.area, row.version, row.note].join(' ').toLowerCase().includes(text)));
+  const body = byId('rows');
+  body.replaceChildren(...matches.map(renderRow));
+  if (!matches.length) {
+    const tr = make('tr');
+    const td = cell(tr, 'empty');
+    td.colSpan = 5;
+    td.textContent = '没有符合筛选条件的项目。';
+    body.append(tr);
+  }
+  byId('match-count').textContent = `显示 ${matches.length} 个项目`;
+}
+
+function filterArea(event, area) {
+  event.preventDefault();
+  areaFilter.value = area;
+  statusFilter.value = '';
+  query.value = '';
+  redraw();
+}
+
+function renderCharts(active, areas) {
+  const chart = byId('scope-chart');
+  chart.replaceChildren();
+  chart.hidden = group === 'national';
+  if (chart.hidden) return;
+
+  const isCategory = group === 'category';
+  chart.setAttribute('aria-label', isCategory ? '各集采品类已收齐项目数' : '省级可对账目录和批次的采集比例');
+  const chartRows = isCategory ? areas.map(area => {
+    const items = active.filter(item => item.area === area);
+    const finished = items.filter(item => item.status === 'complete').length;
+    return {area, title: area, status: 'complete', portion: finished / items.length,
+      text: `已收齐 ${finished} / ${items.length} 项`};
+  }) : active.filter(item => item.official > 0 && item.collected !== null)
+    .map(item => ({area: item.area, title: item.area, subtitle: item.title, status: item.status,
+      portion: Math.min(item.collected / item.official, 1),
+      text: item.status === 'difference' ? '数量有差' : pct.format(item.collected / item.official)}));
+
+  for (const item of chartRows) {
+    const filter = link('', `#${group}`);
+    const track = make('span', undefined, 'status-chart');
+    track.setAttribute('aria-hidden', 'true');
+    const bar = make('i', undefined, item.status);
+    bar.style.width = pct.format(item.portion);
+    track.append(bar);
+    const name = make('strong', item.title, 'scope-name');
+    if (item.subtitle) name.append(make('small', item.subtitle));
+    filter.append(name, track, make('span', item.text));
+    filter.addEventListener('click', event => filterArea(event, item.area));
+    chart.append(filter);
+  }
+}
+
+const matrixLabel = {complete: '已完成', waiting: '待完成', new: '未开始', na: '不适用', unknown: '范围待核'};
+const cellLabel = {complete: '完成', waiting: '待补', new: '未采', na: '—', unknown: '待核'};
+const matrixTable = byId('matrix-table');
+const dialog = byId('update-detail');
+
+function beijingDay() {
+  const parts = new Intl.DateTimeFormat('en', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts();
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return [values.year, values.month, values.day].join('-');
+}
+
+function localExecution(region, shared, execution, today) {
+  const price = shared.scope === 'national' ? '国采价' : '联盟价';
+  if (region.scope !== 'local') {
+    return shared.price_confirmed
+      ? {state: shared.record.status === 'complete' ? 'complete' : 'waiting', text: '中选价已定',
+          sub: shared.price_date || (shared.record.status === 'complete' ? '公布日待核' : '整版待取'),
+          note: shared.price_date ? `本轮正式中选结果公布日为 ${shared.price_date}。` : '本轮中选结果已有官方出处，见原件核验进度。'}
+      : {state: 'unknown', text: '中选价待确认', note: '该轮的正式中选价格待确认。'};
+  }
+  if (execution?.status === 'provincial') {
+    return {state: 'waiting', text: '按省采价', sub: '本轮未跟进', note: '地方公告确认本轮未跟进，按省采档案核价。'};
+  }
+  if (execution?.effective_on > today) {
+    return {state: 'waiting', text: '待生效', sub: `${execution.effective_on} 起`,
+        note: `本轮将在 ${execution.effective_on} 生效，届时对适用的中选品规按${price}。`};
+  }
+  if (execution?.status === 'effective' || execution?.status === 'partial') {
+    const partial = execution.status === 'partial';
+    return {state: partial ? 'waiting' : 'complete', text: partial ? `部分按${price}` : `按${price}`,
+        sub: execution.effective_on,
+        note: `本轮已核范围自 ${execution.effective_on} 执行${price}，限适用的中选品规。`};
+  }
+  if (execution?.status === 'announced') {
+    return {state: 'waiting', text: '已发执行通知', sub: '日期待核', note: '已找到本轮地方执行通知，确切生效日待核。'};
+  }
+  if (shared.scope === 'alliance' && !shared.membership_partial && !shared.members?.includes(region.id)) {
+    return {state: 'unknown', text: '待核', sub: '非原联盟成员', note: '该地区未列入原联盟名单，地方是否跟进执行或联动价格仍待核。'};
+  }
+  return {state: 'unknown', text: '待核', sub: shared.price_confirmed ? '地方执行' : '本轮价待定',
+      note: '本轮尚无已核实的地方生效日，适用价格口径待核。'};
+}
+
+function matrixRecord(region, column, today = beijingDay()) {
+  const target = `${region.id}:${column.id}`;
+  const item = matrix.cells[target];
+  if (!item && region.scope !== 'local') return {target, state: 'na'};
+  const shared = matrix.coverage[column.id];
+  if (matrixView === 'local' && shared) {
+    const evidence = matrix.execution[target];
+    const result = localExecution(region, shared, evidence, today);
+    return {target, state: result.state, execution: result, evidence};
+  }
+  if (matrixView === 'coverage' && shared) {
+    if (region.scope === 'local' && shared.scope === 'alliance' && !shared.members.includes(region.id)) {
+      return {target, state: shared.membership_partial ? 'unknown' : 'na'};
+    }
+    const state = shared.record.status === 'complete' && !shared.rules_only ? 'complete' : 'waiting';
+    return {target, state, shared};
+  }
+  const state = item?.status === 'complete' ? 'complete'
+    : item || runs[target] || matrix.attempted.includes(target) ? 'waiting' : 'new';
+  return {target, state};
+}
+
+function renderMatrix() {
+  const coverageView = matrixView === 'coverage';
+  const explanation = byId('matrix-explanation');
+  const modelNote = coverageView
+    ? '国采和联盟按项目、轮次及版次共用一份中选价格。'
+    : '按省查看正式执行日。已生效的中选品规引用同轮国采价或联盟价，缺少地方执行证据的格子标「待核」。';
+  explanation.replaceChildren(document.createTextNode(modelNote + ' '), link('统计口径', matrix.coverage_href));
+  for (const button of document.querySelectorAll('[data-view]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.view === matrixView));
+  }
+  const products = new Map();
+  for (const column of matrix.columns) products.set(column.line, (products.get(column.line) || 0) + 1);
+  const head = make('thead');
+  const productRow = make('tr');
+  const editionRow = make('tr');
+  head.append(productRow, editionRow);
+  for (const [title, cls] of [['省份 / 地区', 'matrix-rowhead'], ['项目', 'matrix-project']]) {
+    const th = make('th', title, cls);
+    th.rowSpan = 2;
+    th.scope = 'col';
+    productRow.append(th);
+  }
+  for (const [line, size] of products) {
+    const th = make('th', line);
+    th.scope = 'colgroup';
+    th.colSpan = size;
+    productRow.append(th);
+  }
+  for (const column of matrix.columns) {
+    const th = make('th', column.round);
+    th.title = `${column.line} · ${column.title} · ${column.version}`;
+    th.scope = 'col';
+    editionRow.append(th);
+  }
+  const body = make('tbody');
+  const counts = coverageView ? {complete: 0, waiting: 0, new: 0} : {complete: 0, waiting: 0, unknown: 0};
+  const today = beijingDay();
+  for (const region of matrix.regions) {
+    const tr = make('tr');
+    const heading = make('th', region.id, 'matrix-rowhead');
+    heading.scope = 'row';
+    const project = region.scope === 'local' ? (coverageView ? '中选价适用范围' : '落地与适用价格') : region.project;
+    tr.append(heading, make('td', project, 'matrix-project'));
+    for (const column of matrix.columns) {
+      const {target, state, execution} = matrixRecord(region, column, today);
+      const field = make('td');
+      const button = make('button', execution?.text || cellLabel[state], `matrix-cell matrix-${state}`);
+      if (execution?.sub) button.append(make('small', execution.sub));
+      button.type = 'button';
+      button.dataset.target = target;
+      const status = execution ? [execution.text, execution.sub].filter(Boolean).join(' · ') : matrixLabel[state];
+      button.setAttribute('aria-label', `${region.id} · ${column.line} · ${column.round} · ${status}`);
+      button.title = button.getAttribute('aria-label');
+      button.addEventListener('click', () => openDetail(target));
+      if (state in counts && (coverageView || region.scope === 'local')) counts[state] += 1;
+      field.append(button);
+      tr.append(field);
+    }
+    body.append(tr);
+  }
+  matrixTable.dataset.view = matrixView;
+  matrixTable.style.setProperty('--round-count', matrix.columns.length);
+  matrixTable.replaceChildren(head, body);
+  byId('matrix-legend').replaceChildren(
+    ...(coverageView ? [
+      ...Object.entries(counts).map(([key, total]) => make('span', `${matrixLabel[key]} ${total} 格`, `matrix-${key}`)),
+      make('span', '待核 范围待核', 'matrix-unknown'),
+    ] : [
+      make('span', `按国采或联盟价 ${counts.complete} 格`, 'matrix-complete'),
+      make('span', `执行有进展 ${counts.waiting} 格`, 'matrix-waiting'),
+      make('span', `待核 ${counts.unknown} 格`, 'matrix-unknown'),
+    ]),
+    make('span', '— 不适用', 'matrix-na'),
+  );
+}
+
+const provinceScopes = {national: '国采', alliance: '联盟采', provincial: '省采'};
+const provinceRegions = matrix.regions.filter(region => region.scope === 'local');
+
+function priceEntries(area, code) {
+  const sourceIds = priceMatrix.evidence[area]?.[code] || [];
+  return sourceIds.map(id => [id, priceMatrix.catalogues[area][id]]);
+}
+
+function provinceState(area, code, today) {
+  if (code === 'total') {
+    const total = priceMatrix.totals[area];
+    if (!total) return {text: '待报数', tone: 'unknown'};
+    if (total.status === 'complete') return {text: '已对齐', tone: 'complete'};
+    return {text: total.official === null ? '待报数' : '待补', tone: 'waiting'};
+  }
+  const entries = priceEntries(area, code).map(([, item]) => item);
+  const priced = entries.filter(item => item.verified && (!item.effective_on || item.effective_on <= today));
+  const visible = priced.length ? priced : entries;
+  const lines = Object.entries(provinceScopes).flatMap(([key, label]) => {
+    const sources = visible.filter(item => item.scope === key && (priced.length || item.policy_only || item.verified));
+    if (!sources.length) return [];
+    const lastDate = sources.map(item => item.effective_on).filter(Boolean).sort().at(-1);
+    return [{label, date: lastDate}];
+  });
+  const labels = lines.map(({label}) => label);
+  const dates = [...new Set(visible.map(item => item.effective_on).filter(Boolean))].sort();
+  if (priced.length) return {
+    text: labels.join(' · '), tone: 'complete', lines,
+  };
+  if (entries.length) return {
+    text: labels.join(' · ') || '待核', tone: 'waiting',
+    sub: dates.length ? dates.at(-1) : '价格待核',
+  };
+  return {text: '未采', tone: 'new'};
+}
+
+function priceSummary(item, category) {
+  const stats = category === 'C03' ? item.categories.C03 ||
+    Object.entries(item.categories).find(([key]) => Object.hasOwn(priceMatrix.bone, key))?.[1]
+    : !category || category === 'total' ? Object.entries(item.categories)
+      .filter(([key]) => !Object.hasOwn(priceMatrix.bone, key) || !item.categories.C03)
+      .reduce((total, [, value]) => ({
+      codes: total.codes + (value.codes || 0), class_codes: total.class_codes + (value.class_codes || 0),
+      }), {codes: 0, class_codes: 0}) : item.categories[category];
+  const values = [];
+  if (stats?.codes) values.push(`${fmt.format(stats.codes)} 个 27 位码`);
+  if (stats?.class_codes) values.push(`${fmt.format(stats.class_codes)} 个分类码`);
+  if (item.collected != null && item.unit && !values.length) values.push(`${fmt.format(item.collected)} ${item.unit}`);
+  if (item.effective_on) values.push(`${item.effective_on} 生效`);
+  else if (item.published_on) values.push(`${item.published_on} 公告`);
+  else values.push('生效日待核');
+  return values.join(' · ');
+}
+
+function sourceList(entries, category) {
+  const list = make('ul', undefined, 'price-sources');
+  for (const [id, item] of entries) {
+    const result = make('li');
+    const button = make('button', item.title, 'update-btn');
+    button.type = 'button';
+    button.addEventListener('click', () => openPriceSource(id, category));
+    const scope = item.verified || item.policy_only ? provinceScopes[item.scope] : '价格待核';
+    result.append(button, make('span', [scope, item.price_field, priceSummary(item, category)].filter(Boolean).join(' · ')));
+    list.append(result);
+  }
+  return list;
+}
+
+function renderCataloguePage() {
+  const selectedArea = byId('catalogue-area').value;
+  const regions = selectedArea ? provinceRegions.filter(region => region.id === selectedArea) : provinceRegions;
+  const content = byId('province-catalogues');
+  const fragment = document.createDocumentFragment();
+  for (const {id: area} of regions) {
+    const entries = Object.entries(priceMatrix.catalogues[area] || {});
+    const details = make('details');
+    details.open = Boolean(selectedArea);
+    details.append(make('summary', `${area} · ${entries.length} 个来源`));
+    if (entries.length) details.append(sourceList(entries, 'total'));
+    else details.append(make('p', '本地尚未登记价格目录。', 'detail-copy'));
+    const directory = make('button', '查看全省目录对账及更新', 'update-btn');
+    directory.type = 'button';
+    directory.addEventListener('click', () => openDetail(`price:${area}:total`));
+    details.append(directory);
+    fragment.append(details);
+  }
+  content.replaceChildren(fragment);
+}
+
+function renderProvincePrices() {
+  const head = make('thead');
+  const upper = make('tr');
+  const lower = make('tr');
+  head.append(upper);
+  if (showBone) head.append(lower);
+  for (const [name, cls] of [['省份 / 地区','matrix-rowhead'], ['全省目录','matrix-project']]) {
+    const th = make('th', name, cls);
+    th.scope = 'col';
+    if (showBone) th.rowSpan = 2;
+    upper.append(th);
+  }
+  const columns = [{id:'total', title:'全省目录'}];
+  for (const column of priceMatrix.columns) {
+    const th = make('th');
+    th.scope = 'col';
+    th.title = `${column.id} · ${column.title}`;
+    if (column.id !== 'C03') {
+      if (showBone) th.rowSpan = 2;
+      th.append(make('span', column.id, 'class-code'), make('span', column.short, 'class-name'));
+      columns.push(column);
+    } else {
+      const button = make('button', '骨科', 'bone-toggle');
+      button.type = 'button';
+      button.setAttribute('aria-expanded', String(showBone));
+      button.setAttribute('aria-label', showBone ? '收起骨科子类' : '展开骨科子类');
+      button.addEventListener('click', () => {
+        showBone = !showBone;
+        if (token) {
+          const url = new URL(location.href);
+          if (showBone) url.searchParams.set('bone', '1');
+          else url.searchParams.delete('bone');
+          history.replaceState(null, '', url);
+        }
+        renderProvincePrices();
+        byId('province-price-table').querySelector('.bone-toggle').focus();
+      });
+      th.append(make('span', 'C03', 'class-code'), button);
+      columns.push(column);
+      if (showBone) {
+        const children = Object.entries(priceMatrix.bone);
+        th.colSpan = children.length + 1;
+        th.scope = 'colgroup';
+        const all = make('th', '全部骨科');
+        all.scope = 'col';
+        lower.append(all);
+        for (const [key, name] of children) {
+          const item = make('th', name);
+          item.scope = 'col';
+          lower.append(item);
+          columns.push({id:key, title:name});
+        }
+      }
+    }
+    upper.append(th);
+  }
+  const body = make('tbody');
+  const area = byId('price-area').value;
+  const today = beijingDay();
+  for (const region of provinceRegions.filter(item => !area || item.id === area)) {
+    const tr = make('tr');
+    const heading = make('th', undefined, 'matrix-rowhead');
+    heading.scope = 'row';
+    const province = make('button', region.id);
+    province.type = 'button';
+    province.setAttribute('aria-label', `查看${region.id}价格来源`);
+    province.addEventListener('click', () => {
+      byId('catalogue-area').value = region.id;
+      rememberPriceArea(byId('catalogue-area'));
+      location.hash = 'province';
+    });
+    heading.append(province);
+    tr.append(heading);
+    for (const column of columns) {
+      const {text, tone, sub, lines} = provinceState(region.id, column.id, today);
+      const target = `price:${region.id}:${column.id}`;
+      const button = make('button', text, `matrix-cell matrix-${tone}`);
+      button.type = 'button';
+      button.dataset.target = target;
+      if (lines) {
+        button.replaceChildren(...lines.map(({label, date}) => {
+          const item = make('span', undefined, 'price-line');
+          const value = make(date ? 'time' : 'span', date || '日期待核');
+          if (date) value.dateTime = date;
+          item.append(make('strong', label), value);
+          return item;
+        }));
+      } else if (sub) button.append(make('small', sub));
+      const status = lines ? lines.map(({label, date}) => `${label} ${date || '日期待核'}`).join(' · ') : text;
+      button.setAttribute('aria-label', [region.id, column.title, status, sub].filter(Boolean).join(' · '));
+      button.title = button.getAttribute('aria-label');
+      button.addEventListener('click', () => openDetail(target));
+      const td = make('td');
+      td.append(button);
+      tr.append(td);
+    }
+    body.append(tr);
+  }
+  const table = byId('province-price-table');
+  table.dataset.expanded = String(showBone);
+  table.style.setProperty('--price-columns', columns.length - 1);
+  table.replaceChildren(head, body);
+}
+
+function openProvinceDetail(target) {
+  const [, area, code] = target.split(':');
+  const total = code === 'total' ? priceMatrix.totals[area] : null;
+  const column = priceMatrix.columns.find(item => item.id === code);
+  if (!provinceRegions.some(region => region.id === area)) return;
+  const entries = code === 'total' ? Object.entries(priceMatrix.catalogues[area] || {}) : priceEntries(area, code);
+  const name = code === 'total' ? '全省目录' : column?.title || priceMatrix.bone[code];
+  if (!name) return;
+  const actionId = total?.id || `price:${area}`;
+  const action = matrix.actions[actionId];
+  selected = {target, actionId};
+  byId('detail-title').textContent = `${area} · ${name}`;
+  const content = byId('detail-body');
+  content.replaceChildren();
+  const {text, tone} = provinceState(area, code, beijingDay());
+  content.append(make('span', text, `state matrix-${tone}`));
+  const sources = make('div', undefined, 'detail-sources');
+  if (total) {
+    content.append(make('p', `${total.title} · ${total.version}`, 'detail-copy'));
+    const official = displayNumber(total.official, '待取得同版报数');
+    const collected = displayNumber(total.collected, '待核验');
+    content.append(make('p', `官方 ${official} / 本地 ${collected} · ${total.unit}`, 'detail-copy'));
+    if (total.official !== null && total.collected !== null && total.collected < total.official) {
+      content.append(make('p', `同版少 ${fmt.format(total.official - total.collected)} ${total.unit}`, 'detail-copy'));
+    }
+    content.append(make('p', total.note, 'detail-copy'));
+    sources.append(link('目录核验', total.href));
+  } else if (code === 'total') {
+    content.append(make('p', '全省目录的同版官方总数和采集行数待核。现有批次可按品类打开，或在省份明细查看。', 'detail-copy'));
+  } else if (!entries.length) {
+    content.append(make('p', '现有归档中还没有归到这个品类的带价记录。', 'detail-copy'));
+  }
+  if (entries.length) {
+    content.append(make('p', '按来源分别核验。各来源的 C 码可能重叠，政策日期以正式执行通知为准。', 'detail-copy'),
+                   sourceList(entries, code));
+  }
+  if (code === 'total' || !entries.length) {
+    appendSourceLinks(sources, total?.url || action?.url, action);
+    content.append(sources);
+    if (action) appendRunControls(content, action);
+  }
+  revealDetail(target);
+}
+
+function appendCodeSearch(content, target, item, category) {
+  if (!item.lookup) return;
+  if (!token) {
+    const url = new URL(matrix.service);
+    url.searchParams.set('target', target);
+    url.hash = group;
+    content.append(link('到本地页面检索 C 码', url));
+    return;
+  }
+  const form = make('form', undefined, 'code-search');
+  const label = make('label', '检索本来源的医保耗材 C 码');
+  const input = make('input');
+  input.type = 'search';
+  input.placeholder = '输入完整 15、20 或 27 位码';
+  input.maxLength = 27;
+  input.required = true;
+  label.append(input);
+  const submit = make('button', '查价格');
+  submit.type = 'submit';
+  const results = make('div', undefined, 'code-results');
+  results.setAttribute('aria-live', 'polite');
+  form.append(label, submit);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const code = input.value.trim().toUpperCase();
+    if (!/^C(?:[0-9]{14}|[0-9]{19}|[0-9]{26})$/.test(code)) {
+      results.textContent = '请输入完整的 15、20 或 27 位医保耗材编码。';
+      return;
+    }
+    submit.disabled = true;
+    results.textContent = '正在查找本地原表…';
+    try {
+      const params = new URLSearchParams({source: target, code});
+      const data = await requestJson(`/api/price-code?${params}`);
+      results.textContent = data.records.length
+        ? `${code} · ${data.more ? '前 ' : ''}${data.records.length} 条原表记录`
+        : `${code} 在本来源暂无已归档的正数金额。`;
+      if (data.records.length) {
+        const list = make('ul');
+        for (const record of data.records) {
+          const row = make('li', `${record.amount == null ? '有价' : record.amount + ' 元'} · ${record.locator}`);
+          if (record.url) row.append(' ', link('原公告', record.url));
+          list.append(row);
+        }
+        results.append(list);
+      }
+    } catch (error) {
+      results.textContent = error.message;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+  content.append(form, results);
+  const prefixes = [...new Set(Object.entries(item.categories)
+    .filter(([code, counts]) => code.startsWith('C') && (counts.codes || counts.class_codes))
+    .map(([code]) => code.slice(0, 3)))];
+  if (!prefixes.length) return;
+  const browser = make('details', undefined, 'code-browser');
+  const prefix = make('select');
+  options(prefix, prefixes.map(code => [code, `${code} ${priceMatrix.columns.find(col => col.id === code)?.short || ''}`]));
+  if (prefixes.includes(category?.slice(0, 3))) prefix.value = category.slice(0, 3);
+  const pick = make('label', '产品类别');
+  pick.append(prefix);
+  const codes = make('ul', undefined, 'code-browser-list');
+  const feedback = make('p', undefined, 'detail-copy');
+  feedback.setAttribute('aria-live', 'polite');
+  const next = make('button', '下一批 C 码', 'update-btn');
+  next.type = 'button';
+  next.hidden = true;
+  let after = '';
+  let revision = 0;
+  async function browseCodes(reset) {
+    const sequence = ++revision;
+    if (reset) {
+      after = '';
+      codes.replaceChildren();
+    }
+    next.hidden = true;
+    feedback.textContent = '正在读取 C 码…';
+    try {
+      const params = new URLSearchParams({source: target, prefix: prefix.value, after});
+      const data = await requestJson(`/api/price-code?${params}`);
+      if (sequence !== revision) return;
+      for (const code of data.codes) {
+        const line = make('li');
+        const button = make('button', code);
+        button.type = 'button';
+        button.addEventListener('click', () => {
+          input.value = code;
+          form.requestSubmit();
+          results.scrollIntoView({block: 'nearest'});
+        });
+        line.append(button);
+        codes.append(line);
+      }
+      after = data.codes.at(-1) || after;
+      feedback.textContent = codes.childElementCount ? `已显示 ${codes.childElementCount} 个 C 码` : '这个类别暂无可浏览的 C 码。';
+      next.hidden = !data.more;
+    } catch (error) {
+      if (sequence === revision) feedback.textContent = error.message;
+    }
+  }
+  browser.append(make('summary', '浏览本来源已匹配的 C 码'), pick, codes, feedback, next);
+  browser.addEventListener('toggle', () => {
+    if (browser.open && !codes.childElementCount) browseCodes(true);
+  });
+  prefix.addEventListener('change', () => browseCodes(true));
+  next.addEventListener('click', () => browseCodes(false));
+  content.append(browser);
+}
+
+function openPriceSource(target, category) {
+  const [, area] = target.split(':');
+  const item = priceMatrix.catalogues[area]?.[target];
+  if (!item) return;
+  const action = matrix.actions[item.action];
+  selected = {target, actionId: item.action};
+  byId('detail-title').textContent = `${area} · ${item.title}`;
+  const content = byId('detail-body');
+  content.replaceChildren();
+  const status = item.verified ? '有价' : item.policy_only ? '地方政策已归档 · 价表待核' : '待核';
+  const scope = item.verified || item.policy_only ? ' · ' + provinceScopes[item.scope] : '';
+  content.append(make('span', status + scope, `state matrix-${item.verified ? 'complete' : 'waiting'}`));
+  if (item.version) content.append(make('p', item.version, 'detail-copy'));
+  content.append(make('p', priceSummary(item), 'detail-copy'));
+  if (item.price_field) content.append(make('p', `金额口径 · ${item.price_field}`, 'detail-copy'));
+  if (item.official != null) content.append(make('p',
+    `同版官方 ${fmt.format(item.official)} / 本地 ${displayNumber(item.collected ?? null, '待核')} ${item.unit}`, 'detail-copy'));
+  if (item.note) content.append(make('p', item.note, 'detail-copy'));
+  if (item.shared_note) content.append(make('p', item.shared_note, 'detail-copy'));
+  if (item.lookup && !item.verified) {
+    content.append(make('p', '此来源可查编码所在原行的金额，正式价格口径仍待核。', 'detail-copy'));
+  }
+  const counts = Object.entries(item.categories).filter(([, stats]) => stats.codes || stats.class_codes);
+  if (counts.length) {
+    const details = make('details');
+    details.append(make('summary', '按产品类查看本来源的 C 码数量'));
+    const list = make('ul');
+    for (const [key] of counts) {
+      const name = priceMatrix.bone[key] || priceMatrix.columns.find(col => col.id === key)?.short || key;
+      list.append(make('li', `${key} ${name} · ${priceSummary(item, key)}`));
+    }
+    details.append(list);
+    content.append(details);
+  }
+  const sources = make('div', undefined, 'detail-sources');
+  appendSourceLinks(sources, item.url, action);
+  sources.append(link('本地核验记录', item.href));
+  if (item.shared_href) sources.append(link('共享中选价归档', item.shared_href));
+  if (item.shared_url && item.shared_url !== item.url) sources.append(link('共享中选结果原件', item.shared_url));
+  if (item.shared_action) sources.append(link('共享中选价更新程序', matrix.actions[item.shared_action].href));
+  if (item.normalizer_href) sources.append(link('查看 C 码与金额核验代码', item.normalizer_href));
+  content.append(sources);
+  if (item.lookup_version) content.append(make('p', `C 码与部件价查自${item.lookup_version}。`, 'detail-copy'));
+  appendCodeSearch(content, target, item, category);
+  if (action) appendRunControls(content, action);
+  revealDetail(target);
+}
+
+function appendSourceLinks(sources, officialUrl, action) {
+  if (officialUrl) {
+    const source = link('官方来源入口', officialUrl);
+    source.target = '_blank';
+    source.rel = 'noopener noreferrer';
+    sources.append(source);
+  }
+  if (action) sources.append(link('查看更新程序', action.href), link('查看采集代码', action.implementation_href));
+}
+
+function appendRunControls(content, action) {
+  content.append(make('h2', '更新程序'));
+  content.append(make('p', `${action.publisher}。 ${action.note}`, 'detail-copy'));
+  content.append(make('code', ['python3', `.orth-data/${action.program}`, ...action.args].join(' '), 'detail-code'));
+  const run = make('button', token ? (action.incremental ? '补采本项' : '运行更新') : '到本地页面运行', 'detail-run');
+  run.type = 'button';
+  run.id = 'run-selected';
+  run.addEventListener('click', startUpdate);
+  const controls = make('p', undefined, 'detail-copy');
+  controls.append(run);
+  content.append(controls);
+}
+
+function appendDeltaDetails(content, delta) {
+  content.append(make('h2', '文件与补采进度'), make('p', delta.gap, 'detail-copy'));
+  const list = make('ul', undefined, 'price-sources');
+  for (const source of delta.sources) {
+    const entry = make('li');
+    entry.append(link(source.label, source.href));
+    list.append(entry);
+  }
+  for (const file of delta.attachments) {
+    if (delta.sources.some(source => source.href === file.href)) continue;
+    const entry = make('li');
+    entry.append(link(file.label || '公开附件', file.href), ' · ', link('官方原址', file.url));
+    entry.append(make('span', `SHA-256 ${file.sha256}`));
+    list.append(entry);
+  }
+  content.append(list);
+  const links = make('div', undefined, 'detail-sources');
+  if (delta.last.headline) {
+    const {headline, finished_at, new_files, reused_files, errors} = delta.last;
+    content.append(make('p', `${finished_at.slice(0, 16).replace('T', ' ')} · ${headline} · 新附件 ${new_files} · 复用 ${reused_files} · 异常 ${errors.length}`, 'detail-copy'));
+    links.append(link('最近一次结构化补采日志', delta.log));
+  }
+  if (delta.verified_log) links.append(link('已登记的明细核验记录', delta.verified_log));
+  if (links.childElementCount) content.append(links);
+}
+
+function openDetail(target) {
+  if (target.startsWith('price-source:')) {
+    openPriceSource(target);
+    return;
+  }
+  if (target.startsWith('price:')) {
+    openProvinceDetail(target);
+    return;
+  }
+  const tagged = matrix.cells[target];
+  const row = tagged || rows.find(row => row.id === target);
+  const [area, edition] = target.split(':');
+  const column = matrix.columns.find(entry => entry.id === edition);
+  const region = matrix.regions.find(entry => entry.id === area);
+  if (!row && (!region || !column)) return;
+  const record = column && region ? matrixRecord(region, column) : null;
+  const state = record?.state;
+  const shared = record?.shared;
+  const execution = record?.execution;
+  const executionEvidence = record?.evidence;
+  const sharedEdition = column && matrix.coverage[column.id];
+  const item = shared?.record || row;
+  const excluded = state === 'na' || state === 'unknown';
+  const actionId = shared ? shared.action_id : tagged?.target || target;
+  const action = matrix.actions[actionId];
+  selected = {target, actionId};
+
+  byId('detail-title').textContent = column ? `${area} · ${column.line} · ${column.round}` : item.title;
+  const content = byId('detail-body');
+  content.replaceChildren();
+  content.append(make('span', execution?.text || (state ? matrixLabel[state] : label[item.status]),
+    state ? `state matrix-${state}` : `state ${item.status}`));
+  if (column) content.append(make('p', `${column.title} · ${column.version}`, 'detail-copy'));
+  if (execution) {
+    content.append(make('p', execution.note, 'detail-copy'));
+    if (executionEvidence?.note) content.append(make('p', executionEvidence.note, 'detail-copy'));
+    if (region.scope === 'local' && sharedEdition.price_date) {
+      content.append(make('p', `联采办中选结果公布日 ${sharedEdition.price_date}`, 'detail-copy'));
+    }
+  }
+  if (shared) {
+    const scope = shared.scope === 'national'
+      ? '全国中选原件由各地引用。品规供应、地方执行和支付以相应档案为准。'
+      : shared.membership_partial
+        ? '本地已有对应项目证据，完整成员与适用范围仍待核。'
+        : `本轮 ${shared.members.length} 个采购地区引用同一份联盟原件。`;
+    content.append(make('p', scope, 'detail-copy'));
+  }
+  if (item?.unit && (!excluded || execution)) {
+    const official = displayNumber(item.official, '暂无同口径报数');
+    const local = displayNumber(item.collected, '待核验');
+    content.append(make('p', `官方 ${official} / 本地 ${local} · ${item.unit}`, 'detail-copy'));
+  }
+  const note = execution ? item?.note
+    : state === 'na' ? '该地区未列入本轮采购范围。'
+    : state === 'unknown' ? '本轮成员或此版执行适用尚待确认。'
+    : item?.note || '目前还没有这个地区和轮次的核验记录。';
+  if (note) content.append(make('p', note, 'detail-copy'));
+  if (shared && region.scope === 'local') {
+    content.append(make('p', tagged
+      ? `地方执行档案 · ${label[tagged.status]}。 ${tagged.note}`
+      : '地方执行档案 · 尚无本地同轮次核验记录。', 'detail-copy'));
+  }
+
+  const sources = make('div', undefined, 'detail-sources');
+  if (executionEvidence?.url) sources.append(link('地方执行公告', executionEvidence.url));
+  if (executionEvidence?.href && executionEvidence.href !== item?.href) sources.append(link('执行日期核验', executionEvidence.href));
+  if (execution && region.scope === 'local' && sharedEdition.price_confirmed) {
+    const award = sharedEdition.record;
+    sources.append(link('中选价核验', award.href));
+    if (award.url) sources.append(link('中选结果出处', award.url));
+  }
+  if (item?.href && (!excluded || execution)) sources.append(link(shared ? '中选原件核验' : '核验记录', item.href));
+  if (shared && tagged?.href && region.scope === 'local') sources.append(link('地方核验记录', tagged.href));
+  const coverageSource = column && matrix.coverage[column.id]?.source;
+  if (coverageSource && (shared || excluded)) sources.append(link('适用范围出处', coverageSource));
+  if (!excluded || execution) appendSourceLinks(sources, executionEvidence?.url ? null : item?.url || action?.url, action);
+  content.append(sources);
+  if (item?.delta) appendDeltaDetails(content, item.delta);
+  if (action && (!excluded || execution)) appendRunControls(content, action);
+  if (execution && region.scope === 'local') {
+    const provincePrice = make('button', '查看本省价格档案', 'update-btn');
+    provincePrice.type = 'button';
+    provincePrice.addEventListener('click', () => openProvinceDetail(`price:${area}:total`));
+    content.append(provincePrice);
+  }
+  if (column && region.scope === 'local' && matrix.coverage[column.id]) {
+    const switchView = make('button', matrixView === 'coverage' ? '查看地方档案与程序' : '查看中选价覆盖', 'update-btn');
+    switchView.type = 'button';
+    switchView.addEventListener('click', () => {
+      setMatrixView(matrixView === 'coverage' ? 'local' : 'coverage');
+      openDetail(target);
+    });
+    content.append(switchView);
+  }
+  revealDetail(target);
+}
+
+function revealDetail(target) {
+  byId('job-details').open = false;
+  if (!dialog.open) dialog.showModal();
+  if (token) {
+    const url = new URL(location.href);
+    url.searchParams.set('target', target);
+    history.replaceState(null, '', url);
+  }
+  showStatus();
+}
+
+function setMatrixView(view) {
+  matrixView = view;
+  if (token) {
+    const url = new URL(location.href);
+    if (view === 'coverage') url.searchParams.set('view', view);
+    else url.searchParams.delete('view');
+    history.replaceState(null, '', url);
+  }
+  renderMatrix();
+}
+
+function showStatus() {
+  const actionId = selected?.actionId;
+  const run = byId('run-selected');
+  const record = runs[actionId];
+  const messages = {running: '更新运行中', finished: '程序已运行完毕', failed: '运行未成功', interrupted: '上次运行已中断'};
+  if (run) run.disabled = Boolean(running);
+  byId('job-status').textContent = record
+    ? `${messages[record.state]} · ${(record.finished_at || record.started_at).slice(0, 16).replace('T', ' ')}`
+    : running ? '有一项更新正在运行。' : '';
+  byId('job-details').hidden = !record;
+  if (record && byId('job-details').open) showLog();
+}
+
+async function requestJson(path, options) {
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+  return data;
+}
+
+async function showLog() {
+  if (!selected) return;
+  const id = selected.actionId;
+  try {
+    const data = await requestJson(`/api/log?target=${encodeURIComponent(id)}`);
+    if (selected?.actionId === id) byId('job-log').textContent = data.log || '等待程序输出…';
+  } catch (error) {
+    if (selected?.actionId === id) byId('job-log').textContent = error.message;
+  }
+}
+
+async function refreshJobs() {
+  clearTimeout(pollTimer);
+  try {
+    const prior = running;
+    const snapshot = await requestJson('/api/runs');
+    runs = snapshot.runs;
+    running = snapshot.active;
+    showStatus();
+    if ((prior && !running) || (!running && snapshot.revision !== revision)) {
+      // Re-open the same matrix cell or detail after reading the new archive snapshot.
+      location.reload();
+      return;
+    }
+    pollTimer = setTimeout(refreshJobs, running ? 2000 : 15000);
+    if (group === 'procurement' && !dialog.open) renderMatrix();
+  } catch (error) {
+    byId('job-status').textContent = `读取运行状态失败：${error.message}`;
+    pollTimer = setTimeout(refreshJobs, running ? 4000 : 15000);
+  }
+}
+
+async function startUpdate() {
+  if (!selected) return;
+  if (!token) {
+    const url = new URL(matrix.service);
+    url.searchParams.set('target', selected.target);
+    if (matrixView === 'coverage') url.searchParams.set('view', matrixView);
+    if (showBone) url.searchParams.set('bone', '1');
+    url.hash = group;
+    location.assign(url);
+    return;
+  }
+  const target = selected.actionId;
+  byId('run-selected').disabled = true;
+  try {
+    const record = await requestJson('/api/update', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-Progress-Token': token},
+      body: JSON.stringify({target}),
+    });
+    runs[target] = record;
+    running = target;
+    showStatus();
+    await refreshJobs();
+  } catch (error) {
+    if (byId('run-selected')) byId('run-selected').disabled = false;
+    byId('job-status').textContent = error.message;
+  }
+}
+
+function changeScope() {
+  const hash = location.hash.slice(1);
+  group = ['procurement', 'province'].includes(hash) || Object.hasOwn(scopes, hash) ? hash : 'matrix';
+  for (const nav of document.querySelectorAll('.nav a')) {
+    if (nav.dataset.group === group) nav.setAttribute('aria-current', 'page');
+    else nav.removeAttribute('aria-current');
+  }
+  byId('province-price-view').hidden = group !== 'matrix';
+  byId('matrix-view').hidden = group !== 'procurement';
+  byId('catalogue-view').hidden = group !== 'province';
+  byId('detail-view').hidden = !Object.hasOwn(scopes, group);
+  if (group === 'matrix') {
+    renderProvincePrices();
+    return;
+  }
+  if (group === 'procurement') {
+    renderMatrix();
+    return;
+  }
+  if (group === 'province') {
+    renderCataloguePage();
+    return;
+  }
+  const [title, note, all] = scopes[group];
+  byId('scope-title').textContent = title;
+  byId('scope-note').textContent = note;
+  const active = rows.filter(row => row.group === group);
+  const areas = [...new Set(active.map(row => row.area))];
+  if (group === 'province') areas.sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  options(areaFilter, [['', all], ...areas.map(area => [area, area])]);
+  const activeStatuses = new Set(active.map(row => row.status));
+  options(statusFilter, [['', '全部状态'], ...Object.entries(label).filter(([key]) => activeStatuses.has(key))]);
+  query.value = '';
+  renderCharts(active, areas);
+  redraw();
+}
+
+function rememberPriceArea(select) {
+  if (!token) return;
+  const url = new URL(location.href);
+  if (select.value) url.searchParams.set(select.id, select.value);
+  else url.searchParams.delete(select.id);
+  history.replaceState(null, '', url);
+}
+
+for (const [id, render] of [['price-area', renderProvincePrices], ['catalogue-area', renderCataloguePage]]) {
+  const select = byId(id);
+  options(select, [['', '全部地区'], ...provinceRegions.map(({id}) => [id, id])]);
+  select.value = new URL(location.href).searchParams.get(id) || '';
+  if (select.selectedIndex === -1) select.value = '';
+  select.addEventListener('change', () => {
+    rememberPriceArea(select);
+    render();
+  });
+}
+
+const timestamp = document.querySelector('time').dateTime;
+byId('timestamp').textContent = timestamp.slice(0, 16).replace('T', ' ') + ' 北京时间';
+byId('matrix-meta').textContent = `${priceMatrix.columns.length} 个品类`;
+byId('procurement-meta').textContent = `${matrix.columns.length} 个轮次或版次`;
+byId('national-meta').textContent = `${rows.filter(row => row.group === 'national').length} 个对账项目`;
+byId('province-meta').textContent = `${provinceRegions.length} 个地区`;
+byId('category-meta').textContent = `${new Set(rows.filter(row => row.group === 'category').map(row => row.area)).size} 个品类`;
+byId('reload').addEventListener('click', () => location.reload());
+for (const button of document.querySelectorAll('[data-view]')) {
+  button.addEventListener('click', () => setMatrixView(button.dataset.view));
+}
+byId('close-detail').addEventListener('click', () => dialog.close());
+byId('job-details').addEventListener('toggle', () => {
+  if (byId('job-details').open) showLog();
+});
+dialog.addEventListener('close', () => {
+  selected = null;
+  if (token) {
+    const url = new URL(location.href);
+    url.searchParams.delete('target');
+    history.replaceState(null, '', url);
+  }
+  if (group === 'procurement') renderMatrix();
+});
+query.addEventListener('input', redraw);
+for (const select of [areaFilter, statusFilter]) select.addEventListener('change', redraw);
+addEventListener('hashchange', changeScope);
+changeScope();
+const wanted = new URL(location.href).searchParams.get('target');
+if (wanted) openDetail(wanted);
+if (token) refreshJobs();
+</script>
+</body>
+</html>

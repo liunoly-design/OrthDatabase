@@ -1,0 +1,54 @@
+id	label	mode	url	notice_regex	evidence
+nmpa-udi-packages	国家药监局 UDI 全量与增量发布	specialized	https://udi.nmpa.gov.cn/download.html		udi/README.md
+nmpa-udi-queries	国家药监局 UDI 首次公开查询	specialized	https://udi.nmpa.gov.cn/		udi/public-release-day-2026-12-05/README.md
+nhsa-code-notices	国家医保局编码维护公告	public	https://code.nhsa.gov.cn/toMessageListNew.html	/toDetail\.html\?	nhsa/README.md
+nhsa-consumable-20	国家医保局 20 位耗材月报	manual	https://code.nhsa.gov.cn/search.html?sysflag=1406		nhsa/historical-publications/README.md
+nhsa-ivd	国家医保局体外诊断试剂编码月报	manual	https://code.nhsa.gov.cn/search.html?sysflag=1407		nhsa/historical-publications/README.md
+nhsa-drug-monthly	国家医保局药品编码月报	manual	https://code.nhsa.gov.cn/search.html?sysflag=1408		nhsa/README.md
+nhsa-drug-weekly	国家医保局药品编码周报	manual	https://code.nhsa.gov.cn/search.html?sysflag=1409		nhsa/drug-weekly-2026/README.md
+nhsa-consumable-27	国家医保局 27 位耗材规格查询与本地观察索引	specialized	https://code.nhsa.gov.cn/hc/toPublicList4.html		nhsa/README.md
+national-orthopedic	国家高值医用耗材联合采购办公室公告	public	https://hc.tjmpc.cn:10128/public/0-1.html	/public/show[0-9]+\.html$	../docs/国家骨科集采公开原件核验.md
+jjj-orthopedic	京津冀 3+N 联盟耗材采购公告	public	https://hc.tjmpc.cn:17059/public/0-1.html	/public/show[0-9]+\.html$	../docs/国家骨科集采公开原件核验.md
+beijing-medical-insurance	北京市医保局耗材采购公告	public	https://ybj.beijing.gov.cn/zczxs/2020_hcgga/	/2020_hcgga/\d{6}/t\d+_\d+\.html$	provinces/北京/official-portal/README.md
+tianjin-procurement	天津市医药采购中心耗材公告	public	https://www.tjmpc.cn/website/home/ListPage?NEWSCOLUMNID=1d597a6a11e546a2bc09e68e3a53bb85	(?i)/website/home/infoPage\?	provinces/天津/official-portal/README.md
+hebei-medical-insurance	河北省医保局耗材采购文件	public	https://ylbzj.hebei.gov.cn/content/5678	/content/\d+$	provinces/河北/2026-12-04-alliance-bid-ceilings/README.md
+shanxi-procurement	山西省药械集中竞价采购网公告	specialized	http://www.sxyxcg.com/#/drug-announcement?show=notice		provinces/山西/official-portal/README.md
+neimenggu-procurement	内蒙古医保局药采耗材公告	public	https://ylbzj.nmg.gov.cn/yycgw/ycw_tzgg/ycw_hc/	/ycw_hc/\d{6}/t\d+_\d+\.html$	provinces/内蒙古/official-portal/README.md
+liaoning-adjustments	辽宁省交易中心耗材价格调整公告	public	https://ggzy.ln.gov.cn/yphc/jjgg/hc/	/yphc/jjgg/hc/\d{6}/t\d+_\d+\.html$	provinces/辽宁/official-adjustment-column/README.md
+jilin-procurement	吉林省公共资源交易中心耗材公告	public	https://www.ggzyzx.jl.gov.cn/jyxx/yxcg/hc/	/jyxx/yxcg/hc/\d{6}/t\d+_\d+\.html$	provinces/吉林/README.md
+heilongjiang-procurement	黑龙江省公共资源交易网耗材公告	public	https://ggzyjyw.hlj.gov.cn/jyfwdt/003002/003002005/003002005003/about2.html	/003002005003/\d+/\d{8}/[^/]+\.html$	provinces/黑龙江/procurement/README.md
+shanghai-procurement	上海阳光医药采购网公告	public	https://www.smpaa.cn/xxgk/gggs/	/xxgk/gggs/\d{4}/\d{2}/\d{2}/\d+\.shtml$	provinces/上海/README.md
+shanghai-code-query	上海市公共资源交易中心药械公开查询	specialized	https://ljsca.shggzy.com/		provinces/shanghai-2026-public/README.md
+jiangsu-procurement	江苏省公共资源交易网耗材采购公告	public	https://jsggzy.jszwfw.gov.cn/yphccg/046001/046001002/drug.html	/046001002/\d{8}/[^/]+\.html$	provinces/jiangsu-2026-public/README.md
+jiangsu-medical-insurance	江苏省医保局药械采购公告	public	https://ybj.jiangsu.gov.cn/col/col85490/index.html	/art/\d{4}/\d{1,2}/\d{1,2}/art_\d+_\d+\.html$	provinces/jiangsu-2026-public/README.md
+zhejiang-procurement	浙江省医保局耗材公告	public	https://ybj.zj.gov.cn/col/col1229739923/index.html	/art/\d{4}/\d{1,2}/\d{1,2}/art_\d+_\d+\.html$	provinces/浙江/official-consumables-column/README.md
+anhui-procurement	安徽省医药集中采购平台耗材公告	public	https://www.ahyycg.cn/index/notice.html?id=16	/detail/categoryDetail\.html\?id=\d+$	provinces/安徽/official-portal/README.md
+fujian-procurement	福建省医保局药械采购公告	public	https://ybj.fujian.gov.cn/ztzl/yxcg/ggtz/	/ztzl/yxcg/ggtz/\d{6}/t\d+_\d+\.htm[l]?$	provinces/fujian-2026-public/README.md
+jiangxi-medical-insurance	江西省医保局执行公告和附件	public	https://ybj.jiangxi.gov.cn/jxsylbzj/col/col28422/index.html	/jxsylbzj/col/col\d+/content/content_\d+\.html$	provinces/江西/2026-12-public-price-recheck/README.md
+jiangxi-price-query	江西省医保公共服务耗材目录	manual	https://ggfw.ybj.jiangxi.gov.cn/#/search/queryCentralizedPurchaseOfConsumablesInfo		provinces/江西/2026-12-public-price-recheck/README.md
+shandong-procurement	山东省医药采购平台耗材公告	specialized	https://ggzyjyzx.shandong.gov.cn/yxpt/toTzggpxy.html?sysType=2		provinces/山东/official-portal/README.md
+henan-procurement	河南药品和医用耗材招采平台公告	public	https://ypnew.hnsggzyjy.henan.gov.cn/	/cms/detail\.html\?	provinces/河南/official-trading/README.md
+hubei-procurement	湖北省药械集中采购服务平台耗材公告	public	https://www.hbyxjzcg.cn/badrecord/144-1.html	/(drug|badrecord)/show\d+\.html$	provinces/qinghai-hubei-extra/README.md
+hubei-hall	湖北省医保服务大厅正式挂网与价格	specialized	https://ybj.hubei.gov.cn/hubeiHallSt/web/hallEnter/#/NewDetailContent?id=20261204090127000001&type=jc		provinces/湖北/2026-12-04-sunshine-execution/README.md
+hunan-procurement	湖南省医保局医用耗材招采公告	public	https://ybj.hunan.gov.cn/ybj/first113541/firstF/f3113607/index.html	/f3113607/\d{6}/t\d+_\d+\.html$	provinces/hunan-2026-public/README.md
+guangdong-procurement	广东省药品交易中心耗材公告	specialized	https://www.gdmede.com.cn/announcement/consumables		provinces/广东/official-trading/README.md
+guangxi-procurement	广西自治区医保局耗材采购公开栏	public	http://ybj.gxzf.gov.cn/ztzl/ywzt/gxyyjghzbcgfwzxzl/tzgg/hccg/	/tzgg/(hccg|lsxx/lstz1)/t\d+\.shtml$	provinces/广西/README.md
+hainan-procurement	海南省公共资源交易服务中心耗材公告	specialized	https://ggzy.hainan.gov.cn/ggzyjy/jyxx/003006/jyxx_list.html		provinces/海南/official-procurement/README.md
+chongqing-medical-insurance	重庆市医保局公示公告	public	https://ylbzj.cq.gov.cn/zwgk_535/gstz/index.html	/zwgk_535/gstz/\d{6}/t\d+_\d+\.html$	provinces/chongqing-medical-bureau/README.md
+chongqing-exchange	重庆药品交易所耗材公告	public	https://www.yjsds.com/web/column/col1821555.html		provinces/重庆/official-exchange/README.md
+sichuan-procurement	四川省药械集中采购服务中心历年正式挂网和调价	specialized	https://www.scyxzbcg.cn/webPortal/detail.html?CatalogId=2&infoId=219758		provinces/sichuan-2023-public/README.md
+guizhou-catalogue	贵州省医保服务大厅耗材公开目录	specialized	https://fuwu.pubs.ylbzj.guizhou.gov.cn/hsa-pass-hallEnter/index.html#/publicservice/MedConsuList		provinces/贵州/official-portal-evidence/README.md
+guizhou-procurement	贵州省医保服务大厅招采公告	manual	https://fuwu.pubs.ylbzj.guizhou.gov.cn/hsa-pass-hallEnter/index.html#/zcIndex		provinces/贵州/official-portal-evidence/README.md
+yunnan-consumables	云南省医保公共服务挂网耗材目录	specialized	https://ggfw.ynylbz.cn/#/search/NetworkDirectory		provinces/云南/official-listing/README.md
+publisher-wb-njyb-org-cn	南京市医保公开医用耗材支付上限	specialized	https://wb.njyb.org.cn/hsa-local-nj/web/hallPersonal/#/mdl/wsgs/clcx		provinces/江苏/南京医用材料查询/README.md
+yunnan-drugs	云南省医保公共服务挂网药品目录	specialized	https://ggfw.ynylbz.cn/#/search/NetworkDirectory		provinces/云南/drug-listing/README.md
+tibet-procurement	西藏自治区耗材招采公告	public	https://ggfw.ylbzj.xizang.gov.cn/webPortal/showListZCFG.html?catalogId=2	/webPortal/detail\.html\?	provinces/西藏/official-portal/README.md
+tibet-price-query	西藏自治区公共挂网价格查询	specialized	https://ggfw.ylbzj.xizang.gov.cn/hcstd/publicity/toConnectedProductsList.html		provinces/西藏/official-portal/README.md
+shaanxi-procurement	陕西省药械采购中心医用耗材公告	public	http://sxsyxcg.sxggzyjy.cn/HomePage/ShowListNew.aspx?CatalogId=3&TzggType=2	(?i)/HomePage/ShowDetailNew\.aspx\?	provinces/hebei-jiangxi-shaanxi/shaanxi/full-official-notice-catalogue/README.md
+gansu-medical-insurance	甘肃省耗材支付标准与调价公开原件	public	https://www.zhangye.gov.cn/zyszfxxgk/fdzdgknr_5657/zdmsxx/ylbz/202502/t20250210_1354255.html		provinces/gansu-dynamic-2026/README.md
+qinghai-procurement	青海省医保局药械采购耗材公告	public	https://ybj.qinghai.gov.cn/yaoxiejzcgnet/tzggyyhc.htm	/(?:(?:\d{4}-\d{2}/\d{2}/c_\d+\.htm)|info/\d+/\d+\.htm)$	provinces/青海/public-price-notices/README.md
+ningxia-procurement	宁夏药品采购平台耗材公告	public	https://nxyp.ylbz.nx.gov.cn/cms/showListZCFG.html?catalogId=2&bigType=&type=&pageNow=1	(?i)/cms/detail\.html\?	provinces/宁夏/README.md
+ningxia-adjustments	宁夏药品采购平台耗材价格调整目录	specialized	https://nxyp.ylbz.nx.gov.cn/cms/showListTJHCXX.html?catalogId=60		provinces/宁夏/public-adjustments/snapshots/2026-12-05/README.md
+xinjiang-price-query	新疆医保便民耗材挂网价格查询	specialized	https://fuwu.xjylbz.cn/hallEnter/#/search/DrugMcs		provinces/xinjiang-public/README.md
+xinjiang-corps-notices	新疆生产建设兵团招采通知	specialized	https://gwt.xjbtylbz.cn/hallEnter/#/message/2		provinces/xinjiang-corps-public/README.md
+xinjiang-corps-publicity	新疆生产建设兵团招采公示	specialized	https://gwt.xjbtylbz.cn/hallEnter/#/message/4		provinces/xinjiang-corps-public/README.md

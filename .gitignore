@@ -8,3 +8,6 @@ dist/
 src/application/public/catalog-web/
 
 src/operations-public/
+
+scripts/source-updates/__pycache__/
+scripts/source-updates/progress_dashboard.html

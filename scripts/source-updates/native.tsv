@@ -1,0 +1,49 @@
+id	name	script	args	note
+nmpa-udi-packages	update-day	更新程序/update_udi.py	[]	参数 YYYY-MM-DD 或 --release 官网上的 ZIP 文件名。复查发布目录，下载日包、周包、月包或全量包，按官方 MD5 和 XML 复核。
+nmpa-udi-packages	verify-release	udi/verify_udi.py	[]	参数 --publication-dir 路径 --release 文件名。指定已保存的官网发布快照与全量或增量 ZIP。
+nmpa-udi-queries	december-5	udi/public-release-day-2026-12-05/archive.py	[]	2026-12-05 同版断点续传。传 --audit-existing 只核对本地。
+nmpa-udi-queries	december-6	udi/public-release-day-2026-12-06/archive.py	[".orth-data/udi/public-release-day-2026-12-06/first-page-audit-011116.json"]	续采 2026-12-06 首次公开的 12,483 条。运行中的进程保留文件锁。可用 --audit-existing 只核对本地。
+nmpa-udi-queries	december-6-reread	udi/public-release-day-2026-12-06/reread_public_pages.py	[]	传入已核验的页码，把独立的官网响应和逐页比较保存在复读目录。
+nmpa-udi-queries	december-6-reconcile	udi/public-release-day-2026-12-06/reconcile_checkpoint_supplements.py	[]	逐键合并去重。全部分页和锚点复读完成后，可用 --final-with-homepage 指定当天官网复查 JSON 并生成整批审计。
+nhsa-consumable-20	historical-verify	nhsa/historical-publications/verify.py	[]	既有历期月报核验。取得新公告原件后，以原版本和行数另存。
+nhsa-ivd	historical-verify	nhsa/historical-publications/verify.py	[]	既有历期月报核验。取得新公告原件后，以原版本和行数另存。
+nhsa-drug-weekly	november-20-verify	nhsa/drug-weekly-2026/december/verify.py	[]	复核 2026 年 11 月 20 日版的 PDF 页序、编码、字段。
+shanxi-procurement	collect	provinces/山西/official-portal/archive_public_notices.py	[]	既有官网采集与原件下载流程。
+shandong-procurement	collect	provinces/山东/official-portal/collect_notices.py	[]	既有公开栏目采集，保留原文和附件链接。
+liaoning-adjustments	collect	provinces/辽宁/official-adjustment-column/collect.py	[]	提供模式 inventory、notice-links、survey、download 或 verify，按年度和页段执行。
+national-orthopedic	verify-awards	national/verify_awards.py	[]	核验现有国家集采中选原件。
+jjj-orthopedic	verify-trauma-awards	national/verify_local_orthopedic_pdfs.py	[]	核验现有相关价格 PDF。
+jiangsu-procurement	archive-2026	provinces/jiangsu-2026-public/collect_archive.py	[]	2026 年公开公告和附件专项程序。
+zhejiang-procurement	list-index	provinces/浙江/official-consumables-column/download_index.py	[]	获取公开栏目索引。
+tianjin-procurement	collect	provinces/天津/official-portal/archive_consumables.py	[]	天津公开耗材公告采集。
+guangxi-procurement	archive	provinces/广西/archive_public.py	[]	广西公开栏目和附件。
+guangdong-procurement	collect	provinces/广东/official-trading/collect_announcements.py	[]	现行公开耗材公告索引和附件。
+hainan-procurement	collect	provinces/海南/official-procurement/collect_public_notices.py	[]	提供年份及 --refresh-index，取得该年度公开栏目及附件。
+hubei-procurement	collect	provinces/qinghai-hubei-extra/collect_hubei.py	[]	湖北公开招采公告原件。
+hubei-hall	collect	provinces/qinghai-hubei-extra/collect_hubei_hall.py	[]	湖北省医保服务大厅公开公告专项。
+chongqing-exchange	collect	provinces/重庆/official-exchange/archive_exchange_notices.py	[]	重庆药交所公开原文及附件。
+sichuan-procurement	centralized-2023	provinces/sichuan-2021-public/probe_price_updates.py	["--year","2023","--centralized","--archive-all"]	2023 年集中参考价十表，使用既有已归档原页。
+sichuan-procurement	verify-centralized-2023	provinces/sichuan-2021-public/verify_price_updates.py	["--year","2023","--centralized"]	离线逐表核对四川 2023 年集中参考价。
+guizhou-catalogue	snapshot	provinces/贵州/official-portal-evidence/archive_public_catalogue.py	[]	提供 --snapshot YYYY-MM-DD，附 --check 为本地核验。
+guizhou-procurement	collect	provinces/贵州/official-portal-evidence/collect_public_notices.py	[]	现行公开公告列表及原件证据。
+yunnan-consumables	snapshot	provinces/云南/official-listing/archive_directory.py	[]	提供 --snapshot YYYY-MM-DD，附 --check 为本地核验。官方版本相同才续采。
+publisher-wb-njyb-org-cn	verify-snapshot	provinces/江苏/南京医用材料查询/verify.py	[]	离线重建指定 --snapshot 的浏览器分页 SQLite，核对官方报数和价格字段。
+yunnan-drugs	snapshot	provinces/云南/drug-listing/archive_drugs.py	[]	提供 --snapshot YYYY-MM-DD，附 --check 为本地核验。
+tibet-procurement	collect	provinces/西藏/official-portal/collect_notices.py	[]	现行公开公告索引和附件。
+tibet-price-query	collect	provinces/西藏/official-portal/archive_public_price_api.py	[]	专项公开价格页，内置报数依旧版，换版先核对官网条数。
+shaanxi-procurement	collect	provinces/hebei-jiangxi-shaanxi/shaanxi/full-official-notice-catalogue/archive.py	[]	现行公开公告及附件。
+qinghai-procurement	collect	provinces/青海/public-price-notices/download.py	[]	已有青海公开价格原件抓取。
+ningxia-adjustments	snapshot	provinces/宁夏/archive_public_adjustments.py	[]	务必提供 --output .orth-data/provinces/宁夏/public-adjustments/snapshots/YYYY-MM-DD --preserve-responses。
+ningxia-adjustments	compare	provinces/宁夏/public-adjustments/compare_snapshots.py	[]	提供两版快照目录作逐页和金额对照。
+xinjiang-price-query	receive	provinces/xinjiang-public/receive_pages.py	[]	以正常浏览器查询，提供 --snapshot、--official-total、--first-page、--port，接收独立保存的页面数据。
+xinjiang-price-query	verify	provinces/xinjiang-public/verify_public_pages.py	[]	提供 --snapshot 保存的版本编号，离线校对。
+xinjiang-corps-notices	receive	provinces/xinjiang-corps-public/archive.py	["receive"]	在正常浏览器中保存公开招采通知。
+xinjiang-corps-notices	download	provinces/xinjiang-corps-public/archive.py	["download"]	下载该栏目已取得的公开附件链接。
+xinjiang-corps-publicity	receive	provinces/xinjiang-corps-public/archive.py	["receive","--publicity"]	在正常浏览器中保存公开招采公示。
+xinjiang-corps-publicity	download	provinces/xinjiang-corps-public/archive.py	["download","--publicity"]	下载该栏目已取得的公开附件链接。
+hubei-procurement	verify-joint-first-prices	national/hubei-disclosures/verify_first_joint.py	[]	复核国家联采办首轮人工关节带价系统原表与正式资格。
+qinghai-procurement	verify-trauma-league-2022	national/qinghai-trauma-2022/verify.py	[]	复核河南十二省联盟带价供应原件、地区协议量及湖北同轮原表。
+jjj-orthopedic	verify-trauma-jjj-2022	national/jing-jin-ji-official/verify_prices.py	[]	复核 2022 京津冀创伤正式中选价及历史联采附件。
+jjj-orthopedic	verify-trauma-alliance-2024	national/trauma-2024-cross-publications/verify.py	[]	复核天津、重庆和新疆的同一轮 215 条正式中选价。
+national-orthopedic	collect-increment	更新程序/orthopedic_delta.py	[]	指定 --target 骨科项目 ID。只查该项目的官方入口和新附件，读取已保存文件及结构化核验日志。
+jjj-orthopedic	collect-increment	更新程序/orthopedic_delta.py	[]	指定 --target 骨科项目 ID。只查该项目的官方入口和新附件，读取已保存文件及结构化核验日志。
